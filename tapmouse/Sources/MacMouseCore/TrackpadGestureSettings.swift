@@ -1,0 +1,324 @@
+import Foundation
+
+public struct TrackpadGestureMapping: Codable, Hashable, Identifiable, Sendable {
+    public var gesture: TrackpadGestureID
+    public var enabled: Bool
+    public var action: UserAction?
+    public var shortcut: KeyboardShortcut?
+    public var advanced: TrackpadGestureAdvancedSettings
+
+    public init(
+        gesture: TrackpadGestureID,
+        enabled: Bool = false,
+        action: UserAction? = nil,
+        shortcut: KeyboardShortcut? = nil,
+        advanced: TrackpadGestureAdvancedSettings = TrackpadGestureAdvancedSettings()
+    ) {
+        self.gesture = gesture
+        self.enabled = enabled
+        self.action = action
+        self.shortcut = shortcut
+        self.advanced = advanced
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case gesture
+        case enabled
+        case action
+        case shortcut
+        case advanced
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            gesture: container.decode(TrackpadGestureID.self, forKey: .gesture),
+            enabled: container.decodeIfPresent(Bool.self, forKey: .enabled) ?? false,
+            action: container.decodeIfPresent(UserAction.self, forKey: .action),
+            shortcut: container.decodeIfPresent(KeyboardShortcut.self, forKey: .shortcut),
+            advanced: container.decodeIfPresent(TrackpadGestureAdvancedSettings.self, forKey: .advanced)
+                ?? TrackpadGestureAdvancedSettings()
+        )
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(gesture, forKey: .gesture)
+        try container.encode(enabled, forKey: .enabled)
+        try container.encodeIfPresent(action, forKey: .action)
+        try container.encodeIfPresent(shortcut, forKey: .shortcut)
+        try container.encode(advanced, forKey: .advanced)
+    }
+
+    public var id: String {
+        gesture.id
+    }
+
+    public var effectiveAction: UserAction? {
+        action ?? shortcut.map(UserAction.customShortcut)
+    }
+
+    public var isActive: Bool {
+        enabled && (effectiveAction?.isExecutable == true)
+    }
+
+    public var usesSystemDefault: Bool {
+        gesture.nativeDefault != nil && !isActive
+    }
+
+    public var suppressesNativeDefault: Bool {
+        gesture.nativeDefault != nil && isActive
+    }
+}
+
+public enum TrackpadConflictRule: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
+    case allowBoth
+    case preferCustom
+    case requireModifier
+    case disabled
+
+    public var id: String {
+        rawValue
+    }
+
+    public var displayName: String {
+        TapMouseStrings.TrackpadConflictRules.displayName(self)
+    }
+}
+
+public enum TrackpadSensitivity: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
+    case low
+    case medium
+    case high
+
+    public var id: String {
+        rawValue
+    }
+}
+
+public struct TrackpadGestureAdvancedSettings: Codable, Hashable, Sendable {
+    public var sensitivity: TrackpadSensitivity
+    public var minimumDistance: Double
+    public var maximumDurationMS: Int
+    public var holdDurationMS: Int
+    public var cooldownMS: Int
+    public var conflictRule: TrackpadConflictRule
+    public var requiredModifiers: [KeyModifier]
+
+    public init(
+        sensitivity: TrackpadSensitivity = .medium,
+        minimumDistance: Double = 30,
+        maximumDurationMS: Int = 500,
+        holdDurationMS: Int = 450,
+        cooldownMS: Int = 300,
+        conflictRule: TrackpadConflictRule = .allowBoth,
+        requiredModifiers: [KeyModifier] = []
+    ) {
+        self.sensitivity = sensitivity
+        self.minimumDistance = minimumDistance
+        self.maximumDurationMS = maximumDurationMS
+        self.holdDurationMS = holdDurationMS
+        self.cooldownMS = cooldownMS
+        self.conflictRule = conflictRule
+        self.requiredModifiers = requiredModifiers
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case sensitivity
+        case minimumDistance
+        case maximumDurationMS
+        case holdDurationMS
+        case cooldownMS
+        case conflictRule
+        case requiredModifiers
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            sensitivity: container.decodeIfPresent(TrackpadSensitivity.self, forKey: .sensitivity) ?? .medium,
+            minimumDistance: container.decodeIfPresent(Double.self, forKey: .minimumDistance) ?? 30,
+            maximumDurationMS: container.decodeIfPresent(Int.self, forKey: .maximumDurationMS) ?? 500,
+            holdDurationMS: container.decodeIfPresent(Int.self, forKey: .holdDurationMS) ?? 450,
+            cooldownMS: container.decodeIfPresent(Int.self, forKey: .cooldownMS) ?? 300,
+            conflictRule: container.decodeIfPresent(TrackpadConflictRule.self, forKey: .conflictRule) ?? .allowBoth,
+            requiredModifiers: container.decodeIfPresent([KeyModifier].self, forKey: .requiredModifiers) ?? []
+        )
+    }
+}
+
+public struct TrackpadSettings: Codable, Hashable, Sendable {
+    public var profileName: String
+    public var mappings: [TrackpadGestureMapping]
+    public var edgeWidthPercent: Double
+    public var runtimeEnabled: Bool
+    public var captureMode: TrackpadCaptureMode
+    public var tuning: TrackpadTuningSettings
+
+    public init(
+        profileName: String = "Global",
+        mappings: [TrackpadGestureMapping] = TrackpadSettings.defaultMappings,
+        edgeWidthPercent: Double = 25,
+        runtimeEnabled: Bool = true,
+        captureMode: TrackpadCaptureMode = .privateRawTouch,
+        tuning: TrackpadTuningSettings = .default
+    ) {
+        self.profileName = profileName
+        self.mappings = mappings.normalizedForAllTrackpadGestures()
+        self.edgeWidthPercent = max(edgeWidthPercent, 25)
+        self.runtimeEnabled = runtimeEnabled
+        self.captureMode = captureMode == .publicListener ? .privateRawTouch : captureMode
+        self.tuning = tuning
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case profileName
+        case mappings
+        case edgeWidthPercent
+        case runtimeEnabled
+        case captureMode
+        case tuning
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        profileName = try container.decodeIfPresent(String.self, forKey: .profileName) ?? "Global"
+        let decodedMappings = container.decodeLossyArray(TrackpadGestureMapping.self, forKey: .mappings)
+            ?? TrackpadSettings.defaultMappings
+        mappings = decodedMappings.normalizedForAllTrackpadGestures()
+        let decodedEdgeWidthPercent = try container.decodeIfPresent(Double.self, forKey: .edgeWidthPercent) ?? 25
+        edgeWidthPercent = max(decodedEdgeWidthPercent, 25)
+        runtimeEnabled = try container.decodeIfPresent(Bool.self, forKey: .runtimeEnabled) ?? true
+        let decodedCaptureMode = try container.decodeIfPresent(TrackpadCaptureMode.self, forKey: .captureMode) ?? .privateRawTouch
+        captureMode = decodedCaptureMode == .publicListener ? .privateRawTouch : decodedCaptureMode
+        tuning = try container.decodeIfPresent(TrackpadTuningSettings.self, forKey: .tuning) ?? .default
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(profileName, forKey: .profileName)
+        try container.encode(mappings, forKey: .mappings)
+        try container.encode(edgeWidthPercent, forKey: .edgeWidthPercent)
+        try container.encode(runtimeEnabled, forKey: .runtimeEnabled)
+        try container.encode(captureMode, forKey: .captureMode)
+        try container.encode(tuning, forKey: .tuning)
+    }
+
+    public static var `default`: TrackpadSettings {
+        TrackpadSettings()
+    }
+
+    public static var defaultMappings: [TrackpadGestureMapping] {
+        TrackpadGestureCatalog.allDefinitions.map {
+            let action = TrackpadGestureCatalog.defaultAction(for: $0.gesture)
+            return TrackpadGestureMapping(
+                gesture: $0.gesture,
+                enabled: false,
+                action: action
+            )
+        }
+    }
+
+    public func mapping(for gesture: TrackpadGestureID) -> TrackpadGestureMapping? {
+        mappings.first { $0.gesture == gesture }
+    }
+
+    public func activeCount(for fingerCount: TrackpadFingerCount) -> Int {
+        mappings.filter { $0.gesture.fingerCount == fingerCount && $0.isActive }.count
+    }
+
+    public func activeCount(for fingerCount: TrackpadFingerCount, captureMode: TrackpadCaptureMode) -> Int {
+        mappings.filter {
+            $0.gesture.fingerCount == fingerCount
+                && $0.isActive
+                && $0.gesture.canRun(captureMode: captureMode)
+        }.count
+    }
+
+    public mutating func upsertMapping(gesture: TrackpadGestureID, enabled: Bool, action: UserAction?) {
+        ensureMapping(for: gesture)
+        guard let index = mappings.firstIndex(where: { $0.gesture == gesture }) else {
+            return
+        }
+        mappings[index].enabled = enabled
+        mappings[index].action = action
+        mappings[index].shortcut = nil
+    }
+
+    public mutating func clearAction(for gesture: TrackpadGestureID) {
+        upsertMapping(gesture: gesture, enabled: false, action: .noAction)
+    }
+
+    public mutating func resetToSystemDefault(for gesture: TrackpadGestureID) {
+        ensureMapping(for: gesture)
+        guard let index = mappings.firstIndex(where: { $0.gesture == gesture }) else {
+            return
+        }
+        mappings[index].enabled = false
+        mappings[index].action = .noAction
+        mappings[index].shortcut = nil
+    }
+
+    public mutating func setRuntimeEnabled(_ enabled: Bool) {
+        runtimeEnabled = enabled
+    }
+
+    public mutating func setCaptureMode(_ mode: TrackpadCaptureMode) {
+        captureMode = mode == .publicListener ? .privateRawTouch : mode
+    }
+
+    private mutating func ensureMapping(for gesture: TrackpadGestureID) {
+        if mappings.contains(where: { $0.gesture == gesture }) {
+            return
+        }
+        mappings.append(TrackpadGestureMapping(gesture: gesture))
+        mappings = mappings.normalizedForAllTrackpadGestures()
+    }
+}
+
+public extension [TrackpadGestureMapping] {
+    func normalizedForAllTrackpadGestures() -> [TrackpadGestureMapping] {
+        var normalized = TrackpadGestureCatalog.allDefinitions.map { definition in
+            if var mapping = firstMapping(for: definition.gesture) {
+                mapping.gesture = definition.gesture
+                if mapping.action == nil, mapping.shortcut == nil {
+                    mapping.action = TrackpadGestureCatalog.defaultAction(for: definition.gesture)
+                }
+                return mapping
+            }
+            return TrackpadGestureMapping(
+                gesture: definition.gesture,
+                action: TrackpadGestureCatalog.defaultAction(for: definition.gesture)
+            )
+        }
+        let catalogGestures = Set(normalized.map(\.gesture))
+        let scopedMappings = filter {
+            $0.gesture.isScopedEdgePosition && !catalogGestures.contains($0.gesture)
+        }
+        normalized.append(contentsOf: scopedMappings)
+        return normalized
+    }
+
+    private func firstMapping(for gesture: TrackpadGestureID) -> TrackpadGestureMapping? {
+        if let mapping = first(where: { $0.gesture == gesture }) {
+            return mapping
+        }
+        for alias in legacyAliases(for: gesture) {
+            if let mapping = first(where: { $0.gesture == alias }) {
+                return mapping
+            }
+        }
+        return nil
+    }
+
+    private func legacyAliases(for gesture: TrackpadGestureID) -> [TrackpadGestureID] {
+        switch (gesture.fingerCount, gesture.kind) {
+        case (.one, .topEdgeForceRight):
+            [TrackpadGestureID(fingerCount: .one, kind: .topEdgeForceCenterRight)]
+        case (.one, .bottomEdgeForceRight):
+            [TrackpadGestureID(fingerCount: .one, kind: .bottomEdgeForceCenterRight)]
+        default:
+            []
+        }
+    }
+}

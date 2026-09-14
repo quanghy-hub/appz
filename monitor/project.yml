@@ -1,0 +1,71 @@
+name: Monitor-Z
+options:
+  bundleIdPrefix: com.elegracer
+  xcodeVersion: "16.0"
+  generateEmptyDirectories: true
+packages:
+  AppzKit:
+    path: ../shared/AppzKit
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.4"
+targets:
+  Monitor-Z:
+    type: application
+    platform: macOS
+    deploymentTarget: "14.4"
+    sources:
+      - path: Sources/Monitor-Z
+        name: Monitor-Z
+    info:
+      path: Sources/Monitor-Z/Info.plist
+    entitlements:
+      path: Sources/Monitor-Z/Monitor-Z.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.elegracer.monitor-z
+        PRODUCT_MODULE_NAME: NetSpeedMonitor
+        DEVELOPMENT_TEAM: KB6UUTCAGM
+        CODE_SIGN_IDENTITY: "Apple Development"
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_HARDENED_RUNTIME: "YES"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        LD_RUNPATH_SEARCH_PATHS:
+          - $(inherited)
+          - "@executable_path/../Frameworks"
+    dependencies:
+      - package: AppzKit
+        product: AppzPermissions
+      - package: AppzKit
+        product: AppzFoundation
+      - package: AppzKit
+        product: AppzUI
+    postBuildScripts:
+      - script: |
+          if [ "${CONFIGURATION}" = "Debug" ]; then
+            echo "Copying $BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME to /Applications..."
+            rm -rf "/Applications/$FULL_PRODUCT_NAME"
+            cp -R "$BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME" /Applications/
+            echo "Installed to /Applications/$FULL_PRODUCT_NAME"
+          fi
+        name: Copy App to Applications
+        runOnlyWhenInstalling: false
+
+  Monitor-ZTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "14.4"
+    sources:
+      - path: Tests/Monitor-ZTests
+        name: Monitor-ZTests
+    dependencies:
+      - target: Monitor-Z
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.elegracer.Monitor-ZTests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: "YES"

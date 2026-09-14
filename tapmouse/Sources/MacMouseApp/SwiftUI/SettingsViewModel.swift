@@ -1,0 +1,71 @@
+import AppKit
+import MacMouseCore
+import SwiftUI
+
+@MainActor
+final class SettingsViewModel: ObservableObject {
+    @Published var config: AppConfig {
+        didSet {
+            if !isCommittingLocalChange {
+                onChange(config)
+            }
+        }
+    }
+
+    @Published var selectedSection: SettingsSection = .mouse
+    @Published var selectedSettingsDetailGroup: SettingsDetailGroup = .mouse
+    @Published var selectedPrimaryButton: MouseButton = .button3
+    @Published var selectedFingerCount: TrackpadFingerCount = .two
+    @Published var selectedSpecialPosition: TrackpadGestureKind = .leftEdgeForceTop
+
+    let actionRunner: ActionRunner
+    weak var trackpadGestureController: TrackpadGestureController?
+    let onChange: (AppConfig) -> Void
+    var actionPickerWindowController: ActionPickerWindowController?
+
+    private var isCommittingLocalChange = false
+
+    init(config: AppConfig, actionRunner: ActionRunner, trackpadGestureController: TrackpadGestureController?, onChange: @escaping (AppConfig) -> Void) {
+        self.config = config
+        self.actionRunner = actionRunner
+        self.trackpadGestureController = trackpadGestureController
+        self.onChange = onChange
+    }
+
+    func updateConfigSilently(_ newConfig: AppConfig) {
+        isCommittingLocalChange = true
+        config = newConfig
+        isCommittingLocalChange = false
+    }
+
+    func confirmRiskyPrimaryButton(_ button: MouseButton) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Enable \(button.displayName) as a hold modifier?"
+        alert.informativeText = "\(button.displayName) is used frequently. Enabling it as a hold modifier may interfere with normal clicking."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Enable anyway")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    func showInlineError(_ message: String) {
+        let alert = NSAlert()
+        alert.messageText = "TapMouse"
+        alert.informativeText = message
+        alert.alertStyle = .warning
+        alert.runModal()
+    }
+
+    func gestureCanRunInSelectedMode(_ gesture: TrackpadGestureID) -> Bool {
+        gesture.canRun(captureMode: config.trackpad.captureMode)
+    }
+
+    func showActionPicker(completion: @escaping @MainActor (UserAction?) -> Void) {
+        let picker = ActionPickerWindowController { [weak self] action in
+            completion(action)
+            self?.actionPickerWindowController = nil
+        }
+        actionPickerWindowController = picker
+        picker.showWindow(nil)
+    }
+}

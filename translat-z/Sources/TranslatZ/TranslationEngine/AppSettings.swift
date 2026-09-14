@@ -1,0 +1,143 @@
+import Combine
+import Foundation
+
+@MainActor
+public class AppSettings: ObservableObject {
+    private let settingsStore = TranslationSettingsStore()
+
+    @Published private(set) var launchAtLogin: Bool = false
+    @Published var launchAtLoginError: String?
+
+    @Published var enableClipboardHistory: Bool {
+        didSet { settingsStore.save(enableClipboardHistory, for: TranslationSettingsStore.Key.enableClipboardHistory) }
+    }
+
+    @Published var clipboardHistoryLimit: Double {
+        didSet { settingsStore.save(clipboardHistoryLimit, for: TranslationSettingsStore.Key.clipboardHistoryLimit) }
+    }
+
+    @Published var clipzShortcutText: String {
+        didSet { settingsStore.save(clipzShortcutText, for: TranslationSettingsStore.Key.clipzShortcutText) }
+    }
+
+    @Published var clipzCaptureShortcutText: String {
+        didSet { settingsStore.save(clipzCaptureShortcutText, for: TranslationSettingsStore.Key.clipzCaptureShortcutText) }
+    }
+
+    @Published var clipzWindowCaptureShortcutText: String {
+        didSet { settingsStore.save(clipzWindowCaptureShortcutText, for: TranslationSettingsStore.Key.clipzWindowCaptureShortcutText) }
+    }
+
+    @Published var clipzOCRShortcutText: String {
+        didSet { settingsStore.save(clipzOCRShortcutText, for: TranslationSettingsStore.Key.clipzOCRShortcutText) }
+    }
+
+    @Published var uiDebugCaptureShortcutText: String {
+        didSet { settingsStore.save(uiDebugCaptureShortcutText, for: TranslationSettingsStore.Key.uiDebugCaptureShortcutText) }
+    }
+
+    @Published var uiDebugWindowCaptureShortcutText: String {
+        didSet { settingsStore.save(uiDebugWindowCaptureShortcutText, for: TranslationSettingsStore.Key.uiDebugWindowCaptureShortcutText) }
+    }
+
+    @Published var clipzFontSize: Double {
+        didSet { settingsStore.save(clipzFontSize, for: TranslationSettingsStore.Key.clipzFontSize) }
+    }
+
+    @Published var enableSelectionTranslateHotkey: Bool {
+        didSet { settingsStore.save(enableSelectionTranslateHotkey, for: TranslationSettingsStore.Key.enableSelectionTranslateHotkey) }
+    }
+
+    @Published var selectionTranslateShortcutText: String {
+        didSet { settingsStore.save(selectionTranslateShortcutText, for: TranslationSettingsStore.Key.selectionTranslateShortcutText) }
+    }
+
+    @Published var searchSelectionShortcutText: String {
+        didSet { settingsStore.save(searchSelectionShortcutText, for: TranslationSettingsStore.Key.searchSelectionShortcutText) }
+    }
+
+    @Published var enableHoverTranslateHotkey: Bool {
+        didSet { settingsStore.save(enableHoverTranslateHotkey, for: TranslationSettingsStore.Key.enableHoverTranslateHotkey) }
+    }
+
+    @Published var hoverTranslateShortcutText: String {
+        didSet { settingsStore.save(hoverTranslateShortcutText, for: TranslationSettingsStore.Key.hoverTranslateShortcutText) }
+    }
+
+    @Published var translationPanelAutoHideSeconds: Double {
+        didSet { settingsStore.save(translationPanelAutoHideSeconds, for: TranslationSettingsStore.Key.translationPanelAutoHideSeconds) }
+    }
+
+    @Published var showOnlyTranslation: Bool {
+        didSet { settingsStore.save(showOnlyTranslation, for: TranslationSettingsStore.Key.showOnlyTranslation) }
+    }
+
+    public init() {
+        let settings = settingsStore.load()
+        launchAtLogin = LaunchAtLoginController.isEnabled
+        enableClipboardHistory = settings.enableClipboardHistory
+        clipboardHistoryLimit = settings.clipboardHistoryLimit
+        clipzShortcutText = settings.clipzShortcutText
+        clipzCaptureShortcutText = settings.clipzCaptureShortcutText
+        clipzWindowCaptureShortcutText = settings.clipzWindowCaptureShortcutText
+        clipzOCRShortcutText = settings.clipzOCRShortcutText
+        uiDebugCaptureShortcutText = settings.uiDebugCaptureShortcutText
+        uiDebugWindowCaptureShortcutText = settings.uiDebugWindowCaptureShortcutText
+        clipzFontSize = settings.clipzFontSize
+        enableSelectionTranslateHotkey = settings.enableSelectionTranslateHotkey
+        selectionTranslateShortcutText = settings.selectionTranslateShortcutText
+        searchSelectionShortcutText = settings.searchSelectionShortcutText
+        enableHoverTranslateHotkey = settings.enableHoverTranslateHotkey
+        hoverTranslateShortcutText = settings.hoverTranslateShortcutText
+        translationPanelAutoHideSeconds = settings.translationPanelAutoHideSeconds
+        showOnlyTranslation = settings.showOnlyTranslation
+    }
+
+    public func setLaunchAtLogin(_ enabled: Bool) {
+        guard launchAtLogin != enabled else { return }
+        do {
+            try LaunchAtLoginController.setEnabled(enabled)
+            launchAtLogin = enabled
+            launchAtLoginError = nil
+        } catch {
+            launchAtLogin = LaunchAtLoginController.isEnabled
+            launchAtLoginError = error.localizedDescription
+        }
+    }
+
+    public var selectionTranslateShortcut: AppShortcut? {
+        AppShortcut.parse(selectionTranslateShortcutText)
+    }
+
+    public var searchSelectionShortcut: AppShortcut? {
+        AppShortcut.parse(searchSelectionShortcutText)
+    }
+
+    public var hoverTranslateShortcut: AppShortcut? {
+        AppShortcut.parse(hoverTranslateShortcutText)
+    }
+
+    public var clipzShortcut: AppShortcut? {
+        AppShortcut.parse(clipzShortcutText)
+    }
+
+    public var clipzCaptureShortcut: AppShortcut? {
+        AppShortcut.parse(clipzCaptureShortcutText)
+    }
+
+    public var clipzWindowCaptureShortcut: AppShortcut? {
+        AppShortcut.parse(clipzWindowCaptureShortcutText)
+    }
+
+    public var clipzOCRShortcut: AppShortcut? {
+        AppShortcut.parse(clipzOCRShortcutText)
+    }
+
+    public var uiDebugCaptureShortcut: AppShortcut? {
+        AppShortcut.parse(uiDebugCaptureShortcutText)
+    }
+
+    public var uiDebugWindowCaptureShortcut: AppShortcut? {
+        AppShortcut.parse(uiDebugWindowCaptureShortcutText)
+    }
+}

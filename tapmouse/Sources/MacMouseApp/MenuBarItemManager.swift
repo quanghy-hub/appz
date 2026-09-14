@@ -1,0 +1,91 @@
+import AppKit
+
+@MainActor
+final class MenuBarItemManager {
+    private weak var target: AppDelegate?
+    var statusItem: NSStatusItem?
+    private var permissionMenuItem: NSMenuItem?
+
+    init(target: AppDelegate) {
+        self.target = target
+    }
+
+    func configureMenuBar() -> [NSMenuItem] {
+        guard let target else { return [] }
+        var pauseMenuItems: [NSMenuItem] = []
+
+        let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        if let button = statusItem.button {
+            button.title = ""
+            button.image = Self.menuBarMouseIcon()
+            button.imagePosition = .imageOnly
+            button.toolTip = "TapMouse"
+        }
+
+        let menu = NSMenu()
+        menu.addItem(configuredMenuItem(title: "Settings...", action: #selector(AppDelegate.showSettings), keyEquivalent: ",", target: target))
+        let permissionItem = configuredMenuItem(title: "Permissions Setup...", action: #selector(AppDelegate.showPermissionsWindow), keyEquivalent: "", target: target)
+        menu.addItem(permissionItem)
+        self.permissionMenuItem = permissionItem
+        let pauseItem = NSMenuItem(title: "Pause", action: #selector(AppDelegate.togglePause), keyEquivalent: "p")
+        pauseItem.target = target
+        pauseItem.keyEquivalentModifierMask = [.command, .shift]
+        menu.addItem(pauseItem)
+        menu.addItem(.separator())
+        menu.addItem(configuredMenuItem(title: "Quit TapMouse", action: #selector(AppDelegate.quit), keyEquivalent: "q", target: target))
+        statusItem.menu = menu
+        pauseMenuItems.append(pauseItem)
+        self.statusItem = statusItem
+
+        return pauseMenuItems
+    }
+
+    func updatePausedState(isPaused: Bool, pauseMenuItems: [NSMenuItem]) {
+        pauseMenuItems.forEach { $0.title = isPaused ? "Resume" : "Pause" }
+        statusItem?.button?.toolTip = isPaused ? "TapMouse Paused" : "TapMouse"
+        statusItem?.button?.appearsDisabled = isPaused
+    }
+
+    func updatePermissionState(isGranted: Bool) {
+        permissionMenuItem?.title = isGranted ? "Permissions: Granted ✓" : "⚠️ Grant Permissions..."
+    }
+
+    private func configuredMenuItem(
+        title: String,
+        action: Selector,
+        keyEquivalent: String,
+        modifiers: NSEvent.ModifierFlags = [.command],
+        target: AnyObject
+    ) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
+        item.target = target
+        item.keyEquivalentModifierMask = modifiers
+        return item
+    }
+
+    private static func menuBarMouseIcon() -> NSImage {
+        let image = NSImage(size: NSSize(width: 18, height: 18))
+        image.lockFocus()
+
+        NSColor.labelColor.setStroke()
+        NSColor.labelColor.setFill()
+
+        let body = NSBezierPath(roundedRect: NSRect(x: 5.5, y: 2.0, width: 7.0, height: 14.0), xRadius: 3.5, yRadius: 3.5)
+        body.lineWidth = 1.6
+        body.stroke()
+
+        let divider = NSBezierPath()
+        divider.move(to: NSPoint(x: 9.0, y: 11.7))
+        divider.line(to: NSPoint(x: 9.0, y: 14.1))
+        divider.lineWidth = 1.3
+        divider.lineCapStyle = .round
+        divider.stroke()
+
+        let wheel = NSBezierPath(roundedRect: NSRect(x: 8.25, y: 8.4, width: 1.5, height: 2.5), xRadius: 0.75, yRadius: 0.75)
+        wheel.fill()
+
+        image.unlockFocus()
+        image.isTemplate = true
+        return image
+    }
+}

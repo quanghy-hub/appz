@@ -1,0 +1,28 @@
+# Xcode & Build Artifacts
+build/
+dist/
+build_xcode/
+DerivedData/
+.derivedData/
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+*.xcuserstate
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Swift Package Manager
+.build/
+.swiftpm
+
+# System & OS
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon
+
+# Dev tools & Caches
+.claude/
+.ruff_cache/

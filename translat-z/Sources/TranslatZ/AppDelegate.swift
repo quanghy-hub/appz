@@ -1,0 +1,293 @@
+import AppKit
+import Combine
+
+@MainActor
+class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    var statusItem: NSStatusItem?
+    var cancellables: Set<AnyCancellable> = []
+    var clipzPasteTargetProcessIdentifier: pid_t?
+
+    // Settings & management
+    var manager = TranslationManager()
+    var appSettings = AppSettings()
+    var clipboardManager = ClipboardManager()
+    var clipboardHistoryStore: ClipboardHistoryStore!
+    private let hotKeyCoordinator = AppHotKeyCoordinator()
+    private var actionCoordinator: AppActionCoordinator!
+
+    /// Window manager handles panel setup and display
+    lazy var windowManager = PanelWindowManager(manager: manager, appSettings: appSettings)
+
+    func applicationWillFinishLaunching(_: Notification) {
+        NSAppleEventManager.shared().setEventHandler(
+            self,
+            andSelector: #selector(handleGetURLEvent(event:withReplyEvent:)),
+            forEventClass: AEEventClass(kInternetEventClass),
+            andEventID: AEEventID(kAEGetURL)
+        )
+    }
+
+    func applicationDidFinishLaunching(_: Notification) {
+        // 1. Set up the menu bar status item
+        clipboardHistoryStore = ClipboardHistoryStore(limit: Int(appSettings.clipboardHistoryLimit))
+        setupStatusItem()
+
+        // 2. Set up the floating flat panel
+        windowManager.setupFloatingPanel(delegate: self)
+        actionCoordinator = AppActionCoordinator(
+            manager: manager,
+            appSettings: appSettings,
+            clipboardManager: clipboardManager,
+            clipboardHistoryStore: clipboardHistoryStore,
+            windowManager: windowManager
+        )
+
+        // 3. Monitor the clipboard
+        setupClipboardMonitoring()
+
+        // 4. Register global shortcuts.
+        setupGlobalHotkey()
+        setupSettingsObservers()
+        setupPanelNotifications()
+        setupWorkspaceObservers()
+
+        // Hide the Dock icon because this is a background menu bar app.
+        NSApp.setActivationPolicy(.accessory)
+    }
+
+    private func setupWorkspaceObservers() {
+        rememberPasteTarget(NSWorkspace.shared.frontmostApplication)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(handleWorkspaceAppActivated(_:)),
+            name: NSWorkspace.didActivateApplicationNotification,
+            object: nil
+        )
+    }
+
+    @objc private func handleWorkspaceAppActivated(_ notification: Notification) {
+        let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        rememberPasteTarget(app)
+    }
+
+    private func rememberPasteTarget(_ app: NSRunningApplication?) {
+        guard let app,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+              app.bundleIdentifier != Bundle.main.bundleIdentifier
+        else {
+            return
+        }
+
+        clipzPasteTargetProcessIdentifier = app.processIdentifier
+    }
+
+    private func setupStatusItem() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        if let button = statusItem?.button {
+            if #available(macOS 13.0, *) {
+                button.image = NSImage(systemSymbolName: "character.book.closed.fill", accessibilityDescription: "Translat-Z")
+            } else {
+                button.image = NSImage(systemSymbolName: "book.fill", accessibilityDescription: "Translat-Z")
+            }
+            statusItem?.menu = createMenu()
+        }
+    }
+
+    private func createMenu() -> NSMenu {
+        AppMenuBuilder.makeMenu(
+            target: self,
+            actions: AppMenuActions(
+                translate: #selector(handleMenuTranslate),
+                actionPalette: #selector(handleMenuActionPalette),
+                clipboardHistory: #selector(handleMenuClipboardHistory),
+                uiDebugCapture: #selector(handleMenuUIDebugCapture),
+                recordWindow: #selector(handleMenuRecordWindow),
+                permissions: #selector(showPermissions),
+                settings: #selector(showSettings),
+                quit: #selector(quitApp)
+            )
+        )
+    }
+
+    /// Save the panel size when the user resizes it.
+    func windowDidResize(_: Notification) {
+        guard let panel = windowManager.panel else { return }
+        UserDefaults.standard.set(Double(panel.frame.width), forKey: "panelWidth")
+        UserDefaults.standard.set(Double(panel.frame.height), forKey: "panelHeight")
+    }
+
+    private func setupClipboardMonitoring() {
+        clipboardManager.onNewItem = { [weak self] content in
+            guard let self,
+                  appSettings.enableClipboardHistory
+            else {
+                return
+            }
+
+            clipboardHistoryStore.add(content)
+        }
+
+        clipboardManager.startMonitoring()
+    }
+
+    private func setupGlobalHotkey() {
+        hotKeyCoordinator.registerAll(
+            manager: manager,
+            appSettings: appSettings,
+            screenRecordingSettings: .shared,
+            actions: AppHotKeyActions(
+                selectionTranslate: { [weak self] in self?.actionCoordinator.handleSelectionTranslate() },
+                searchSelection: { [weak self] in self?.actionCoordinator.handleSearchSelection() },
+                hoverTranslate: { [weak self] in self?.actionCoordinator.handleHoverTranslate() },
+                showClipz: { [weak self] in self?.showClipboardHistoryPanel() },
+                clipzCapture: { [weak self] in self?.actionCoordinator.handleClipzCapture() },
+                clipzWindowCapture: { [weak self] in self?.actionCoordinator.handleClipzWindowCapture() },
+                clipzOCR: { [weak self] in self?.actionCoordinator.handleClipzOCR() },
+                uiDebugCapture: { [weak self] in self?.startUIDebugCapture(source: .region) },
+                uiDebugWindowCapture: { [weak self] in self?.startUIDebugCapture(source: .window) },
+                screenRecordWindow: { [weak self] in self?.actionCoordinator.startScreenRecording() }
+            )
+        )
+    }
+
+    private func setupSettingsObservers() {
+        appSettings.objectWillChange
+            .debounce(for: .milliseconds(250), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.setupGlobalHotkey()
+                    self?.clipboardHistoryStore.updateLimit(Int(self?.appSettings.clipboardHistoryLimit ?? 100))
+                }
+            }
+            .store(in: &cancellables)
+
+        ScreenRecordingSettings.shared.objectWillChange
+            .debounce(for: .milliseconds(250), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.setupGlobalHotkey()
+                }
+            }
+            .store(in: &cancellables)
+    }
+
+    private func setupPanelNotifications() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleTranslationRequest(_:)),
+            name: .requestTranslationNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleTranslationPanelHoverChanged(_:)),
+            name: .translationPanelHoverChanged,
+            object: nil
+        )
+    }
+
+    @objc private func handleTranslationRequest(_ notification: Notification) {
+        guard let text = notification.userInfo?["text"] as? String,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            return
+        }
+
+        windowManager.showTranslation(text)
+    }
+
+    @objc private func handleTranslationPanelHoverChanged(_ notification: Notification) {
+        let isHovering = notification.userInfo?["isHovering"] as? Bool ?? false
+        windowManager.handleTranslationPanelHoverChanged(isHovering)
+    }
+
+    @objc private func handleMenuTranslate() {
+        actionCoordinator.handleSelectionTranslate()
+    }
+
+    @objc private func handleMenuActionPalette() {
+        actionCoordinator.handleActionPalette()
+    }
+
+    @objc private func handleMenuClipboardHistory() {
+        showClipboardHistoryPanel()
+    }
+
+    private func showClipboardHistoryPanel() {
+        windowManager.showClipboardHistoryPanel(
+            store: clipboardHistoryStore,
+            clipboardManager: clipboardManager,
+            pasteTargetProcessIdentifier: clipzPasteTargetProcessIdentifier
+        )
+    }
+
+    @objc private func handleMenuUIDebugCapture() {
+        windowManager.showUIDebugCapturePanel(
+            store: clipboardHistoryStore,
+            clipboardManager: clipboardManager
+        )
+    }
+
+    private func startUIDebugCapture(source: UIDebugCaptureSource) {
+        windowManager.startUIDebugCapture(
+            store: clipboardHistoryStore,
+            clipboardManager: clipboardManager,
+            source: source
+        )
+    }
+
+    @objc private func handleMenuRecordWindow() {
+        actionCoordinator.startScreenRecording()
+    }
+
+    @objc private func showPermissions() {
+        PermissionWindowController.shared.show()
+    }
+
+    @objc private func showSettings() {
+        windowManager.showSettings()
+    }
+
+    func application(_: NSApplication, open urls: [URL]) {
+        for url in urls {
+            guard url.scheme == "translatz" else { continue }
+
+            guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                  let queryItems = components.queryItems,
+                  let textItem = queryItems.first(where: { $0.name == "text" }),
+                  let text = textItem.value,
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else {
+                continue
+            }
+
+            windowManager.showTranslation(text)
+        }
+    }
+
+    @objc func handleGetURLEvent(event: NSAppleEventDescriptor?, withReplyEvent _: NSAppleEventDescriptor?) {
+        guard let event else { return }
+        if let urlString = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
+           let url = URL(string: urlString)
+        {
+            application(NSApp, open: [url])
+        }
+    }
+
+    @objc private func quitApp() {
+        clipboardManager.stopMonitoring()
+        if let clipboardPanel = windowManager.clipboardPanel {
+            UserDefaults.standard.set(Double(clipboardPanel.frame.width), forKey: "clipboardPanelWidth")
+            UserDefaults.standard.set(Double(clipboardPanel.frame.height), forKey: "clipboardPanelHeight")
+        }
+        windowManager.cancelAllAutoHideTasks()
+        HotKeyManager.shared.unregisterAll()
+        NotificationCenter.default.removeObserver(self)
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        NSApp.terminate(nil)
+    }
+
+    func applicationSupportsSecureRestorableState(_: NSApplication) -> Bool {
+        true
+    }
+}

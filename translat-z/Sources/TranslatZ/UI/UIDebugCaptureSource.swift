@@ -1,0 +1,42 @@
+import AppKit
+
+public enum UIDebugCaptureSource: Sendable {
+    case region
+    case window
+
+    var menuTitle: String {
+        switch self {
+        case .region:
+            "AI UI Debug"
+        case .window:
+            "AI UI Debug Window"
+        }
+    }
+
+    var toolbarTitle: String {
+        switch self {
+        case .region:
+            "Capture UI"
+        case .window:
+            "Capture Window"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .region:
+            "camera.viewfinder"
+        case .window:
+            "rectangle.inset.filled.and.person.filled"
+        }
+    }
+
+    func captureContent() async -> (image: NSImage, data: Data?)? {
+        switch self {
+        case .region:
+            await ScreenCaptureService.shared.captureScreenRegionContent(prefix: "TranslatZ-UIDebug")
+        case .window:
+            await ScreenCaptureService.shared.captureWindowContent(prefix: "TranslatZ-UIDebug")
+        }
+    }
+}

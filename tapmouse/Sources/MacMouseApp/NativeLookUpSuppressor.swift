@@ -1,0 +1,122 @@
+import AppKit
+import MacMouseCore
+
+final class NativeLookUpSuppressor {
+    private static let pressureEventType: CGEventType = {
+        CGEventType(rawValue: TapMouseConstants.pressureEventTypeRawValue) ?? .otherMouseDown
+    }()
+
+    private static let pendingLock = NSLock()
+    private static var _pendingSuppressClick = false
+    private static var _pendingSuppressTimestamp: TimeInterval = 0
+    private static var pendingSuppressClick: Bool {
+        get { pendingLock.lock(); defer { pendingLock.unlock() }; return _pendingSuppressClick }
+        set { pendingLock.lock(); defer { pendingLock.unlock() }; _pendingSuppressClick = newValue }
+    }
+
+    private var eventTap: CFMachPort?
+    private var runLoopSource: CFRunLoopSource?
+
+    func start() {
+        guard eventTap == nil else {
+            return
+        }
+
+        let eventTypes: [CGEventType] = [
+            .leftMouseDown,
+            .leftMouseUp,
+            .leftMouseDragged,
+            Self.pressureEventType
+        ]
+        let eventMask = eventTypes.reduce(CGEventMask(0)) { mask, type in
+            mask | (1 << CGEventMask(type.rawValue))
+        }
+
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: eventMask,
+            callback: nativeLookUpSuppressCallback,
+            userInfo: nil
+        ) else {
+            NSLog("[TapMouse] Native Look Up suppressor could not start")
+            return
+        }
+
+        eventTap = tap
+        runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        if let runLoopSource {
+            CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+        }
+        CGEvent.tapEnable(tap: tap, enable: true)
+        NSLog("[TapMouse] Native Look Up suppressor started")
+    }
+
+    func stop() {
+        if let eventTap {
+            CGEvent.tapEnable(tap: eventTap, enable: false)
+        }
+        if let runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+        }
+        eventTap = nil
+        runLoopSource = nil
+        Self.pendingLock.lock()
+        Self._pendingSuppressClick = false
+        Self._pendingSuppressTimestamp = 0
+        Self.pendingLock.unlock()
+    }
+
+    fileprivate static func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            return Unmanaged.passUnretained(event)
+        }
+
+        if event.getIntegerValueField(.eventSourceUserData) == TapMouseConstants.eventSourceTag {
+            return Unmanaged.passUnretained(event)
+        }
+
+        let now = ProcessInfo.processInfo.systemUptime
+        var isSuppressing = false
+        pendingLock.lock()
+        if _pendingSuppressClick {
+            // Watchdog: auto-expire after 300ms if no leftMouseUp arrived,
+            // or immediately if all fingers were lifted from trackpad.
+            if (now - _pendingSuppressTimestamp > 0.3) || RawTouchTrackpadRecognizer.activeFingerCount == 0 {
+                _pendingSuppressClick = false
+            } else {
+                isSuppressing = true
+            }
+        }
+        if type == .leftMouseUp {
+            _pendingSuppressClick = false
+        }
+        pendingLock.unlock()
+
+        if isSuppressing {
+            if type == .leftMouseDown || type == .leftMouseDragged || type == .leftMouseUp {
+                return nil
+            }
+        }
+
+        let fingerCount = max(
+            RawTouchTrackpadRecognizer.activeFingerCount,
+            RawTouchTrackpadRecognizer.activePeakFingerCount
+        )
+
+        if fingerCount >= 3, type == Self.pressureEventType {
+            pendingLock.lock()
+            _pendingSuppressClick = true
+            _pendingSuppressTimestamp = now
+            pendingLock.unlock()
+            return nil
+        }
+
+        return Unmanaged.passUnretained(event)
+    }
+}
+
+private let nativeLookUpSuppressCallback: CGEventTapCallBack = { _, type, event, _ in
+    NativeLookUpSuppressor.handle(type: type, event: event)
+}

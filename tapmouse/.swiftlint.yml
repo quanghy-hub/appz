@@ -1,0 +1,87 @@
+# SwiftLint Configuration (Hardened for Production - 9/10)
+
+included:
+  - Sources
+  - Tests
+
+excluded:
+  - .build
+  - .derivedData
+  - MacMouse.xcodeproj
+
+disabled_rules:
+  - trailing_whitespace # Handled by SwiftFormat
+  - modifier_order # Handled by SwiftFormat
+  - opening_brace # Handled by SwiftFormat
+  - large_tuple
+
+opt_in_rules:
+  - empty_count
+  - contains_over_first_not_nil
+  - implicit_return
+  - closure_spacing
+  - fatal_error_message
+  - unneeded_parentheses_in_closure_argument
+  - force_cast
+  - force_try
+  - force_unwrapping
+  - overridden_super_call
+  - prohibited_super_call
+  - vertical_parameter_alignment_on_call
+
+identifier_name:
+  excluded:
+    - x
+    - y
+    - z
+    - w
+    - h
+    - dx
+    - dy
+    - dz
+    - m
+    - c
+    - sc
+    - up
+    - df
+    - id
+    - TapMouseCGEventCopyIOHIDEvent
+    - TapMouseIOHIDEventGetFloatValue
+    - TapMouseIOHIDEventSetFloatValue
+  min_length:
+    warning: 2
+    error: 1
+
+line_length:
+  warning: 150
+  error: 200
+  ignores_urls: true
+  ignores_comments: true
+  ignores_interpolated_strings: true
+
+type_body_length:
+  warning: 400
+  error: 600
+
+file_length:
+  warning: 800
+  error: 1200
+
+function_body_length:
+  warning: 70
+  error: 120
+
+cyclomatic_complexity:
+  warning: 20
+  error: 30
+
+force_unwrapping:
+  severity: error
+
+force_cast:
+  severity: error
+
+force_try:
+  severity: error
+
+reporter: "xcode"

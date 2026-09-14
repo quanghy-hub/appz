@@ -1,0 +1,14 @@
+# SwiftFormat Configuration for Monitor-Z
+--swiftversion 5.9
+--indent 4
+--tab-width 4
+--max-width 120
+--trim-whitespace always
+--wrap-arguments preserve
+--wrap-collections preserve
+--trailing-commas never
+--semicolons never
+--operator-func spaced
+
+# Excluded directories
+--exclude build,dist,.build,*.xcodeproj,*.xcworkspace

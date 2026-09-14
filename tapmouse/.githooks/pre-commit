@@ -1,0 +1,59 @@
+#!/bin/bash
+# Pre-commit hook for Swift Vibe Coding workflow
+# Auto-formats staged Swift files with swiftformat and lints with swiftlint
+
+set -e
+
+# Ensure Homebrew path is available
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+# Auto-detect DEVELOPER_DIR for SwiftLint / SourceKit compatibility
+if [ -z "$DEVELOPER_DIR" ]; then
+    if [ -d "/Applications/Xcode-beta.app/Contents/Developer" ]; then
+        export DEVELOPER_DIR="/Applications/Xcode-beta.app/Contents/Developer"
+    elif [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
+        export DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
+    fi
+fi
+
+# Get list of staged .swift files (added, copied, modified, renamed)
+STAGED_SWIFT_FILES=$(git diff --cached --name-only --diff-filter=ACM | grep '\.swift$' || true)
+
+if [ -z "$STAGED_SWIFT_FILES" ]; then
+    exit 0
+fi
+
+echo "🎨 [Vibe Coding Pre-Commit] Processing staged Swift files..."
+
+# Check tool availability
+SWIFTFORMAT=$(which swiftformat || true)
+SWIFTLINT=$(which swiftlint || true)
+
+if [ -z "$SWIFTFORMAT" ]; then
+    echo "⚠️ SwiftFormat not found in PATH. Skipping formatting. (Install via 'brew install swiftformat')"
+else
+    echo "✨ Auto-formatting staged Swift files..."
+    for file in $STAGED_SWIFT_FILES; do
+        if [ -f "$file" ]; then
+            swiftformat "$file" --config .swiftformat --quiet
+            git add "$file"
+        fi
+    done
+fi
+
+if [ -z "$SWIFTLINT" ]; then
+    echo "⚠️ SwiftLint not found in PATH. Skipping linting. (Install via 'brew install swiftlint')"
+else
+    echo "🔍 Linting staged Swift files..."
+    if ! swiftlint lint --strict --config .swiftlint.yml; then
+        echo "❌ SwiftLint failed - commit blocked. Fix issues or run 'make lint' for details."
+        exit 1
+    fi
+    if [ -n "$STAGED_SWIFT_FILES" ]; then
+        echo "🔍 Checking staged files with --use-script-input-files..."
+        echo "$STAGED_SWIFT_FILES" | xargs swiftlint lint --strict --config .swiftlint.yml --use-script-input-files --fix 2>/dev/null || true
+    fi
+fi
+
+echo "✅ Pre-commit checks passed!"
+exit 0

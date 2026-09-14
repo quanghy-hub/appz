@@ -1,0 +1,79 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [ master ]
+    tags: [ "v*" ]
+
+jobs:
+  build:
+    runs-on: macos-15
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Create Build Directory
+      run: mkdir -p build
+
+    - name: Lint Swift Sources
+      run: |
+        brew install swiftlint 2>/dev/null || true
+        swiftlint lint --strict --reporter github-actions-logging
+
+    - name: Typecheck Swift Sources
+      run: |
+        swift_sources=()
+        while IFS= read -r source_file; do
+          swift_sources+=("$source_file")
+        done < <(find Monitor-Z -name '*.swift' | sort)
+        if [ ${#swift_sources[@]} -eq 0 ]; then
+          echo "No Swift sources found for typecheck"
+          exit 1
+        fi
+        swiftc -typecheck "${swift_sources[@]}"
+
+    - name: Run Tests
+      run: ./test.sh
+
+    - name: Build App Bundle
+      run: ./build.sh --no-launch
+
+    - name: Sanitize Metadata
+      run: |
+        xattr -cr "dist/Monitor-Z.app"
+        xattr -r -d com.apple.quarantine "dist/Monitor-Z.app" || true
+        xattr -r -d com.apple.metadata:kMDItemWhereFroms "dist/Monitor-Z.app" || true
+
+    - name: Verify Signature
+      run: codesign -dv --verbose=2 "dist/Monitor-Z.app"
+
+    - name: Create Distribution Package
+      run: |
+        mkdir -p build/Release
+        rm -rf build/Release/Monitor-Z.app
+        cp -R dist/Monitor-Z.app build/Release/
+        cd build/Release
+        ditto -c -k --keepParent Monitor-Z.app Monitor-Z.zip
+        shasum -a 256 Monitor-Z.zip > Monitor-Z.sha256
+
+    - name: Upload Artifacts (Master)
+      if: github.ref == 'refs/heads/master'
+      uses: actions/upload-artifact@v4
+      with:
+        name: universal-build-${{ github.sha }}
+        path: |
+          build/Release/Monitor-Z.zip
+          build/Release/Monitor-Z.sha256
+
+    - name: Create Release Draft
+      if: startsWith(github.ref, 'refs/tags/v')
+      uses: softprops/action-gh-release@v2
+      with:
+        draft: true
+        body_path: RELEASE_NOTES.md
+        files: |
+          build/Release/Monitor-Z.zip
+          build/Release/Monitor-Z.sha256
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

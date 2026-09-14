@@ -1,0 +1,138 @@
+import AppKit
+import Darwin
+import Foundation
+import MacMouseCore
+
+typealias MTDevice = UnsafeMutableRawPointer
+typealias MTContactCallback = @convention(c) (MTDevice?, UnsafeMutableRawPointer?, Int32, Double, Int32) -> Int32
+typealias MTDeviceCreateListFunction = @convention(c) () -> Unmanaged<CFArray>
+typealias MTDeviceCreateDefaultFunction = @convention(c) () -> MTDevice?
+typealias MTRegisterContactFrameCallbackFunction = @convention(c) (MTDevice, MTContactCallback) -> Void
+typealias MTUnregisterContactFrameCallbackFunction = @convention(c) (MTDevice, MTContactCallback) -> Void
+typealias MTDeviceStartFunction = @convention(c) (MTDevice, Int32) -> Void
+typealias MTDeviceStopFunction = @convention(c) (MTDevice, Int32) -> Void
+
+struct MTContact {
+    var frame: Int32
+    var timestamp: Double
+    var identifier: Int32
+    var state: Int32
+    var unknown1: Int32
+    var unknown2: Int32
+    var normalizedPosition: MTPoint
+    var size: MTPoint
+    var unknown3: Int32
+    var angle: Float
+    var majorAxis: Float
+    var minorAxis: Float
+    var unknown4: MTPoint
+    var unknown5: MTPoint
+}
+
+struct MTPoint {
+    var x: Float
+    var y: Float
+}
+
+struct RawTouchPoint {
+    var id: Int32
+    var position: CGPoint
+}
+
+enum RawTouchBufferReader {
+    private static let offsetFingerID = 24
+    private static let offsetNormX = 32
+    private static let offsetNormY = 36
+    private static let commonStrides = [MemoryLayout<MTContact>.stride, 84, 88, 92, 96, 104, 112, 120, 128]
+
+    static func readPoints(from raw: UnsafeMutableRawPointer, count: Int) -> [RawTouchPoint] {
+        let stride = detectStride(raw: raw, count: count)
+        var points: [RawTouchPoint] = []
+        points.reserveCapacity(count)
+
+        for index in 0 ..< count {
+            let offset = index * stride
+            let x = raw.load(fromByteOffset: offset + offsetNormX, as: Float.self)
+            let y = raw.load(fromByteOffset: offset + offsetNormY, as: Float.self)
+            guard isPlausibleCoordinate(x), isPlausibleCoordinate(y) else {
+                continue
+            }
+            points.append(RawTouchPoint(
+                id: raw.load(fromByteOffset: offset + offsetFingerID, as: Int32.self),
+                position: CGPoint(x: CGFloat(x), y: CGFloat(y))
+            ))
+        }
+
+        return points
+    }
+
+    private static func detectStride(raw: UnsafeMutableRawPointer, count: Int) -> Int {
+        let fallback = MemoryLayout<MTContact>.stride
+        guard count >= 2 else {
+            return fallback
+        }
+
+        let firstFrame = raw.load(fromByteOffset: 0, as: Int32.self)
+        for candidate in commonStrides {
+            let secondFrame = raw.load(fromByteOffset: candidate, as: Int32.self)
+            guard secondFrame == firstFrame else {
+                continue
+            }
+
+            let x = raw.load(fromByteOffset: candidate + offsetNormX, as: Float.self)
+            let y = raw.load(fromByteOffset: candidate + offsetNormY, as: Float.self)
+            if isPlausibleCoordinate(x), isPlausibleCoordinate(y) {
+                return candidate
+            }
+        }
+
+        return fallback
+    }
+
+    private static func isPlausibleCoordinate(_ value: Float) -> Bool {
+        value.isFinite && value >= -0.05 && value <= 1.5
+    }
+}
+
+let rawTouchContactCallback: MTContactCallback = { _, contacts, count, timestamp, _ in
+    guard let contacts, count > 0 else {
+        Task { @MainActor in
+            RawTouchTrackpadRecognizer.activeRecognizer?.endFrame()
+        }
+        return 0
+    }
+
+    let points = RawTouchBufferReader.readPoints(from: contacts, count: Int(count))
+    guard !points.isEmpty else {
+        Task { @MainActor in
+            RawTouchTrackpadRecognizer.activeRecognizer?.endFrame()
+        }
+        return 0
+    }
+
+    let frame = RawTouchFrame(
+        timestamp: timestamp,
+        contacts: points
+    )
+
+    Task { @MainActor in
+        RawTouchTrackpadRecognizer.activeRecognizer?.handle(frame)
+    }
+    return 0
+}
+
+struct RawTouchFrame {
+    var timestamp: Double
+    var contacts: [RawTouchPoint]
+}
+
+enum RawSwipeAxis {
+    case horizontal
+    case vertical
+}
+
+func tapMouseLog(_ message: String) {
+    NSLog("[TapMouse] %@", message)
+    fputs("[TapMouse] \(message)\n", stderr)
+    TapMouseFileLog.shared.write(message)
+}

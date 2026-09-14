@@ -1,0 +1,16 @@
+# SwiftFormat Configuration
+--swiftversion 5.0
+--indent 4
+--linebreaks lf
+--semicolons inline-only
+--trim-whitespace always
+--header strip
+--trailing-commas never
+--wrap-arguments preserve
+--wrap-collections preserve
+
+# Rules disabling
+--disable redundantSelf
+
+# Exclude generated / build paths
+--exclude .build,.derivedData,*.xcodeproj,*.xcworkspace

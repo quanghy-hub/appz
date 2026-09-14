@@ -1,0 +1,12 @@
+//
+// Appz Root Shared Signing Configuration
+// Points to AppzKit/Config/Signing.xcconfig or provides workspace fallback.
+//
+
+#include? "AppzKit/Config/Signing.xcconfig"
+
+DEVELOPMENT_TEAM = KB6UUTCAGM
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = Apple Development
+CODE_SIGN_IDENTITY[sdk=macosx*] = Apple Development
+ENABLE_HARDENED_RUNTIME = YES

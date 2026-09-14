@@ -1,0 +1,90 @@
+name: MacMouse
+options:
+  bundleIdPrefix: com.tapmouse
+  xcodeVersion: "16.0"
+  generateEmptyDirectories: true
+packages:
+  AppzKit:
+    path: ../shared/AppzKit
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+targets:
+  MacMouseApp:
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Sources/MacMouseApp
+        name: MacMouseApp
+    info:
+      path: Sources/MacMouseApp/Info.plist
+    entitlements:
+      path: Sources/MacMouseApp/TapMouse.entitlements
+    settings:
+      base:
+        PRODUCT_NAME: MacMouse
+        PRODUCT_BUNDLE_IDENTIFIER: com.tapmouse.MacMouseApp
+        DEVELOPMENT_TEAM: KB6UUTCAGM
+        CODE_SIGN_IDENTITY: "Apple Development"
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_HARDENED_RUNTIME: "YES"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        LD_RUNPATH_SEARCH_PATHS:
+          - $(inherited)
+          - "@executable_path/../Frameworks"
+    dependencies:
+      - target: MacMouseCore
+      - package: AppzKit
+        product: AppzPermissions
+      - package: AppzKit
+        product: AppzFoundation
+      - package: AppzKit
+        product: AppzUI
+      - package: AppzKit
+        product: AppzHotKey
+
+  MacMouseCore:
+    type: library.static
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Sources/MacMouseCore
+        name: MacMouseCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tapmouse.MacMouseCore
+        SWIFT_VERSION: "5.0"
+
+  MacMouseCoreChecks:
+    type: tool
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Tests/MacMouseCoreChecks
+        name: MacMouseCoreChecks
+    dependencies:
+      - target: MacMouseCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tapmouse.MacMouseCoreChecks
+        SWIFT_VERSION: "5.0"
+
+  MacMouseCoreTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Tests/MacMouseCoreTests
+        name: MacMouseCoreTests
+    dependencies:
+      - target: MacMouseCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tapmouse.MacMouseCoreTests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: "YES"

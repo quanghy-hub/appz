@@ -1,0 +1,95 @@
+import SwiftUI
+
+struct SourceSectionView: View {
+    @Binding var sourceText: String
+    let onClear: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text("SOURCE TEXT")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(.secondary.opacity(0.8))
+                Spacer()
+                if !sourceText.isEmpty {
+                    Button(action: onClear) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary.opacity(0.5))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            TextEditor(text: $sourceText)
+                .font(.system(size: 12))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .scrollContentBackground(.hidden)
+                .background(Color.clear)
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.primary.opacity(0.04))
+        .cornerRadius(10)
+    }
+}
+
+struct TargetSectionView: View {
+    let translatedText: String
+    let isLoading: Bool
+    let errorMessage: String?
+    let isCopied: Bool
+    let onCopy: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text("TRANSLATION")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(.secondary.opacity(0.8))
+                Spacer()
+
+                if isLoading {
+                    ProgressView()
+                        .scaleEffect(0.4)
+                        .frame(width: 10, height: 10)
+                } else if !translatedText.isEmpty {
+                    Button(action: onCopy) {
+                        HStack(spacing: 3) {
+                            Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
+                                .font(.system(size: 9))
+                            Text(isCopied ? "Copied" : "Copy")
+                                .font(.system(size: 9, weight: .bold))
+                        }
+                        .foregroundColor(.accentColor)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if let errorMessage {
+                ScrollView {
+                    Text(errorMessage)
+                        .font(.system(size: 12))
+                        .foregroundColor(.red)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    Text(translatedText.isEmpty ? "Waiting for text..." : translatedText)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(translatedText.isEmpty ? .secondary : .primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.primary.opacity(0.04))
+        .cornerRadius(10)
+    }
+}
