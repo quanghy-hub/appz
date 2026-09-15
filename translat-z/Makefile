@@ -48,6 +48,11 @@ build: ## Build TranslatZ.app with xcodebuild
 	@if [ ! -d "TranslatZ.xcodeproj" ]; then $(MAKE) generate; fi
 	@echo "\033[1;34m🛠️ Building TranslatZ.app...\033[0m"
 	@$(XCODEBUILD) build -scheme TranslatZ
+	@APP_DIR=$$($(XCODEBUILD) -scheme TranslatZ -configuration Debug -showBuildSettings 2>/dev/null | awk -F ' = ' '/ TARGET_BUILD_DIR / {print $$2}' | head -1); \
+	if [ -d "$$APP_DIR/TranslatZ.app" ]; then \
+		echo "📦 Installing signed TranslatZ.app to /Applications..."; \
+		rm -rf /Applications/TranslatZ.app && cp -R "$$APP_DIR/TranslatZ.app" /Applications/; \
+	fi
 
 test: ## Run unit test suite (TranslatZTests via xcodebuild)
 	@if [ ! -d "TranslatZ.xcodeproj" ]; then $(MAKE) generate; fi

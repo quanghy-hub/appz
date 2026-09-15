@@ -44,16 +44,6 @@ targets:
         product: AppzUI
       - package: AppzKit
         product: AppzHotKey
-    postBuildScripts:
-      - script: |
-          if [ "${CONFIGURATION}" = "Debug" ]; then
-            echo "Copying $BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME to /Applications..."
-            rm -rf "/Applications/$FULL_PRODUCT_NAME"
-            cp -R "$BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME" /Applications/
-            echo "Installed to /Applications/$FULL_PRODUCT_NAME"
-          fi
-        name: Copy App to Applications
-        runOnlyWhenInstalling: false
 
   TranslatZTests:
     type: bundle.unit-test
