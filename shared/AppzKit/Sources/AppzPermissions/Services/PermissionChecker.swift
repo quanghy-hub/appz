@@ -27,21 +27,24 @@ public struct SystemPermissionChecker: PermissionChecking {
             }
             #endif
             return AXIsProcessTrusted()
-        case .automation:
-            let testScript = "tell application \"System Events\" to return name"
-            var errorInfo: NSDictionary?
-            if let script = NSAppleScript(source: testScript) {
-                let eventResult = script.executeAndReturnError(&errorInfo)
-                if errorInfo == nil && eventResult.stringValue != nil {
-                    return true
-                }
-                if let errorNumber = errorInfo?[NSAppleScript.errorNumber] as? Int {
-                    if errorNumber == -1743 { // errAEEventNotPermitted
-                        return false
-                    }
-                }
+        case let .automation(bundleIdentifier):
+            let targetBundleID = bundleIdentifier ?? "com.apple.systemevents"
+            var desc = AEAddressDesc()
+            let data = Array(targetBundleID.utf8)
+            _ = data.withUnsafeBufferPointer { buffer in
+                AECreateDesc(typeApplicationBundleID, buffer.baseAddress, buffer.count, &desc)
             }
-            return true
+            let status = AEDeterminePermissionToAutomateTarget(&desc, typeWildCard, typeWildCard, false)
+            AEDisposeDesc(&desc)
+            if status == noErr {
+                return true
+            } else if status == errAEEventNotPermitted || status == -1744 /* errAEEventWouldRequireUserConsent */ {
+                return false
+            } else {
+                // If target app is not running (-600 / procNotFound) or unprompted,
+                // do not block or treat as denied, and never execute live AppleScript in polling loops.
+                return status != -1743
+            }
         }
     }
 
@@ -61,8 +64,15 @@ public struct SystemPermissionChecker: PermissionChecking {
                 _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
             }
             #endif
-        case .automation:
-            break
+        case let .automation(bundleIdentifier):
+            let targetBundleID = bundleIdentifier ?? "com.apple.systemevents"
+            var desc = AEAddressDesc()
+            let data = Array(targetBundleID.utf8)
+            _ = data.withUnsafeBufferPointer { buffer in
+                AECreateDesc(typeApplicationBundleID, buffer.baseAddress, buffer.count, &desc)
+            }
+            _ = AEDeterminePermissionToAutomateTarget(&desc, typeWildCard, typeWildCard, true)
+            AEDisposeDesc(&desc)
         }
     }
 }
