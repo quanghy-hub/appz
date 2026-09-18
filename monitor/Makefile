@@ -58,10 +58,15 @@ test: ## Run unit test suite (Swift Testing)
 
 check: format lint test ## Run format, lint, and full test suite
 
-build: ## Build universal app bundle (Release)
+build: ## Build universal app bundle
 	@if [ ! -d "Monitor-Z.xcodeproj" ]; then $(MAKE) generate; fi
 	@echo "\033[1;34m🔨 Building Monitor-Z.app...\033[0m"
-	@$(ENV_VARS) xcodebuild -project Monitor-Z.xcodeproj -scheme Monitor-Z -configuration Release build 2>&1 | tail -8
+	@$(ENV_VARS) xcodebuild -project Monitor-Z.xcodeproj -scheme Monitor-Z -configuration Debug build 2>&1 | tail -8
+	@APP_DIR=$$(xcodebuild -project Monitor-Z.xcodeproj -scheme Monitor-Z -configuration Debug -showBuildSettings 2>/dev/null | awk -F ' = ' '/ TARGET_BUILD_DIR / {print $$2}' | head -1); \
+	if [ -d "$$APP_DIR/Monitor-Z.app" ]; then \
+		echo "📦 Installing signed Monitor-Z.app to /Applications..."; \
+		rm -rf /Applications/Monitor-Z.app && cp -R "$$APP_DIR/Monitor-Z.app" /Applications/; \
+	fi
 
 run: ## Launch Monitor-Z.app
 	@if [ ! -d "/Applications/Monitor-Z.app" ]; then \

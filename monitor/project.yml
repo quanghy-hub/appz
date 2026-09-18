@@ -20,6 +20,8 @@ targets:
         name: Monitor-Z
     info:
       path: Sources/Monitor-Z/Info.plist
+      properties:
+        LSUIElement: true
     entitlements:
       path: Sources/Monitor-Z/Monitor-Z.entitlements
     settings:
@@ -44,16 +46,6 @@ targets:
         product: AppzFoundation
       - package: AppzKit
         product: AppzUI
-    postBuildScripts:
-      - script: |
-          if [ "${CONFIGURATION}" = "Debug" ]; then
-            echo "Copying $BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME to /Applications..."
-            rm -rf "/Applications/$FULL_PRODUCT_NAME"
-            cp -R "$BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME" /Applications/
-            echo "Installed to /Applications/$FULL_PRODUCT_NAME"
-          fi
-        name: Copy App to Applications
-        runOnlyWhenInstalling: false
 
   Monitor-ZTests:
     type: bundle.unit-test

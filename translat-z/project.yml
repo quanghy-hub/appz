@@ -20,6 +20,8 @@ targets:
         name: TranslatZ
     info:
       path: Sources/TranslatZ/Info.plist
+      properties:
+        LSUIElement: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.best.translatz

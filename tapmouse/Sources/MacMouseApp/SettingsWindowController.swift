@@ -61,7 +61,6 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_: Notification) {
-        NSApp.setActivationPolicy(.accessory)
         onClose()
     }
 

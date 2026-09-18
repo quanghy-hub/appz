@@ -57,8 +57,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if !permissionManager.isAccessibilityGranted {
             showPermissionsWindow()
-        } else {
-            showSettings()
         }
 
         accessibilityMonitor.scheduleAccessibilityStatusRechecks(isPaused: runtimeManager.isPaused)
@@ -169,14 +167,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func showPermissionsWindow() {
-        NSApp.setActivationPolicy(.regular)
-        AppzPermissionWindowController.show(coordinator: permissionManager.coordinator) {
-            NSApp.setActivationPolicy(.accessory)
+        AppzPermissionWindowController.show(coordinator: permissionManager.coordinator) { [weak self] in
+            self?.runtimeManager.startEventTap(config: self?.config ?? .default)
         }
     }
 
     @objc func showSettings() {
-        NSApp.setActivationPolicy(.regular)
         if settingsWindowController == nil {
             settingsWindowController = SettingsWindowController(
                 config: config,

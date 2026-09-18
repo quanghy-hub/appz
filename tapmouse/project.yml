@@ -20,6 +20,8 @@ targets:
         name: MacMouseApp
     info:
       path: Sources/MacMouseApp/Info.plist
+      properties:
+        LSUIElement: true
     entitlements:
       path: Sources/MacMouseApp/TapMouse.entitlements
     settings:
