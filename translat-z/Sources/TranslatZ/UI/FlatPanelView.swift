@@ -1,4 +1,5 @@
 import AppKit
+import AppzUI
 import SwiftUI
 
 struct FlatPanelView: View {
@@ -47,7 +48,7 @@ struct FlatPanelView: View {
         }
         .padding(12)
         .frame(minWidth: 280, maxWidth: .infinity, minHeight: 180, maxHeight: .infinity)
-        .background(VisualEffectView().cornerRadius(14))
+        .background(MacVisualEffectView().cornerRadius(14))
         .onHover { isHovering in
             TranslationPanelNotifier.shared.hoverChanged(isHovering)
         }

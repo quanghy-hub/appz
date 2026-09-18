@@ -58,8 +58,10 @@ final class MediaPlayKeyMonitor {
     }
 
     nonisolated deinit {
-        // NSEvent.removeMonitor ideally runs on MainActor. Since deinit is nonisolated,
-        // we avoid touching MainActor-isolated state; cleanup() should be called explicitly
-        // before deallocation when possible. Leaking monitors until process exit is safer than crashing.
+        // NSEvent.removeMonitor is documented as safe to call from any thread.
+        // We capture the monitor tokens by value so we don't touch any
+        // MainActor-isolated stored properties from this nonisolated context.
+        if let m = globalMonitor { NSEvent.removeMonitor(m) }
+        if let m = localMonitor  { NSEvent.removeMonitor(m) }
     }
 }

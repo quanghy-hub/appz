@@ -18,6 +18,8 @@ final class PrimaryPressSession {
     let createdAt = Date()
     var bounceWorkItem: DispatchWorkItem?
     var watchdogWorkItem: DispatchWorkItem?
+    var didDrag = false
+    var dragForwarded = false
     private(set) var state: PrimaryPressSessionState = .pending
 
     init(button: MouseButton, downEvent: CGEvent) {
@@ -126,6 +128,7 @@ final class EventTapController {
 
     func stop() {
         removeWorkspaceObservers()
+        releaseSuppressedButtons()
         flushPendingReleases()
         resetInputState()
         if let eventTap {
@@ -136,6 +139,29 @@ final class EventTapController {
         }
         runLoopSource = nil
         eventTap = nil
+    }
+
+    private func releaseSuppressedButtons() {
+        for session in activeSessions.values {
+            guard let upEvent = session.nativeDownEvent.copy() else {
+                continue
+            }
+
+            switch session.button {
+            case .left:
+                upEvent.type = .leftMouseUp
+            case .right:
+                upEvent.type = .rightMouseUp
+            case .middle, .button3, .button4:
+                upEvent.type = .otherMouseUp
+                upEvent.setIntegerValueField(
+                    .mouseEventButtonNumber,
+                    value: Int64(session.button.rawValue)
+                )
+            }
+            upEvent.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
+            upEvent.post(tap: .cgSessionEventTap)
+        }
     }
 
     private func setupWorkspaceObservers() {
@@ -183,10 +209,6 @@ final class EventTapController {
             return Unmanaged.passUnretained(event)
         }
 
-        if !activeSessions.isEmpty || mappingEngine.activePrimaryButton != nil {
-            sanitizeActivePrimaryButtons()
-        }
-
         if type == .leftMouseDragged || type == .rightMouseDragged || type == .otherMouseDragged {
             let button: MouseButton
             switch type {
@@ -197,6 +219,17 @@ final class EventTapController {
             default:
                 let buttonNumber = event.getIntegerValueField(.mouseEventButtonNumber)
                 button = MouseButton(rawValue: Int(buttonNumber)) ?? .middle
+            }
+            activeSessions[button]?.didDrag = true
+            if let session = activeSessions[button] {
+                guard session.state != .consumedByCombo else {
+                    return nil
+                }
+                if !session.dragForwarded {
+                    session.dragForwarded = true
+                    postNativeDown(session.nativeDownEvent)
+                }
+                return Unmanaged.passUnretained(event)
             }
             if mappingEngine.activePrimaryButton == button || activeSessions[button] != nil {
                 return nil
@@ -226,6 +259,21 @@ final class EventTapController {
 
     func process(_ mappingEvent: MappingEvent, event: CGEvent) -> Unmanaged<CGEvent>? {
         if case let .buttonUp(button) = mappingEvent, let session = activeSessions[button] {
+            if session.didDrag {
+                session.bounceWorkItem?.cancel()
+                session.watchdogWorkItem?.cancel()
+                session.transition(to: .closed)
+                activeSessions[button] = nil
+                _ = mappingEngine.handle(.buttonUp(button), settings: holdComboSettings)
+                buttonClickRecognizer.cancel(button: button)
+                // If we already forwarded a synthetic mouseDown for the drag, we MUST
+                // also let the mouseUp through so WindowServer can close the drag
+                // session — regardless of whether the button was consumed by a combo.
+                if session.dragForwarded {
+                    return Unmanaged.passUnretained(event)
+                }
+                return nil
+            }
             if session.state == .pending {
                 session.transition(to: .waitingForBounce)
                 guard let upEvent = event.copy() else {
@@ -387,12 +435,6 @@ final class EventTapController {
         let button = session.button
         let workItem = DispatchWorkItem { [weak self, weak session] in
             guard let self, let session, session.state != .closed else { return }
-            if let cgButton = CGMouseButton(rawValue: UInt32(button.rawValue)) {
-                if !CGEventSource.buttonState(.hidSystemState, button: cgButton) {
-                    self.clearStalePrimary(button)
-                    return
-                }
-            }
             if Date().timeIntervalSince(session.createdAt) > TapMouseConstants.primaryHoldWatchdogTimeout {
                 self.clearStalePrimary(button)
                 return
@@ -411,30 +453,11 @@ final class EventTapController {
             session.watchdogWorkItem?.cancel()
             let wasConsumed = session.state == .consumedByCombo
             session.transition(to: .closed)
-            if !wasConsumed && Date().timeIntervalSince(session.createdAt) < 1.0 {
+            if !wasConsumed, !session.didDrag, Date().timeIntervalSince(session.createdAt) < 1.0 {
                 postNativeClickTransaction(down: session.nativeDownEvent, up: session.nativeDownEvent)
             }
         }
         buttonClickRecognizer.cancel(button: button)
-    }
-
-    private func sanitizeActivePrimaryButtons() {
-        var buttonsToClear: [MouseButton] = []
-        for button in activeSessions.keys {
-            if let cgButton = CGMouseButton(rawValue: UInt32(button.rawValue)),
-               !CGEventSource.buttonState(.hidSystemState, button: cgButton) {
-                buttonsToClear.append(button)
-            }
-        }
-        if let primary = mappingEngine.activePrimaryButton, !buttonsToClear.contains(primary) {
-            if let cgButton = CGMouseButton(rawValue: UInt32(primary.rawValue)),
-               !CGEventSource.buttonState(.hidSystemState, button: cgButton) {
-                buttonsToClear.append(primary)
-            }
-        }
-        for button in buttonsToClear {
-            clearStalePrimary(button)
-        }
     }
 
     private func postNativeClickTransaction(down: CGEvent, up: CGEvent) {
@@ -452,6 +475,14 @@ final class EventTapController {
 
         down.post(tap: .cgSessionEventTap)
         up.post(tap: .cgSessionEventTap)
+    }
+
+    private func postNativeDown(_ down: CGEvent) {
+        guard let downCopy = down.copy() else {
+            return
+        }
+        downCopy.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
+        downCopy.post(tap: .cgSessionEventTap)
     }
 
     func shouldNormalize(_ button: MouseButton) -> Bool {

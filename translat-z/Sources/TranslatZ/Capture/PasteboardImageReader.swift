@@ -15,7 +15,9 @@ enum PasteboardImageReader {
             return (image, image.pngData)
         }
 
-        if let fileURL = pasteboard.readObjects(forClasses: [NSURL.self], options: nil)?.first as? URL,
+        if let urlString = pasteboard.string(forType: .fileURL),
+           let fileURL = URL(string: urlString),
+           fileURL.isFileURL,
            let type = try? fileURL.resourceValues(forKeys: [.contentTypeKey]).contentType,
            type.conforms(to: .image),
            let image = NSImage(contentsOf: fileURL)

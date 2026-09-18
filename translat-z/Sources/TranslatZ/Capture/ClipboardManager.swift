@@ -84,7 +84,9 @@ public class ClipboardManager: ObservableObject {
     }
 
     private func fileURLFromPasteboard() -> ClipboardContent? {
-        guard let fileURL = pasteboard.readObjects(forClasses: [NSURL.self], options: nil)?.first as? URL,
+        // Read fileURL string safely without triggering sandbox security-scope resolution
+        guard let urlString = pasteboard.string(forType: .fileURL),
+              let fileURL = URL(string: urlString),
               fileURL.isFileURL
         else {
             return nil
@@ -113,7 +115,8 @@ public class ClipboardManager: ObservableObject {
             return (image, image.pngData)
         }
 
-        if let fileURL = pasteboard.readObjects(forClasses: [NSURL.self], options: nil)?.first as? URL,
+        if let urlString = pasteboard.string(forType: .fileURL),
+           let fileURL = URL(string: urlString),
            fileURL.isFileURL,
            let type = try? fileURL.resourceValues(forKeys: [.contentTypeKey]).contentType,
            type.conforms(to: .image),

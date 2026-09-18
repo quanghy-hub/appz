@@ -1,4 +1,5 @@
 import AppKit
+import AppzUI
 import SwiftUI
 
 struct SettingsView: View {

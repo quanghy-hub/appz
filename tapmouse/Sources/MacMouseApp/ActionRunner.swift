@@ -36,6 +36,14 @@ class ActionRunner: ActionContext {
     }
 
     static func startTrackingFrontApp() {
+        // Guard against double-registration: if the observer already exists, remove it first
+        // so that calling this method more than once (e.g. after a config reload) does not
+        // silently accumulate duplicate observers.
+        if let existing = workspaceObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(existing)
+            workspaceObserver = nil
+        }
+
         workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification,
             object: nil,

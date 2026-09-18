@@ -1,4 +1,5 @@
 import AppKit
+import AppzUI
 import SwiftUI
 
 public class ActionPanel: NSPanel {
@@ -74,7 +75,7 @@ private struct ActionPanelView: View {
             }
         }
         .padding(8)
-        .background(VisualEffectView().cornerRadius(12))
+        .background(MacVisualEffectView().cornerRadius(12))
         .frame(width: 166, height: 48)
     }
 

@@ -193,6 +193,15 @@ final class UIDebugCapturePreviewNSView: NSView {
         dragTrackingTimer = nil
     }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        // Stop the 60 Hz polling timer when the view leaves a window (e.g. debug
+        // panel closed mid-drag) so it doesn't keep firing against a detached view.
+        if newWindow == nil {
+            stopDragTracking()
+        }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
     private func handleCornerClick(at point: CGPoint, in imageRect: CGRect) {
         guard imageRect.contains(point) else { return }
 

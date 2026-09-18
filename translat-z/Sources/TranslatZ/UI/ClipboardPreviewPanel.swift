@@ -183,7 +183,7 @@ private struct ClipboardPreviewPanelView: View {
                 .padding(.bottom, 10)
             }
         }
-        .background(VisualEffectView().cornerRadius(12))
+        .background(MacVisualEffectView().cornerRadius(12))
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 

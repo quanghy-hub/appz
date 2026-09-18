@@ -1,4 +1,5 @@
 import AppKit
+import AppzUI
 import SwiftUI
 
 struct ClipboardPanelView: View {
@@ -67,7 +68,7 @@ struct ClipboardPanelView: View {
             footer
         }
         .frame(minWidth: 360, maxWidth: .infinity, minHeight: 320, maxHeight: .infinity)
-        .background(VisualEffectView().cornerRadius(12))
+        .background(MacVisualEffectView().cornerRadius(12))
     }
 
     private var header: some View {

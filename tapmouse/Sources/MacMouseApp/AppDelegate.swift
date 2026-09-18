@@ -71,6 +71,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    func applicationWillTerminate(_: Notification) {
+        // The event tap can have swallowed a button-down while a drag is in
+        // progress. Release those buttons before macOS tears down the app.
+        runtimeManager.pause()
+    }
+
     private func loadConfig() {
         do {
             config = try configStore.load()

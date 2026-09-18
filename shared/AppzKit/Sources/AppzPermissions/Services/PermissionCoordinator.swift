@@ -47,8 +47,13 @@ public final class PermissionCoordinator: ObservableObject {
         }
     }
 
-    deinit {
+    isolated deinit {
         monitoringTask?.cancel()
+        // Remove the block-based NotificationCenter observers we stored in
+        // notificationObservers so they don't outlive this coordinator.
+        for token in notificationObservers {
+            NotificationCenter.default.removeObserver(token)
+        }
     }
 
     public func isGranted(for item: PermissionItem) -> Bool {

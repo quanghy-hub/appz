@@ -127,6 +127,11 @@ public final class MappingEngine: @unchecked Sendable {
         return _activePrimaryButton == button
     }
 
+    public func hasConsumedSecondaryButton(_ button: MouseButton) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return consumedSecondaryButtons[button] != nil
+    }
+
     private func resolveButtonSecondary(
         _ button: MouseButton,
         settings: HoldComboSettings
