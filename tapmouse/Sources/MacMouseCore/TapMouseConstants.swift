@@ -10,4 +10,5 @@ public enum TapMouseConstants {
     public static let logMaxFileSize: UInt64 = 5 * 1024 * 1024
     public static let logMaxBackupCount = 3
     public static let configBackupMaxCount = 40
+    public static let primaryHoldWatchdogTimeout: TimeInterval = 4.0
 }

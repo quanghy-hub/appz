@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import Foundation
 import MacMouseCore
@@ -14,7 +15,9 @@ enum PrimaryPressSessionState: Equatable {
 final class PrimaryPressSession {
     let button: MouseButton
     let nativeDownEvent: CGEvent
+    let createdAt = Date()
     var bounceWorkItem: DispatchWorkItem?
+    var watchdogWorkItem: DispatchWorkItem?
     private(set) var state: PrimaryPressSessionState = .pending
 
     init(button: MouseButton, downEvent: CGEvent) {
@@ -42,6 +45,7 @@ final class EventTapController {
     var pendingReleaseWasActivePrimary: Set<MouseButton> = []
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
+    private var workspaceObservers: [NSObjectProtocol] = []
 
     init(
         holdComboSettings: HoldComboSettings,
@@ -116,10 +120,12 @@ final class EventTapController {
             runLoopSource = source
             CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         }
+        setupWorkspaceObservers()
         CGEvent.tapEnable(tap: tap, enable: true)
     }
 
     func stop() {
+        removeWorkspaceObservers()
         flushPendingReleases()
         resetInputState()
         if let eventTap {
@@ -132,8 +138,36 @@ final class EventTapController {
         eventTap = nil
     }
 
+    private func setupWorkspaceObservers() {
+        removeWorkspaceObservers()
+        let center = NSWorkspace.shared.notificationCenter
+        let notifications: [NSNotification.Name] = [
+            NSWorkspace.sessionDidResignActiveNotification,
+            NSWorkspace.sessionDidBecomeActiveNotification,
+            NSWorkspace.willSleepNotification,
+            NSWorkspace.didWakeNotification,
+            NSWorkspace.screensDidSleepNotification,
+            NSWorkspace.screensDidWakeNotification
+        ]
+        for name in notifications {
+            let obs = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.resetInputState()
+            }
+            workspaceObservers.append(obs)
+        }
+    }
+
+    private func removeWorkspaceObservers() {
+        let center = NSWorkspace.shared.notificationCenter
+        for obs in workspaceObservers {
+            center.removeObserver(obs)
+        }
+        workspaceObservers.removeAll()
+    }
+
     fileprivate func handle(proxy _: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            resetInputState()
             if let eventTap {
                 CGEvent.tapEnable(tap: eventTap, enable: true)
             }
@@ -145,10 +179,12 @@ final class EventTapController {
         }
 
         guard AXIsProcessTrusted() else {
-            if !activeSessions.isEmpty {
-                activeSessions.removeAll()
-            }
+            resetInputState()
             return Unmanaged.passUnretained(event)
+        }
+
+        if !activeSessions.isEmpty || mappingEngine.activePrimaryButton != nil {
+            sanitizeActivePrimaryButtons()
         }
 
         if type == .leftMouseDragged || type == .rightMouseDragged || type == .otherMouseDragged {
@@ -310,6 +346,7 @@ final class EventTapController {
                 }
                 let session = PrimaryPressSession(button: button, downEvent: downCopy)
                 activeSessions[button] = session
+                scheduleWatchdog(for: session)
                 _ = buttonClickRecognizer.buttonDown(button, event: event, defersLongHoldForCombo: true)
                 return nil
             } else {
@@ -319,6 +356,8 @@ final class EventTapController {
 
         case let .buttonUp(button):
             if let session = activeSessions[button] {
+                session.bounceWorkItem?.cancel()
+                session.watchdogWorkItem?.cancel()
                 let wasConsumed = session.state == .consumedByCombo
                 session.transition(to: .closed)
                 activeSessions[button] = nil
@@ -340,6 +379,61 @@ final class EventTapController {
 
         case .scroll:
             return Unmanaged.passUnretained(event)
+        }
+    }
+
+    private func scheduleWatchdog(for session: PrimaryPressSession) {
+        session.watchdogWorkItem?.cancel()
+        let button = session.button
+        let workItem = DispatchWorkItem { [weak self, weak session] in
+            guard let self, let session, session.state != .closed else { return }
+            if let cgButton = CGMouseButton(rawValue: UInt32(button.rawValue)) {
+                if !CGEventSource.buttonState(.hidSystemState, button: cgButton) {
+                    self.clearStalePrimary(button)
+                    return
+                }
+            }
+            if Date().timeIntervalSince(session.createdAt) > TapMouseConstants.primaryHoldWatchdogTimeout {
+                self.clearStalePrimary(button)
+                return
+            }
+            self.scheduleWatchdog(for: session)
+        }
+        session.watchdogWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: workItem)
+    }
+
+    func clearStalePrimary(_ button: MouseButton) {
+        TapMouseFileLog.shared.write("EventTapController: clearing stale primary button \(button.displayName) (physical button is up or timed out)")
+        mappingEngine.handle(.buttonUp(button), settings: holdComboSettings)
+        if let session = activeSessions.removeValue(forKey: button) {
+            session.bounceWorkItem?.cancel()
+            session.watchdogWorkItem?.cancel()
+            let wasConsumed = session.state == .consumedByCombo
+            session.transition(to: .closed)
+            if !wasConsumed && Date().timeIntervalSince(session.createdAt) < 1.0 {
+                postNativeClickTransaction(down: session.nativeDownEvent, up: session.nativeDownEvent)
+            }
+        }
+        buttonClickRecognizer.cancel(button: button)
+    }
+
+    private func sanitizeActivePrimaryButtons() {
+        var buttonsToClear: [MouseButton] = []
+        for button in activeSessions.keys {
+            if let cgButton = CGMouseButton(rawValue: UInt32(button.rawValue)),
+               !CGEventSource.buttonState(.hidSystemState, button: cgButton) {
+                buttonsToClear.append(button)
+            }
+        }
+        if let primary = mappingEngine.activePrimaryButton, !buttonsToClear.contains(primary) {
+            if let cgButton = CGMouseButton(rawValue: UInt32(primary.rawValue)),
+               !CGEventSource.buttonState(.hidSystemState, button: cgButton) {
+                buttonsToClear.append(primary)
+            }
+        }
+        for button in buttonsToClear {
+            clearStalePrimary(button)
         }
     }
 

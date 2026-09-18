@@ -62,6 +62,11 @@ extension EventTapController {
             cancelPendingRelease(for: button)
             buttonClickRecognizer.cancel(button: button)
         }
+        for session in activeSessions.values {
+            session.bounceWorkItem?.cancel()
+            session.watchdogWorkItem?.cancel()
+            session.transition(to: .closed)
+        }
         pendingReleaseEvents.removeAll()
         pendingReleaseWorkItems.removeAll()
         pendingReleaseDecisions.removeAll()
