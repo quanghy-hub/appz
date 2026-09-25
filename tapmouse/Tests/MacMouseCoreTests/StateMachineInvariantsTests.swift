@@ -35,4 +35,9 @@ final class StateMachineInvariantsTests: XCTestCase {
         XCTAssertEqual(TapMouseConstants.maximumBounceDistance, 4.0)
         XCTAssertEqual(TapMouseConstants.bounceGracePeriod, 0.03, accuracy: 0.0001)
     }
+
+    // I9: Primary hold watchdog timeout an toàn cho drag
+    func testPrimaryHoldWatchdogTimeout() {
+        XCTAssertEqual(TapMouseConstants.primaryHoldWatchdogTimeout, 4.0)
+    }
 }

@@ -58,6 +58,7 @@ extension EventTapController {
     }
 
     func resetInputState() {
+        releaseSuppressedButtons()
         for button in MouseButton.allCases {
             cancelPendingRelease(for: button)
             buttonClickRecognizer.cancel(button: button)
@@ -136,5 +137,109 @@ extension EventTapController {
             timestamp: Double(event.timestamp) * Self.eventTimestampScale,
             location: MouseInputLocation(x: event.location.x, y: event.location.y)
         )
+    }
+
+    func releaseSuppressedButtons() {
+        if let loc = CGEvent(source: nil)?.location {
+            for (btn, type) in [
+                (CGMouseButton.left, CGEventType.leftMouseUp),
+                (CGMouseButton.right, CGEventType.rightMouseUp),
+                (CGMouseButton.center, CGEventType.otherMouseUp)
+            ] {
+                if let up = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: loc, mouseButton: btn) {
+                    up.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
+                    up.post(tap: .cghidEventTap)
+                    up.post(tap: .cgSessionEventTap)
+                }
+            }
+            for buttonNumber in 3 ... 5 {
+                let btn = CGMouseButton(rawValue: UInt32(buttonNumber)) ?? .center
+                if let up = CGEvent(mouseEventSource: nil, mouseType: .otherMouseUp, mouseCursorPosition: loc, mouseButton: btn) {
+                    up.setIntegerValueField(.mouseEventButtonNumber, value: Int64(buttonNumber))
+                    up.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
+                    up.post(tap: .cghidEventTap)
+                    up.post(tap: .cgSessionEventTap)
+                }
+            }
+        }
+    }
+
+    func postNativeClickTransaction(down: CGEvent, up: CGEvent) {
+        down.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
+        up.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
+
+        // Ensure up is guaranteed to be an UP event matching down
+        switch down.type {
+        case .leftMouseDown:
+            up.type = .leftMouseUp
+        case .rightMouseDown:
+            up.type = .rightMouseUp
+        case .otherMouseDown:
+            up.type = .otherMouseUp
+            let btn = down.getIntegerValueField(.mouseEventButtonNumber)
+            up.setIntegerValueField(.mouseEventButtonNumber, value: btn)
+        default:
+            break
+        }
+
+        let upLocation = up.location
+        down.location = upLocation
+        up.location = upLocation
+
+        let downTime = down.timestamp
+        if up.timestamp <= downTime {
+            up.timestamp = downTime + TapMouseConstants.nativeClickTimestampOffset
+        }
+
+        TapMouseFileLog.shared.write(
+            "FSM replay native click downUpGapMs=\((up.timestamp - down.timestamp) / 1_000_000)"
+                + " at=(\(Int(upLocation.x)),\(Int(upLocation.y))) (up deferred)"
+        )
+        down.post(tap: .cghidEventTap)
+        down.post(tap: .cgSessionEventTap)
+        // KHÔNG post down+up atomic cùng một batch: AppKit (NSMenu) xử lý cả hai
+        // trong cùng một run-loop pass → menu tracking thoát ngay khi vừa mở,
+        // để lại menu "zombie" không nhận click đóng. Tách UP sang pass sau để
+        // app xử lý DOWN trước (mở menu tracking bình thường) rồi mới nhận UP.
+        DispatchQueue.main.asyncAfter(deadline: .now() + TapMouseConstants.nativeClickUpSplitDelay) {
+            up.post(tap: .cghidEventTap)
+            up.post(tap: .cgSessionEventTap)
+        }
+    }
+
+    func postNativeDown(_ down: CGEvent) {
+        guard let downCopy = down.copy() else {
+            return
+        }
+        downCopy.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
+        TapMouseFileLog.shared.write("FSM drag native down posted")
+        downCopy.post(tap: .cghidEventTap)
+        downCopy.post(tap: .cgSessionEventTap)
+    }
+
+    func postNativeUp(_ down: CGEvent, button: MouseButton) {
+        guard let upCopy = down.copy() else {
+            return
+        }
+        switch button {
+        case .left:
+            upCopy.type = .leftMouseUp
+        case .right:
+            upCopy.type = .rightMouseUp
+        case .middle, .button3, .button4:
+            upCopy.type = .otherMouseUp
+            upCopy.setIntegerValueField(.mouseEventButtonNumber, value: Int64(button.rawValue))
+        }
+        upCopy.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
+        TapMouseFileLog.shared.write("FSM drag native up posted for \(button.displayName)")
+        upCopy.post(tap: .cghidEventTap)
+        upCopy.post(tap: .cgSessionEventTap)
+    }
+
+    func shouldNormalize(_ button: MouseButton) -> Bool {
+        if holdComboSettings.layer(for: button)?.enabled == true, button.canBeHoldComboPrimary {
+            return false
+        }
+        return buttonClickRecognizer.handles(button)
     }
 }

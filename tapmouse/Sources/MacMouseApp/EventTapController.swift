@@ -52,6 +52,7 @@ final class PrimaryPressSession {
     let button: MouseButton
     let nativeDownEvent: CGEvent
     let createdAt = Date()
+    var lastActivity = Date()
     var nativeUpEvent: CGEvent?
     var t1WorkItem: DispatchWorkItem?
     var t2WorkItem: DispatchWorkItem?
@@ -195,29 +196,6 @@ final class EventTapController {
         eventTap = nil
     }
 
-    private func releaseSuppressedButtons() {
-        for session in activeSessions.values {
-            guard let upEvent = session.nativeDownEvent.copy() else {
-                continue
-            }
-
-            switch session.button {
-            case .left:
-                upEvent.type = .leftMouseUp
-            case .right:
-                upEvent.type = .rightMouseUp
-            case .middle, .button3, .button4:
-                upEvent.type = .otherMouseUp
-                upEvent.setIntegerValueField(
-                    .mouseEventButtonNumber,
-                    value: Int64(session.button.rawValue)
-                )
-            }
-            upEvent.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
-            upEvent.post(tap: .cgSessionEventTap)
-        }
-    }
-
     private func setupWorkspaceObservers() {
         removeWorkspaceObservers()
         let center = NSWorkspace.shared.notificationCenter
@@ -287,6 +265,7 @@ final class EventTapController {
                     return nil
                 }
                 if session.dragForwarded {
+                    session.lastActivity = Date()
                     return Unmanaged.passUnretained(event)
                 }
                 // Chưa công nhận drag: chỉ post native down khi di chuyển THẬT
@@ -299,6 +278,7 @@ final class EventTapController {
                 }
                 session.didDrag = true
                 session.dragForwarded = true
+                session.lastActivity = Date()
                 postNativeDown(session.nativeDownEvent)
                 return Unmanaged.passUnretained(event)
             }
@@ -376,6 +356,7 @@ final class EventTapController {
             session.cancelAllTimers()
             session.transition(to: .closed)
             activeSessions[button] = nil
+            buttonClickRecognizer.cancel(button: button)
             _ = mappingEngine.handle(.buttonUp(button), settings: holdComboSettings)
             if session.dragForwarded {
                 return Unmanaged.passUnretained(event)
@@ -422,6 +403,8 @@ final class EventTapController {
             if let doubleAction {
                 session.transition(to: .closed)
                 activeSessions[button] = nil
+                buttonClickRecognizer.cancel(button: button)
+                _ = mappingEngine.handle(.buttonUp(button), settings: holdComboSettings)
                 DispatchQueue.main.async { [weak self] in
                     self?.actionRunner.run(doubleAction)
                 }
@@ -715,6 +698,10 @@ final class EventTapController {
         guard let session = activeSessions.removeValue(forKey: button) else { return }
         session.cancelAllTimers()
         session.transition(to: .closed)
+        buttonClickRecognizer.cancel(button: button)
+        if session.dragForwarded {
+            postNativeUp(session.nativeDownEvent, button: button)
+        }
         _ = mappingEngine.handle(.buttonUp(button), settings: holdComboSettings)
     }
 
@@ -723,7 +710,10 @@ final class EventTapController {
         let button = session.button
         let workItem = DispatchWorkItem { [weak self, weak session] in
             guard let self, let session, session.state != .closed else { return }
-            if Date().timeIntervalSince(session.createdAt) > TapMouseConstants.primaryHoldWatchdogTimeout {
+            let elapsed = session.dragForwarded
+                ? Date().timeIntervalSince(session.lastActivity)
+                : Date().timeIntervalSince(session.createdAt)
+            if elapsed > TapMouseConstants.primaryHoldWatchdogTimeout {
                 self.clearStalePrimary(button)
                 return
             }
@@ -739,54 +729,14 @@ final class EventTapController {
             session.cancelAllTimers()
             let wasConsumed = session.state == .consumedByCombo
             session.transition(to: .closed)
-            if !wasConsumed, !session.didDrag, Date().timeIntervalSince(session.createdAt) < 1.0 {
+            buttonClickRecognizer.cancel(button: button)
+            if session.dragForwarded {
+                postNativeUp(session.nativeDownEvent, button: button)
+            } else if !wasConsumed, !session.didDrag, Date().timeIntervalSince(session.createdAt) < 1.0 {
                 postNativeClickTransaction(down: session.nativeDownEvent, up: session.nativeDownEvent)
             }
         }
         _ = mappingEngine.handle(.buttonUp(button), settings: holdComboSettings)
-    }
-
-    private func postNativeClickTransaction(down: CGEvent, up: CGEvent) {
-        down.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
-        up.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
-
-        let upLocation = up.location
-        down.location = upLocation
-        up.location = upLocation
-
-        let downTime = down.timestamp
-        if up.timestamp <= downTime {
-            up.timestamp = downTime + TapMouseConstants.nativeClickTimestampOffset
-        }
-
-        TapMouseFileLog.shared.write(
-            "FSM replay native click downUpGapMs=\((up.timestamp - down.timestamp) / 1_000_000)"
-                + " at=(\(Int(upLocation.x)),\(Int(upLocation.y))) (up deferred)"
-        )
-        down.post(tap: .cgSessionEventTap)
-        // KHÔNG post down+up atomic cùng một batch: AppKit (NSMenu) xử lý cả hai
-        // trong cùng một run-loop pass → menu tracking thoát ngay khi vừa mở,
-        // để lại menu "zombie" không nhận click đóng. Tách UP sang pass sau để
-        // app xử lý DOWN trước (mở menu tracking bình thường) rồi mới nhận UP.
-        DispatchQueue.main.asyncAfter(deadline: .now() + TapMouseConstants.nativeClickUpSplitDelay) {
-            up.post(tap: .cgSessionEventTap)
-        }
-    }
-
-    private func postNativeDown(_ down: CGEvent) {
-        guard let downCopy = down.copy() else {
-            return
-        }
-        downCopy.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
-        TapMouseFileLog.shared.write("FSM drag native down posted")
-        downCopy.post(tap: .cgSessionEventTap)
-    }
-
-    func shouldNormalize(_ button: MouseButton) -> Bool {
-        if holdComboSettings.layer(for: button)?.enabled == true, button.canBeHoldComboPrimary {
-            return false
-        }
-        return buttonClickRecognizer.handles(button)
     }
 }
 
