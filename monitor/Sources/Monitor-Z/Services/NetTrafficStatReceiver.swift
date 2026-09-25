@@ -36,9 +36,10 @@ public actor NetTrafficStatReceiver {
         while ptr != nil {
             defer { ptr = ptr?.pointee.ifa_next }
             guard let interface = ptr?.pointee else { continue }
+            guard let address = interface.ifa_addr else { continue }
 
             let name = String(cString: interface.ifa_name)
-            let family = interface.ifa_addr.pointee.sa_family
+            let family = address.pointee.sa_family
 
             let flags = Int32(interface.ifa_flags)
             if (flags & IFF_LOOPBACK) != 0 {

@@ -66,9 +66,8 @@ if [[ -d "/Applications" && -w "/Applications" ]]; then
   echo "📦 Installed to /Applications/Monitor-Z.app"
 fi
 
-echo "✅ Built: $DIST_DIR/Monitor-Z.app"
+echo "✅ Built: $APP_PATH"
 
 if [[ "${1:-}" != "--no-launch" ]]; then
-  open "$DIST_DIR/Monitor-Z.app"
+  open "$APP_PATH"
 fi
-

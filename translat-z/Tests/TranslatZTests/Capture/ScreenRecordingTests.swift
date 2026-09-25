@@ -89,6 +89,29 @@ final class ScreenRecordingTests: XCTestCase {
         XCTAssertEqual(outputURL.map { FileManager.default.fileExists(atPath: $0.path) }, false)
     }
 
+    @MainActor
+    func testScreenRecordingServiceKeepsExistingRecordingWithSameTimestamp() async {
+        let directory = temporaryDirectory()
+        let settings = ScreenRecordingSettings(defaults: isolatedDefaults())
+        settings.outputDirectoryPath = directory.path
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let existingURL = directory.appendingPathComponent("TranslatZ-Window-20231114-221320.mov")
+        try? Data([9]).write(to: existingURL)
+
+        let service = ScreenRecordingService(
+            processRunner: { arguments in
+                try? Data([1]).write(to: URL(fileURLWithPath: arguments.last!))
+                return 1
+            },
+            dateProvider: { date }
+        )
+
+        let result = await service.startRecording(settings: settings)
+        XCTAssertEqual(result, .cancelled)
+        XCTAssertEqual(try? Data(contentsOf: existingURL), Data([9]))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("TranslatZ-Window-20231114-221320-2.mov").path))
+    }
+
     private func isolatedDefaults() -> UserDefaults {
         let suiteName = "TranslatZTests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!

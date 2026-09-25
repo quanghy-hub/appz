@@ -2,6 +2,8 @@ import Foundation
 import MacMouseCore
 
 enum NativeTrackpadPreferenceGuard {
+    private static let preferenceQueue = DispatchQueue(label: "com.tapmouse.native-trackpad-preferences")
+
     enum ValueType {
         case int
         case bool
@@ -35,7 +37,7 @@ enum NativeTrackpadPreferenceGuard {
     }
 
     static func sync(with settings: TrackpadSettings) {
-        DispatchQueue.global(qos: .utility).async {
+        preferenceQueue.async {
             var didWrite = false
 
             for group in preferenceGroups {
@@ -43,6 +45,21 @@ enum NativeTrackpadPreferenceGuard {
                     settings.mapping(for: gesture)?.suppressesNativeDefault == true
                 }
                 didWrite = sync(group, disableNative: shouldDisableNative) || didWrite
+            }
+
+            if didWrite {
+                logCurrentValues()
+            }
+        }
+    }
+
+    /// Restores every native preference that TapMouse changed. This is synchronous
+    /// so it completes after pending updates and before the app can terminate.
+    static func restoreAll() {
+        preferenceQueue.sync {
+            var didWrite = false
+            for group in preferenceGroups {
+                didWrite = restore(group) || didWrite
             }
 
             if didWrite {
@@ -59,11 +76,33 @@ enum NativeTrackpadPreferenceGuard {
                 rememberCurrentValueIfNeeded(for: write)
                 didWrite = writeValue(write.disabledValue, for: write, groupName: group.name, mode: "disable") || didWrite
             } else {
-                let value = restoredValue(for: write)
-                didWrite = writeValue(value, for: write, groupName: group.name, mode: "restore") || didWrite
+                didWrite = restore(write, groupName: group.name) || didWrite
             }
         }
 
+        return didWrite
+    }
+
+    private static func restore(_ group: PreferenceGroup) -> Bool {
+        var didWrite = false
+        for write in group.writes {
+            didWrite = restore(write, groupName: group.name) || didWrite
+        }
+        return didWrite
+    }
+
+    private static func restore(_ write: PreferenceWrite, groupName: String) -> Bool {
+        let defaults = UserDefaults.standard
+        guard let value = defaults.string(forKey: write.backupKey) else {
+            return false
+        }
+        let didWrite = writeValue(value, for: write, groupName: groupName, mode: "restore")
+
+        // A backup is valid for one disable/restore cycle only. Keeping it would
+        // overwrite a preference the user chose after a previous restoration.
+        if currentValueMatches(value, for: write) {
+            defaults.removeObject(forKey: write.backupKey)
+        }
         return didWrite
     }
 
@@ -117,10 +156,6 @@ enum NativeTrackpadPreferenceGuard {
             return
         }
         defaults.set(value, forKey: write.backupKey)
-    }
-
-    private static func restoredValue(for write: PreferenceWrite) -> String {
-        UserDefaults.standard.string(forKey: write.backupKey) ?? write.restoredFallbackValue
     }
 
     private static func defaultsWriteCommand(for write: PreferenceWrite, value: String) -> [String] {

@@ -76,6 +76,7 @@ final class RuntimeManager {
         eventTapController = nil
         trackpadGestureController?.stop()
         trackpadGestureController = nil
+        NativeTrackpadPreferenceGuard.restoreAll()
     }
 
     func resume(config: AppConfig) {

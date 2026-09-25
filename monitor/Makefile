@@ -54,14 +54,14 @@ lint: format-check ## Run SwiftLint and SwiftFormat checks
 test: ## Run unit test suite (Swift Testing)
 	@if [ ! -d "Monitor-Z.xcodeproj" ]; then $(MAKE) generate; fi
 	@echo "\033[1;34m🧪 Running test suite...\033[0m"
-	@$(ENV_VARS) xcodebuild test -project Monitor-Z.xcodeproj -scheme Monitor-Z -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO 2>&1 | tail -25
+	@set -o pipefail; $(ENV_VARS) xcodebuild test -project Monitor-Z.xcodeproj -scheme Monitor-Z -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO 2>&1 | tail -25
 
 check: format lint test ## Run format, lint, and full test suite
 
 build: ## Build universal app bundle
 	@if [ ! -d "Monitor-Z.xcodeproj" ]; then $(MAKE) generate; fi
 	@echo "\033[1;34m🔨 Building Monitor-Z.app...\033[0m"
-	@$(ENV_VARS) xcodebuild -project Monitor-Z.xcodeproj -scheme Monitor-Z -configuration Debug build 2>&1 | tail -8
+	@set -o pipefail; $(ENV_VARS) xcodebuild -project Monitor-Z.xcodeproj -scheme Monitor-Z -configuration Debug build 2>&1 | tail -8
 	@APP_DIR=$$(xcodebuild -project Monitor-Z.xcodeproj -scheme Monitor-Z -configuration Debug -showBuildSettings 2>/dev/null | awk -F ' = ' '/ TARGET_BUILD_DIR / {print $$2}' | head -1); \
 	if [ -d "$$APP_DIR/Monitor-Z.app" ]; then \
 		echo "📦 Installing signed Monitor-Z.app to /Applications..."; \
@@ -92,4 +92,3 @@ generate: ## Tự động sinh Monitor-Z.xcodeproj từ project.yml bằng Xcode
 	else \
 		echo "⚠️ XcodeGen chưa được cài đặt (chạy 'brew install xcodegen' nếu muốn bật)."; \
 	fi
-

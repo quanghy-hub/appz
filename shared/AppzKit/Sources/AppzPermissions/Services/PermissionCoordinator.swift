@@ -16,6 +16,7 @@ public final class PermissionCoordinator: ObservableObject {
     public var onPermissionsChanged: (() -> Void)?
 
     private var monitoringTask: Task<Void, Never>?
+    private var monitoringID: UUID?
     private var notificationObservers: [NSObjectProtocol] = []
 
     public var allRequiredGranted: Bool {
@@ -72,7 +73,7 @@ public final class PermissionCoordinator: ObservableObject {
             let granted = checker.isGranted(for: item.type)
             let prev = grantedStates[item.id]
             newStates[item.id] = granted
-            if prev != nil && prev != granted {
+            if prev != nil, prev != granted {
                 changed = true
             }
         }
@@ -80,7 +81,7 @@ public final class PermissionCoordinator: ObservableObject {
         grantedStates = newStates
         lastCheckTime = Date()
 
-        if changed && notifyIfChanged {
+        if changed, notifyIfChanged {
             onPermissionsChanged?()
             if allRequiredGranted {
                 onAllRequiredGranted?()
@@ -101,24 +102,30 @@ public final class PermissionCoordinator: ObservableObject {
     public func startMonitoring(interval: TimeInterval = 1.0) {
         guard monitoringTask == nil else { return }
         isMonitoring = true
+        let monitoringID = UUID()
+        self.monitoringID = monitoringID
 
         monitoringTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+                guard !Task.isCancelled else { break }
                 guard let self = self else { break }
                 self.checkPermissions(notifyIfChanged: true)
                 if self.allRequiredGranted {
                     break
                 }
             }
-            self?.isMonitoring = false
-            self?.monitoringTask = nil
+            guard let self, self.monitoringID == monitoringID else { return }
+            self.isMonitoring = false
+            self.monitoringTask = nil
+            self.monitoringID = nil
         }
     }
 
     public func stopMonitoring() {
         monitoringTask?.cancel()
         monitoringTask = nil
+        monitoringID = nil
         isMonitoring = false
     }
 

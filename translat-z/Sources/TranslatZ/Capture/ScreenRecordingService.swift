@@ -90,8 +90,18 @@ public final class ScreenRecordingService {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyyMMdd-HHmmss"
 
-        let fileName = "TranslatZ-Window-\(formatter.string(from: date)).mov"
-        return directoryURL.appendingPathComponent(fileName, isDirectory: false)
+        let baseName = "TranslatZ-Window-\(formatter.string(from: date))"
+        var candidate = directoryURL.appendingPathComponent(baseName).appendingPathExtension("mov")
+        var suffix = 2
+
+        while fileManager.fileExists(atPath: candidate.path) {
+            candidate = directoryURL
+                .appendingPathComponent("\(baseName)-\(suffix)")
+                .appendingPathExtension("mov")
+            suffix += 1
+        }
+
+        return candidate
     }
 
     private func fileIsNonEmpty(_ url: URL) -> Bool {
