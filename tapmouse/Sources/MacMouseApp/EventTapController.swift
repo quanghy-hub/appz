@@ -183,7 +183,6 @@ final class EventTapController {
 
     func stop() {
         removeWorkspaceObservers()
-        releaseSuppressedButtons()
         flushPendingReleases()
         resetInputState()
         if let eventTap {
@@ -239,7 +238,9 @@ final class EventTapController {
         }
 
         guard AXIsProcessTrusted() else {
-            resetInputState()
+            if !activeSessions.isEmpty {
+                resetInputState()
+            }
             return Unmanaged.passUnretained(event)
         }
 
