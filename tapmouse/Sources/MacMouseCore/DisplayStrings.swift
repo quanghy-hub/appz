@@ -124,38 +124,6 @@ public enum TapMouseStrings {
         }
     }
 
-    public enum TrackpadZones {
-        public static func shortZoneName(_ kind: TrackpadGestureKind) -> String {
-            switch kind {
-            case .leftEdgeForceTop: "Top Zone"
-            case .leftEdgeForceMiddle: "Middle Zone"
-            case .leftEdgeForceBottom: "Bottom Zone"
-            case .topEdgeForceLeft: "Left Zone"
-            case .topEdgeForceCenterLeft, .topEdgeForceCenterRight: "Center Zone"
-            case .topEdgeForceRight: "Right Zone"
-            case .bottomEdgeForceLeft: "Left Zone"
-            case .bottomEdgeForceCenterLeft, .bottomEdgeForceCenterRight: "Center Zone"
-            case .bottomEdgeForceRight: "Right Zone"
-            default: kind.displayName
-            }
-        }
-
-        public static func positionDisplayNames(for kind: TrackpadGestureKind) -> (title: String, subtitle: String) {
-            switch kind {
-            case .leftEdgeForceTop: ("Left Edge Top", "Top half")
-            case .leftEdgeForceMiddle: ("Left Edge Middle", "Middle third")
-            case .leftEdgeForceBottom: ("Left Edge Bottom", "Bottom half")
-            case .topEdgeForceLeft: ("Top Edge Left", "Left third")
-            case .topEdgeForceCenterLeft, .topEdgeForceCenterRight: ("Top Edge Middle", "Center third")
-            case .topEdgeForceRight: ("Top Edge Right", "Right third")
-            case .bottomEdgeForceLeft: ("Bottom Edge Left", "Left third")
-            case .bottomEdgeForceCenterLeft, .bottomEdgeForceCenterRight: ("Bottom Edge Middle", "Center third")
-            case .bottomEdgeForceRight: ("Bottom Edge Right", "Right third")
-            default: ("Trackpad Position", "")
-            }
-        }
-    }
-
     public enum TrackpadRuntimeSupports {
         public static func displayName(_ support: TrackpadRuntimeSupport) -> String {
             switch support {

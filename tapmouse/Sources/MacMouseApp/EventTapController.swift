@@ -619,14 +619,6 @@ final class EventTapController {
         return decision
     }
 
-    func restoreLogicalPrimaryAfterBounce(_ button: MouseButton) {
-        guard pendingReleaseWasActivePrimary.remove(button) != nil else {
-            return
-        }
-        pendingReleaseDecisions[button] = nil
-        _ = mappingEngine.handle(.buttonDown(button), settings: holdComboSettings)
-    }
-
     private func processDecision(
         _ mappingEvent: MappingEvent,
         event: CGEvent,

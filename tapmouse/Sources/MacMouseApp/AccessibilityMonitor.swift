@@ -10,37 +10,7 @@ private func appLog(_ message: String) {
 @MainActor
 final class AccessibilityMonitor {
     private var accessibilityRetryTimer: Timer?
-    private let accessibilityReminderKey = "TapMouse.lastAccessibilityReminderDate"
-
     var onAccessibilityTrusted: (() -> Void)?
-
-    func requestAccessibilityIfNeeded() {
-        guard !AXIsProcessTrusted() else {
-            appLog("Accessibility permission already trusted")
-            return
-        }
-
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        let promptRequested = AXIsProcessTrustedWithOptions(options)
-        appLog("Accessibility permission missing; requested macOS prompt, accessibilityTrusted=\(promptRequested ? 1 : 0)")
-        startAccessibilityRetryTimerIfNeeded(isPaused: false)
-        guard shouldLogAccessibilityReminder() else {
-            return
-        }
-        appLog("Enable MacMouse in System Settings > Privacy & Security > Accessibility if shortcuts stop firing")
-    }
-
-    private func shouldLogAccessibilityReminder() -> Bool {
-        let now = Date()
-        let defaults = UserDefaults.standard
-        if let lastReminder = defaults.object(forKey: accessibilityReminderKey) as? Date,
-           now.timeIntervalSince(lastReminder) < 86400
-        {
-            return false
-        }
-        defaults.set(now, forKey: accessibilityReminderKey)
-        return true
-    }
 
     func scheduleAccessibilityStatusRechecks(isPaused: Bool) {
         for delay in [2.0, 10.0, 30.0] {

@@ -294,16 +294,6 @@ final class RawTouchTrackpadRecognizer {
         resetGesture()
     }
 
-    func consumeCurrentGesture(reason: String) {
-        guard !gestureConsumed else {
-            return
-        }
-        gestureConsumed = true
-        pendingLongPressTask?.cancel()
-        pendingLongPressTask = nil
-        tapMouseLog("Raw touch consumed current session: \(reason)")
-    }
-
     func recentlyRecognizedDirectSwipe(_ gesture: TrackpadGestureID, within interval: TimeInterval) -> Bool {
         guard let lastDirectSwipeGesture,
               lastDirectSwipeGesture == gesture,
