@@ -1,6 +1,6 @@
 import AppKit
-import AppzPermissions
 import ApplicationServices
+import AppzPermissions
 import Combine
 import Foundation
 import IOKit
@@ -86,7 +86,7 @@ public final class PermissionManager: ObservableObject {
         let prevAccessibility = isAccessibilityGranted
         coordinator.checkPermissions(notifyIfChanged: notifyIfChanged)
         let currAccessibility = isAccessibilityGranted
-        if !prevAccessibility && currAccessibility {
+        if !prevAccessibility, currAccessibility {
             appLog("Permission status changed: Accessibility=Granted")
         }
         return (currAccessibility, isInputMonitoringGranted)

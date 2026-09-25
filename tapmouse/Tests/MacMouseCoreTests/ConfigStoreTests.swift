@@ -52,7 +52,7 @@ final class ConfigStoreTests: XCTestCase {
         try badData.write(to: tempURL)
         XCTAssertThrowsError(try store.load()) { error in
             guard let storeError = error as? ConfigStoreError else { return XCTFail() }
-            if case .decodeFailed(_, let backupURL) = storeError {
+            if case let .decodeFailed(_, backupURL) = storeError {
                 // backup should exist if write succeeded
                 if let url = backupURL {
                     XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
@@ -67,7 +67,7 @@ final class ConfigStoreTests: XCTestCase {
         let backupDir = tempURL.deletingLastPathComponent().appendingPathComponent("Backups", isDirectory: true)
         // create 45 fake backups
         try FileManager.default.createDirectory(at: backupDir, withIntermediateDirectories: true)
-        for i in 0..<45 {
+        for i in 0 ..< 45 {
             let url = backupDir.appendingPathComponent("config-test\(i).json")
             try Data("{}".utf8).write(to: url)
             // stagger modification dates
@@ -82,7 +82,9 @@ final class ConfigStoreTests: XCTestCase {
 
     func testLossyDecodingKeepsValidMappings() throws {
         let json = """
-        {"general":{"launchAtLogin":false},"holdCombo":{"layers":[]},"buttonActions":{"profiles":[]},"trackpad":{"mappings":[{"gesture":{"fingerCount":3,"kind":"tap"},"enabled":true,"action":{"catalogAction":{"actionId":"mission_control"}}}]}}
+        {"general":{"launchAtLogin":false},"holdCombo":{"layers":[]},
+        "buttonActions":{"profiles":[]},"trackpad":{"mappings":[{"gesture":{"fingerCount":3,"kind":"tap"},
+        "enabled":true,"action":{"catalogAction":{"actionId":"mission_control"}}}]}}
         """
         let store = ConfigStore(fileURL: tempURL)
         try FileManager.default.createDirectory(at: tempURL.deletingLastPathComponent(), withIntermediateDirectories: true)

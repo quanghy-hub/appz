@@ -63,7 +63,16 @@ public let defaultKeyboardShortcutActions: [any ActionExecutable] = [
     PredefinedShortcutAction(id: "mission_control", name: "Mission Control", category: .macOSGestures, modifiers: [.control, .function], keyCode: 126, keyLabel: "Up"),
     PredefinedShortcutAction(id: "app_expose", name: "App Expose", category: .macOSGestures, modifiers: [.control, .function], keyCode: 125, keyLabel: "Down"),
     PredefinedShortcutAction(id: "show_desktop", name: "Show Desktop", category: .macOSGestures, modifiers: [.function], keyCode: 103, keyLabel: "F11"),
-    PredefinedShortcutAction(id: "lookup", name: "Look Up", category: .macOSGestures, modifiers: [.control, .command], keyCode: 2, keyLabel: "D", detail: "Run macOS Look Up for the word under the pointer or current selection.", kind: .systemControl),
+    PredefinedShortcutAction(
+        id: "lookup",
+        name: "Look Up",
+        category: .macOSGestures,
+        modifiers: [.control, .command],
+        keyCode: 2,
+        keyLabel: "D",
+        detail: "Run macOS Look Up for the word under the pointer or current selection.",
+        kind: .systemControl
+    ),
     PredefinedShortcutAction(id: "spotlight", name: "Spotlight", category: .macOSGestures, modifiers: [.command], keyCode: 49, keyLabel: "Space"),
     PredefinedShortcutAction(id: "switch_space_left", name: "Switch Space Left", category: .macOSGestures, modifiers: [.control, .function], keyCode: 123, keyLabel: "Left"),
     PredefinedShortcutAction(id: "switch_space_right", name: "Switch Space Right", category: .macOSGestures, modifiers: [.control, .function], keyCode: 124, keyLabel: "Right"),

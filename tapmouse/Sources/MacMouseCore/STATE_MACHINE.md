@@ -1,0 +1,70 @@
+# Mouse Button State Machine Specification
+
+> ⚠️ **Đây là hợp đồng hành vi của FSM.** Trước khi sửa `EventTapController` /
+> `ButtonClickActionRecognizer` / `TapMouseConstants`, đọc mục **Invariants** ở cuối file.
+> Sửa code liên quan FSM **bắt buộc** kèm sửa tài liệu + test trong cùng commit
+> (`StateMachineInvariantsTests` khóa các hằng số).
+
+Sơ đồ trạng thái chuẩn cho nút chuột (Hold / Combo / Click / Double Click):
+
+```text
+IDLE
+  |
+  | B1 DOWN
+  v
+PENDING (Bắt đầu quan sát cử chỉ, hẹn giờ t1)
+  |
+  +----------------------+----------------------+----------------------+
+  |                      |                      |
+  | B1 UP < t1           | B2 DOWN < t1         | t = t1
+  |                      |                      |
+  v                      v                      v
+SHORT CLICK             COMBO               HOLD CHECK
+  |                  (Chạy combo)               |
+  | Double ON?                         +--------+--------+
+  |                                    |                 |
+  | YES                                | HOLD (Đang đè)  | NO HOLD (Đã nhả)
+  v                                    v                 v
+CLICK_PENDING                         HOLD          WAIT_COMBO
+  |                                                       |
+  +-------------------+                                   +----------+
+  |                   |                                   |          |
+  | B1 DOWN < t2      | t2 expires                       | B2 DOWN  | B1 UP
+  v                   v                                   v          v
+SECOND_CLICK         SINGLE                             COMBO      CANCEL (Replay click gốc)
+  |               (Click đơn)
+  | B1 UP
+  v
+DOUBLE
+(Double click)
+```
+
+## Giải thích các biến và trạng thái:
+- **t1 (`tapActionDelayMS`)**: Thời gian phân biệt giữa Click nhanh (Short Click) và Giữ chuột (Hold/Combo).
+- **t2 (`doubleClickWindowMS`)**: Cửa sổ thời gian tối đa để nhận cú click thứ hai tạo thành Double Click.
+- **Long Hold (`longHoldDelayMS`)**: Nếu bật trigger Long Hold, hết thời gian này mà vẫn còn đè B1 → chạy Long Hold action và chuyển vào HOLD (B1 UP sau đó sẽ không kích hoạt Single/Double).
+- **Double ON**: Trigger Double được bật (kể cả khi chưa gán action) → SHORT CLICK luôn vào CLICK_PENDING chờ t2; nếu 2 click mà không có action Double → fallback về SINGLE.
+- **Chống nhiễu (bounce)**: DOWN đến trong khoảng `minimumDoubleClickIntervalMS` sau UP cuối ở cùng vị trí (≤4px) → bỏ qua cả DOWN lẫn UP tương ứng (0 = tắt filter).
+- **B1 UP trong HOLD mà Long Hold chưa chạy** → coi như một click bình thường (single/native), không mất click khi giữ hơi lâu; Long Hold đã chạy rồi thì close, không replay.
+- **Replay native click**: post DOWN ngay nhưng UP hoãn `nativeClickUpSplitDelay` (40ms). KHÔNG post down+up atomic cùng một batch: AppKit xử lý cả hai trong cùng run-loop pass → NSMenu tracking thoát ngay khi vừa mở → menu "zombie" không đóng được (bị stuck qua hàng chục click).
+- **Tách bạch combo/menu**: drag chỉ công nhận khi di chuyển ≥ `dragActivationDistance` (10pt) — rung tay khi giữ B1 bị nuốt, không post native down nên menu không mở nhầm. Vượt ngưỡng → post native down (app/menu giữ nút) và **hủy replay/single của cú đó**. **Nguyên tắc một cú = một kết quả**: drag → menu, B2 → combo, Long Hold → longHold; khi một trong ba đã chiếm cú bấm thì hai cơ chế còn lại bị chặn — toàn bộ điều kiện nằm trong `PressGestureExclusion.blocks` (Core, có truth-table test).
+- **Drift px trong cú click (bug "trùng lặp 2 trigger" — đã fix)**: con trỏ dịch vài px ngay lúc bấm không được tạo 2 kết quả. Phân loại bằng ngưỡng 10pt: dưới ngưỡng = nuốt rồi resolve đúng 1 lần; vượt = drag → menu native, không replay. Kèm bounce filter chặn nhiễu contact lặp tại chỗ (≤ `maximumBounceDistance` 4pt, trong `minimumDoubleClickInterval`).
+- **B1**: Nút chính (ví dụ Chuột Phải / Button 3 / Button 4).
+- **B2**: Nút phụ (Bấm nút khác hoặc cuộn chuột trong khi đang đè B1).
+
+## Invariants (quy tắc bất biến — không được phá)
+
+Mỗi dòng = một quy tắc. "Khóa bằng" = thứ sẽ fail/cảnh báo nếu agent sau vô tình phá.
+
+| # | Quy tắc | Nơi thực thi | Khóa bằng |
+|---|---------|--------------|-----------|
+| I1 | **Một cú = một kết quả**: khi cú bấm đã bị chiếm bởi drag (native down posted), combo (`consumedByCombo`) hoặc Long Hold (`longHoldFired`) → 2 cơ chế còn lại phải bị chặn | `MacMouseCore/PressGestureExclusion.blocks` (gọi từ `EventTapController`: nhánh dragged, `processDecision`, `handleLongHoldFired`) | `PressGestureExclusionTests` (truth table 3 incoming × 8 tổ hợp claim) + log contract: chặn phải có `combo suppressed…` / `longHold suppressed…` |
+| I2 | **Replay = down ngay, UP hoãn 40ms**; không bao giờ post down+up atomic cùng batch | `postNativeClickTransaction` | `StateMachineInvariantsTests.testNativeClickUpSplitDelayNeverAtomic` |
+| I3 | **Drag chỉ công nhận khi di chuyển ≥ 10pt**; dưới ngưỡng bị nuốt, không post native down | nhánh `rightMouseDragged`-type trong `EventTapController.handle` | `StateMachineInvariantsTests.testDragActivationDistanceThreshold` |
+| I4 | **Double ON chưa gán action → fallback SINGLE**; bounce filter `0` = tắt, `5ms` hợp lệ | `ButtonClickActionRecognizer` | `ButtonActionSettingsTests` |
+| I5 | **Long Hold đã chạy** → B1 UP close, không replay single/double; **chưa chạy** → B1 UP trong HOLD tính click bình thường (không mất click) | `MacMouseCore/PressGestureExclusion.resolutionAfterHoldUp` (gọi từ `handleSessionButtonUp` case `.hold`) | `PressGestureExclusionTests.testHoldUpResolution` |
+| I6 | **Sau khi native down posted → event đi native**, không nuốt nữa (app/menu giữ nút, cuộn phải chạy native được) | guard `dragForwarded` | scenario test qua CGEvent (`fsmtest` scripts) + log `drag native down posted` |
+| I7 | **Drift px trong cú click → chỉ 1 trigger** (bug "trùng lặp 2 trigger do diễy px" — đã fix): trỏ dịch vài px lúc bấm không được nhân đôi kết quả. Dưới `dragActivationDistance` (10pt) → nuốt, click resolve đúng 1 lần (replay/action); ≥ 10pt → drag, native down mở menu và **hủy replay/single** (`didDrag` → không resolve nữa). Không bao giờ menu + replay cùng một cú | nhánh dragged (ngưỡng 10pt) + `handleSessionButtonUp` (guard `didDrag`) + bounce filter ≤4pt | scenario CGEvent (fsmtest A/B: wobble 3pt → 1 replay; move 36pt → `drag native down posted`, không có `single → replay`) |
+
+**Quy ước cho agent sửa FSM:** thêm nhánh/timing mới → thêm dòng vào bảng này + test (hoặc log
+contract) trong cùng commit. Không sửa behavior mà chỉ sửa code.

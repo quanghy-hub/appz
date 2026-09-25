@@ -63,8 +63,7 @@ extension EventTapController {
             buttonClickRecognizer.cancel(button: button)
         }
         for session in activeSessions.values {
-            session.bounceWorkItem?.cancel()
-            session.watchdogWorkItem?.cancel()
+            session.cancelAllTimers()
             session.transition(to: .closed)
         }
         pendingReleaseEvents.removeAll()
@@ -72,6 +71,8 @@ extension EventTapController {
         pendingReleaseDecisions.removeAll()
         pendingReleaseWasActivePrimary.removeAll()
         activeSessions.removeAll()
+        lastPrimaryUp.removeAll()
+        bounceIgnoredPresses.removeAll()
         inputNormalizer.reset()
         mappingEngine.reset()
     }

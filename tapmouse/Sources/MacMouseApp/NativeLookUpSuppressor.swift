@@ -2,9 +2,7 @@ import AppKit
 import MacMouseCore
 
 final class NativeLookUpSuppressor {
-    private static let pressureEventType: CGEventType = {
-        CGEventType(rawValue: TapMouseConstants.pressureEventTypeRawValue) ?? .otherMouseDown
-    }()
+    private static let pressureEventType: CGEventType = .init(rawValue: TapMouseConstants.pressureEventTypeRawValue) ?? .otherMouseDown
 
     private static let pendingLock = NSLock()
     private static var _pendingSuppressClick = false

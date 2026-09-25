@@ -22,19 +22,19 @@ final class ButtonClickActionRecognizer {
     private var settings: ButtonActionSettings
     private let actionRunner: ActionRunner
     private var states: [MouseButton: ButtonState] = [:]
-    private var doubleClickWindow: TimeInterval {
+    var doubleClickWindow: TimeInterval {
         settings.timing.doubleClickWindow
     }
 
-    private var minimumDoubleClickInterval: TimeInterval {
+    var minimumDoubleClickInterval: TimeInterval {
         settings.timing.minimumDoubleClickInterval
     }
 
-    private var longHoldDelay: TimeInterval {
+    var longHoldDelay: TimeInterval {
         settings.timing.longHoldDelay
     }
 
-    private let maximumBounceDistance: CGFloat = CGFloat(TapMouseConstants.maximumBounceDistance)
+    private let maximumBounceDistance: CGFloat = .init(TapMouseConstants.maximumBounceDistance)
 
     init(settings: ButtonActionSettings, actionRunner: ActionRunner) {
         self.settings = settings
@@ -283,7 +283,12 @@ final class ButtonClickActionRecognizer {
         handles(button)
     }
 
-    private func activeAction(button: MouseButton, trigger: ButtonTrigger) -> UserAction? {
+    /// Double ON = toggle enabled (kể cả khi chưa gán action) → FSM phải vào CLICK_PENDING.
+    func isDoubleArmed(button: MouseButton) -> Bool {
+        settings.mapping(button: button, trigger: .doubleClick)?.enabled == true
+    }
+
+    func activeAction(button: MouseButton, trigger: ButtonTrigger) -> UserAction? {
         let mapping = settings.mapping(button: button, trigger: trigger)
         guard mapping?.isActive == true else {
             return nil

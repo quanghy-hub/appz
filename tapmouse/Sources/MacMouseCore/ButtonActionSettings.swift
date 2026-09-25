@@ -202,7 +202,7 @@ public struct ButtonActionTiming: Codable, Hashable, Sendable {
         minimumDoubleClickIntervalMS: Int = 80,
         longHoldDelayMS: Int = 500
     ) {
-        self.doubleClickWindowMS = Self.clamped(doubleClickWindowMS, min: 160, max: 700)
+        self.doubleClickWindowMS = Self.clamped(doubleClickWindowMS, min: 200, max: 800)
         self.minimumDoubleClickIntervalMS = Self.clampedMinimumDoubleClickInterval(
             minimumDoubleClickIntervalMS,
             doubleClickWindowMS: self.doubleClickWindowMS
@@ -249,7 +249,7 @@ public struct ButtonActionTiming: Codable, Hashable, Sendable {
     }
 
     public mutating func setDoubleClickWindowMS(_ value: Int) {
-        doubleClickWindowMS = Self.clamped(value, min: 160, max: 700)
+        doubleClickWindowMS = Self.clamped(value, min: 200, max: 800)
         minimumDoubleClickIntervalMS = Self.clampedMinimumDoubleClickInterval(
             minimumDoubleClickIntervalMS,
             doubleClickWindowMS: doubleClickWindowMS
@@ -264,7 +264,7 @@ public struct ButtonActionTiming: Codable, Hashable, Sendable {
         _ value: Int,
         doubleClickWindowMS: Int
     ) -> Int {
-        clamped(value, min: 40, max: max(40, doubleClickWindowMS - 40))
+        clamped(value, min: 0, max: max(0, doubleClickWindowMS - 40))
     }
 }
 

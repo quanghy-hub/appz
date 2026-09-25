@@ -36,14 +36,44 @@ final class MenuManager {
         windowMenu.addItem(configuredMenuItem(title: "Minimize Settings", action: #selector(AppDelegate.minimizeSettingsWindow), keyEquivalent: "m", target: target))
         windowMenu.addItem(configuredMenuItem(title: "Zoom Settings", action: #selector(AppDelegate.zoomSettingsWindow), keyEquivalent: "f", modifiers: [.control, .command], target: target))
         windowMenu.addItem(.separator())
-        windowMenu.addItem(configuredMenuItem(title: "Move Settings Left", action: #selector(AppDelegate.arrangeSettingsLeft), keyEquivalent: Self.functionKey(NSLeftArrowFunctionKey), modifiers: [.command, .option], target: target))
-        windowMenu.addItem(configuredMenuItem(title: "Move Settings Right", action: #selector(AppDelegate.arrangeSettingsRight), keyEquivalent: Self.functionKey(NSRightArrowFunctionKey), modifiers: [.command, .option], target: target))
-        windowMenu.addItem(configuredMenuItem(title: "Move Settings Top", action: #selector(AppDelegate.arrangeSettingsTop), keyEquivalent: Self.functionKey(NSUpArrowFunctionKey), modifiers: [.command, .option], target: target))
-        windowMenu.addItem(configuredMenuItem(title: "Move Settings Bottom", action: #selector(AppDelegate.arrangeSettingsBottom), keyEquivalent: Self.functionKey(NSDownArrowFunctionKey), modifiers: [.command, .option], target: target))
+        windowMenu.addItem(configuredMenuItem(
+            title: "Move Settings Left",
+            action: #selector(AppDelegate.arrangeSettingsLeft),
+            keyEquivalent: Self.functionKey(NSLeftArrowFunctionKey),
+            modifiers: [.command, .option],
+            target: target
+        ))
+        windowMenu.addItem(configuredMenuItem(
+            title: "Move Settings Right",
+            action: #selector(AppDelegate.arrangeSettingsRight),
+            keyEquivalent: Self.functionKey(NSRightArrowFunctionKey),
+            modifiers: [.command, .option],
+            target: target
+        ))
+        windowMenu.addItem(configuredMenuItem(
+            title: "Move Settings Top",
+            action: #selector(AppDelegate.arrangeSettingsTop),
+            keyEquivalent: Self.functionKey(NSUpArrowFunctionKey),
+            modifiers: [.command, .option],
+            target: target
+        ))
+        windowMenu.addItem(configuredMenuItem(
+            title: "Move Settings Bottom",
+            action: #selector(AppDelegate.arrangeSettingsBottom),
+            keyEquivalent: Self.functionKey(NSDownArrowFunctionKey),
+            modifiers: [.command, .option],
+            target: target
+        ))
         windowMenu.addItem(configuredMenuItem(title: "Maximize Settings", action: #selector(AppDelegate.arrangeSettingsMaximize), keyEquivalent: "\r", modifiers: [.command, .option], target: target))
         windowMenu.addItem(configuredMenuItem(title: "Center Settings", action: #selector(AppDelegate.arrangeSettingsCenter), keyEquivalent: "c", modifiers: [.command, .option], target: target))
         windowMenu.addItem(configuredMenuItem(title: "Make Settings Larger", action: #selector(AppDelegate.arrangeSettingsLarger), keyEquivalent: "=", modifiers: [.command, .option], target: target))
-        windowMenu.addItem(configuredMenuItem(title: "Make Settings Smaller", action: #selector(AppDelegate.arrangeSettingsSmaller), keyEquivalent: "-", modifiers: [.command, .option], target: target))
+        windowMenu.addItem(configuredMenuItem(
+            title: "Make Settings Smaller",
+            action: #selector(AppDelegate.arrangeSettingsSmaller),
+            keyEquivalent: "-",
+            modifiers: [.command, .option],
+            target: target
+        ))
         windowMenuItem.submenu = windowMenu
 
         NSApp.mainMenu = mainMenu

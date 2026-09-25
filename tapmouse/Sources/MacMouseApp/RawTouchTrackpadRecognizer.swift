@@ -22,13 +22,13 @@ final class RawTouchTrackpadRecognizer {
         }
     }
 
-    nonisolated private static let sharedStateLock = NSLock()
-    nonisolated(unsafe) private static weak var _activeRecognizer: RawTouchTrackpadRecognizer?
-    nonisolated(unsafe) private static var _activeFingerCount = 0
-    nonisolated(unsafe) private static var _activePeakFingerCount = 0
-    nonisolated(unsafe) private static var _activeCentroid: CGPoint?
-    nonisolated(unsafe) private static var _activeGestureStartCentroid: CGPoint?
-    nonisolated(unsafe) private static var _activeGestureSequenceID = 0
+    private nonisolated static let sharedStateLock = NSLock()
+    private nonisolated(unsafe) weak static var _activeRecognizer: RawTouchTrackpadRecognizer?
+    private nonisolated(unsafe) static var _activeFingerCount = 0
+    private nonisolated(unsafe) static var _activePeakFingerCount = 0
+    private nonisolated(unsafe) static var _activeCentroid: CGPoint?
+    private nonisolated(unsafe) static var _activeGestureStartCentroid: CGPoint?
+    private nonisolated(unsafe) static var _activeGestureSequenceID = 0
 
     nonisolated static var activeRecognizer: RawTouchTrackpadRecognizer? {
         get { sharedStateLock.lock(); defer { sharedStateLock.unlock() }; return _activeRecognizer }
@@ -643,7 +643,9 @@ final class RawTouchTrackpadRecognizer {
         tapMouseLog("Raw touch recognized \(gesture.displayName) scoped special swipe: dx=\(String(format: "%.3f", averageDelta.x)), dy=\(String(format: "%.3f", averageDelta.y))")
         onGesture(gesture)
     }
+}
 
+extension RawTouchTrackpadRecognizer {
     private func edgeSwipeGesture(
         fingerCount: TrackpadFingerCount,
         contacts: [RawTouchPoint]

@@ -3,6 +3,7 @@
 macOS menu bar utility for customizable mouse buttons, scroll behaviors, and trackpad gestures. Built with Swift / SwiftUI & AppKit.
 
 ## Entry Points
+- FSM spec & invariants (BẮT BUỌC đọc trước khi sửa FSM): `Sources/MacMouseCore/STATE_MACHINE.md`
 - App lifecycle: `Sources/MacMouseApp/TapMouseApp.swift`, `AppDelegate.swift`
 - Event tap & input routing: `Sources/MacMouseApp/EventTapController.swift`
 - Trackpad gesture recognizer: `Sources/MacMouseApp/RawTouchTrackpadRecognizer.swift`

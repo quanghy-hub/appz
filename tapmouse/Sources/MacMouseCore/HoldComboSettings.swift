@@ -82,11 +82,11 @@ public struct HoldComboTiming: Codable, Hashable, Sendable {
     public var scrollRepeatIntervalMS: Int
 
     public init(
-        tapActionDelayMS: Int = 120,
+        tapActionDelayMS: Int = 250,
         scrollStepThreshold: Int = 1,
         scrollRepeatIntervalMS: Int = 80
     ) {
-        self.tapActionDelayMS = tapActionDelayMS
+        self.tapActionDelayMS = Self.clamped(tapActionDelayMS, min: 200, max: 800)
         self.scrollStepThreshold = scrollStepThreshold
         self.scrollRepeatIntervalMS = scrollRepeatIntervalMS
     }
@@ -100,10 +100,22 @@ public struct HoldComboTiming: Codable, Hashable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         try self.init(
-            tapActionDelayMS: container.decodeIfPresent(Int.self, forKey: .tapActionDelayMS) ?? 120,
+            tapActionDelayMS: container.decodeIfPresent(Int.self, forKey: .tapActionDelayMS) ?? 250,
             scrollStepThreshold: container.decodeIfPresent(Int.self, forKey: .scrollStepThreshold) ?? 1,
             scrollRepeatIntervalMS: container.decodeIfPresent(Int.self, forKey: .scrollRepeatIntervalMS) ?? 80
         )
+    }
+
+    public var tapActionDelay: TimeInterval {
+        Double(tapActionDelayMS) / 1000.0
+    }
+
+    public mutating func setTapActionDelayMS(_ value: Int) {
+        tapActionDelayMS = Self.clamped(value, min: 200, max: 800)
+    }
+
+    public static func clamped(_ value: Int, min: Int, max: Int) -> Int {
+        Swift.min(Swift.max(value, min), max)
     }
 }
 

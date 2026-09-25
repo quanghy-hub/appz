@@ -5,7 +5,10 @@ final class TestClock: Clock, @unchecked Sendable {
     private var dates: [Date]
     private var index = 0
     private let lock = NSLock()
-    init(dates: [Date]) { self.dates = dates }
+    init(dates: [Date]) {
+        self.dates = dates
+    }
+
     func now() -> Date {
         lock.lock(); defer { lock.unlock() }
         let date = dates[min(index, dates.count - 1)]

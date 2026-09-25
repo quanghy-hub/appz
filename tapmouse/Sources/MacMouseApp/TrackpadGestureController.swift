@@ -33,6 +33,7 @@ final class TrackpadGestureController {
             }
         )
     }
+
     private var lastFireDates: [TrackpadGestureID: Date] = [:]
     private var lastRawSwipeActionDate: Date?
     private var hasLoggedPublicSwipeFallback = false

@@ -16,11 +16,11 @@ final class TrackpadSettingsTests: XCTestCase {
         XCTAssertEqual(mutable.captureMode, .privateRawTouch)
     }
 
-    func testEdgeWidthClampedAtLeast25() {
+    func testEdgeWidthClampedAtLeast25() throws {
         let settings = TrackpadSettings(edgeWidthPercent: 10)
         XCTAssertEqual(settings.edgeWidthPercent, 25)
         let json = #"{"profileName":"G","mappings":[],"edgeWidthPercent":5,"runtimeEnabled":true,"captureMode":"privateRawTouch","tuning":{"tapTimeoutMS":420}}"#
-        let decoded = try! JSONDecoder().decode(TrackpadSettings.self, from: Data(json.utf8))
+        let decoded = try JSONDecoder().decode(TrackpadSettings.self, from: Data(json.utf8))
         XCTAssertEqual(decoded.edgeWidthPercent, 25)
     }
 
@@ -42,7 +42,13 @@ final class TrackpadSettingsTests: XCTestCase {
 
     func testLossyDecodePreservesValid() throws {
         let json = """
-        {"profileName":"G","mappings":[{"gesture":{"fingerCount":3,"kind":"tap"},"enabled":true,"action":{"catalogAction":{"actionId":"copy"}}}],"edgeWidthPercent":25,"runtimeEnabled":true,"captureMode":"privateRawTouch","tuning":{"tapTimeoutMS":420,"holdDurationMS":450,"touchEndDebounceMS":110,"tapMovementThresholdPermille":75,"rawSwipeDistancePermille":55,"perFingerSwipeDistancePermille":28,"rawSwipeAxisDominancePercent":120,"rawSwipeOneShotWindowMS":280,"doubleTapWindowMS":300,"leftForceEdgeWidthPercent":10,"rightEdgeWidthPercent":10,"topEdgeHeightPercent":10,"bottomEdgeHeightPercent":10}}
+        {"profileName":"G","mappings":[{"gesture":{"fingerCount":3,"kind":"tap"},"enabled":true,
+        "action":{"catalogAction":{"actionId":"copy"}}}],"edgeWidthPercent":25,"runtimeEnabled":true,
+        "captureMode":"privateRawTouch","tuning":{"tapTimeoutMS":420,"holdDurationMS":450,
+        "touchEndDebounceMS":110,"tapMovementThresholdPermille":75,"rawSwipeDistancePermille":55,
+        "perFingerSwipeDistancePermille":28,"rawSwipeAxisDominancePercent":120,"rawSwipeOneShotWindowMS":280,
+        "doubleTapWindowMS":300,"leftForceEdgeWidthPercent":10,"rightEdgeWidthPercent":10,
+        "topEdgeHeightPercent":10,"bottomEdgeHeightPercent":10}}
         """
         let decoded = try JSONDecoder().decode(TrackpadSettings.self, from: Data(json.utf8))
         XCTAssertFalse(decoded.mappings.isEmpty)

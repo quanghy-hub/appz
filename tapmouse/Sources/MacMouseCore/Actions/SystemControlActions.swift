@@ -123,7 +123,13 @@ public struct ShellScriptAction: ActionExecutable {
 public let defaultSystemControlActions: [any ActionExecutable] = [
     // AppleScript Actions
     AppleScriptAction(id: "force_quit_apps", name: "Force Quit Apps", category: .system, systemKeystroke: (53, ["command down", "option down"])),
-    AppleScriptAction(id: "toggle_dark_light_mode", name: "Toggle Dark/Light Mode", category: .system, detail: "Switch between macOS Light and Dark appearance.", script: "tell application \"System Events\" to tell appearance preferences to set dark mode to not dark mode"),
+    AppleScriptAction(
+        id: "toggle_dark_light_mode",
+        name: "Toggle Dark/Light Mode",
+        category: .system,
+        detail: "Switch between macOS Light and Dark appearance.",
+        script: "tell application \"System Events\" to tell appearance preferences to set dark mode to not dark mode"
+    ),
     AppleScriptAction(id: "empty_trash", name: "Empty Trash", category: .system, detail: "Empty the macOS Finder Trash.", script: "tell application \"Finder\" to empty trash"),
     AppleScriptAction(
         id: "show_notification_center",
@@ -162,11 +168,29 @@ public let defaultSystemControlActions: [any ActionExecutable] = [
         """
     ),
     AppleScriptAction(id: "sleep_mac", name: "Sleep Mac", category: .system, detail: "Put your Mac to sleep immediately.", script: "tell application \"Finder\" to sleep"),
-    AppleScriptAction(id: "start_screen_saver", name: "Start Screen Saver", category: .system, detail: "Start the default macOS screen saver.", script: "tell application \"System Events\" to start current screen saver"),
-    AppleScriptAction(id: "toggle_dock_autohide", name: "Toggle Dock Autohide", category: .system, detail: "Toggle whether the macOS Dock automatically hides and shows.", script: "tell application \"System Events\" to set the autohide of the dock preferences to not (the autohide of the dock preferences)"),
+    AppleScriptAction(
+        id: "start_screen_saver",
+        name: "Start Screen Saver",
+        category: .system,
+        detail: "Start the default macOS screen saver.",
+        script: "tell application \"System Events\" to start current screen saver"
+    ),
+    AppleScriptAction(
+        id: "toggle_dock_autohide",
+        name: "Toggle Dock Autohide",
+        category: .system,
+        detail: "Toggle whether the macOS Dock automatically hides and shows.",
+        script: "tell application \"System Events\" to set the autohide of the dock preferences to not (the autohide of the dock preferences)"
+    ),
 
     // Open App Actions
-    OpenSystemAppAction(id: "screenshot_options", name: "Screenshot Options", category: .system, defaultShortcut: KeyboardShortcut(modifiers: [.shift, .command], keyCode: 23, keyLabel: "5"), appPath: "/System/Applications/Utilities/Screenshot.app"),
+    OpenSystemAppAction(
+        id: "screenshot_options",
+        name: "Screenshot Options",
+        category: .system,
+        defaultShortcut: KeyboardShortcut(modifiers: [.shift, .command], keyCode: 23, keyLabel: "5"),
+        appPath: "/System/Applications/Utilities/Screenshot.app"
+    ),
     OpenSystemAppAction(id: "launchpad", name: "Launchpad", category: .macOSGestures, appPath: "/System/Applications/Launchpad.app"),
     OpenSystemAppAction(id: "siri", name: "Siri", category: .system, detail: "Activate Siri voice assistant.", appPath: "/System/Applications/Siri.app"),
 

@@ -92,6 +92,19 @@ public enum TapMouseStrings {
             case .edgeSwipeRight: "Left Edge Swipe Right"
             case .edgeSwipeUp: "Edge Swipe Up"
             case .edgeSwipeDown: "Edge Swipe Down"
+            case .cornerTap: "Corner Tap"
+            case .leftEdgeForceTop, .leftEdgeForceMiddle, .leftEdgeForceBottom,
+                 .rightEdgeForceTop, .rightEdgeForceMiddle, .rightEdgeForceBottom,
+                 .topEdgeForceLeft, .topEdgeForceCenterLeft, .topEdgeForceCenterRight, .topEdgeForceRight,
+                 .bottomEdgeForceLeft, .bottomEdgeForceCenterLeft, .bottomEdgeForceCenterRight,
+                 .bottomEdgeForceRight:
+                edgeForceDisplayName(kind)
+            }
+        }
+
+        /// 14 vị trí edge-force tách riêng để complexity ≤ 20 (SwiftLint).
+        private static func edgeForceDisplayName(_ kind: TrackpadGestureKind) -> String {
+            switch kind {
             case .leftEdgeForceTop: "Left Edge Swipe Right Top"
             case .leftEdgeForceMiddle: "Left Edge Swipe Right Middle"
             case .leftEdgeForceBottom: "Left Edge Swipe Right Bottom"
@@ -106,7 +119,7 @@ public enum TapMouseStrings {
             case .bottomEdgeForceCenterLeft: "Bottom Edge Swipe Right Middle"
             case .bottomEdgeForceCenterRight: "Bottom Edge Swipe Right Middle Legacy"
             case .bottomEdgeForceRight: "Bottom Edge Swipe Right Right"
-            case .cornerTap: "Corner Tap"
+            default: "" // Không reachable với enum hiện tại — defensive
             }
         }
     }

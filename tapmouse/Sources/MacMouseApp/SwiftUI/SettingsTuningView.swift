@@ -155,8 +155,27 @@ struct SettingsTuningView: View {
     @ViewBuilder
     private var mouseSettings: some View {
         Section(header: Text("Button Timing")) {
-            Stepper(
-                "Double-click window: \(viewModel.config.buttonActions.timing.doubleClickWindowMS) ms",
+            DebouncedIntField(
+                title: "Hold decision delay (t1)",
+                value: Binding(
+                    get: { viewModel.config.holdCombo.timing.tapActionDelayMS },
+                    set: { newValue in
+                        var newConfig = viewModel.config
+                        newConfig.holdCombo.timing.setTapActionDelayMS(newValue)
+                        viewModel.config = newConfig
+                    }
+                ),
+                range: 200 ... 800,
+                step: 10,
+                suffix: "ms"
+            )
+
+            Text("Duration of press before deciding between short click and hold/combo (200–800 ms).")
+                .font(.system(size: 11))
+                .foregroundColor(.secondary)
+
+            DebouncedIntField(
+                title: "Double-click window (t2)",
                 value: Binding(
                     get: { viewModel.config.buttonActions.timing.doubleClickWindowMS },
                     set: { newValue in
@@ -165,16 +184,17 @@ struct SettingsTuningView: View {
                         viewModel.config = newConfig
                     }
                 ),
-                in: 160 ... 700,
-                step: 20
+                range: 200 ... 800,
+                step: 20,
+                suffix: "ms"
             )
 
-            Text("Increase this if you need more time between the two clicks.")
+            Text("Increase this if you need more time between the two clicks (200–800 ms).")
                 .font(.system(size: 11))
                 .foregroundColor(.secondary)
 
-            Stepper(
-                "Ignore repeat clicks within: \(viewModel.config.buttonActions.timing.minimumDoubleClickIntervalMS) ms",
+            DebouncedIntField(
+                title: "Ignore repeat clicks within",
                 value: Binding(
                     get: { viewModel.config.buttonActions.timing.minimumDoubleClickIntervalMS },
                     set: { newValue in
@@ -183,11 +203,12 @@ struct SettingsTuningView: View {
                         viewModel.config = newConfig
                     }
                 ),
-                in: 40 ... max(40, viewModel.config.buttonActions.timing.doubleClickWindowMS - 40),
-                step: 10
+                range: 0 ... max(0, viewModel.config.buttonActions.timing.doubleClickWindowMS - 40),
+                step: 5,
+                suffix: "ms"
             )
 
-            Text("Increase this if one physical click is occasionally recognized as a double-click.")
+            Text("Increase this if one physical click is occasionally recognized as a double-click. 0 disables the filter.")
                 .font(.system(size: 11))
                 .foregroundColor(.secondary)
         }
@@ -217,24 +238,35 @@ struct SettingsTuningView: View {
             .pickerStyle(.menu)
 
             if viewModel.config.mouseScroll.verticalScrollMode == .lineSteps {
-                Stepper("Lines per action: \(viewModel.config.mouseScroll.verticalScrollLines)", value: Binding(
-                    get: { viewModel.config.mouseScroll.verticalScrollLines },
-                    set: { newValue in
-                        var newConfig = viewModel.config
-                        newConfig.mouseScroll.verticalScrollLines = newValue
-                        viewModel.config = newConfig
-                    }
-                ), in: 1 ... 200)
+                DebouncedIntField(
+                    title: "Lines per action",
+                    value: Binding(
+                        get: { viewModel.config.mouseScroll.verticalScrollLines },
+                        set: { newValue in
+                            var newConfig = viewModel.config
+                            newConfig.mouseScroll.verticalScrollLines = newValue
+                            viewModel.config = newConfig
+                        }
+                    ),
+                    range: 1 ... 200,
+                    step: 1
+                )
             }
             if viewModel.config.mouseScroll.verticalScrollMode == .pixelSteps {
-                Stepper("Pixels per action: \(viewModel.config.mouseScroll.verticalScrollPixels)", value: Binding(
-                    get: { viewModel.config.mouseScroll.verticalScrollPixels },
-                    set: { newValue in
-                        var newConfig = viewModel.config
-                        newConfig.mouseScroll.verticalScrollPixels = newValue
-                        viewModel.config = newConfig
-                    }
-                ), in: 1 ... 200)
+                DebouncedIntField(
+                    title: "Pixels per action",
+                    value: Binding(
+                        get: { viewModel.config.mouseScroll.verticalScrollPixels },
+                        set: { newValue in
+                            var newConfig = viewModel.config
+                            newConfig.mouseScroll.verticalScrollPixels = newValue
+                            viewModel.config = newConfig
+                        }
+                    ),
+                    range: 1 ... 200,
+                    step: 5,
+                    suffix: "px"
+                )
             }
 
             Picker("Horizontal scroll translates to", selection: Binding(
@@ -250,14 +282,20 @@ struct SettingsTuningView: View {
             }
             .pickerStyle(.menu)
 
-            Stepper("Amount per action: \(viewModel.config.mouseScroll.horizontalActionPixels)", value: Binding(
-                get: { viewModel.config.mouseScroll.horizontalActionPixels },
-                set: { newValue in
-                    var newConfig = viewModel.config
-                    newConfig.mouseScroll.horizontalActionPixels = newValue
-                    viewModel.config = newConfig
-                }
-            ), in: 1 ... 200)
+            DebouncedIntField(
+                title: "Amount per action",
+                value: Binding(
+                    get: { viewModel.config.mouseScroll.horizontalActionPixels },
+                    set: { newValue in
+                        var newConfig = viewModel.config
+                        newConfig.mouseScroll.horizontalActionPixels = newValue
+                        viewModel.config = newConfig
+                    }
+                ),
+                range: 1 ... 200,
+                step: 5,
+                suffix: "px"
+            )
         }
     }
 
@@ -270,11 +308,11 @@ struct SettingsTuningView: View {
             tuningField(title: "Time allowed for swipe (ms)", value: Binding(
                 get: { viewModel.config.trackpad.tuning.rawSwipeOneShotWindowMS },
                 set: { var c = viewModel.config; c.trackpad.tuning.rawSwipeOneShotWindowMS = $0; viewModel.config = c }
-            ), range: 50 ... 1000)
+            ), range: 50 ... 1000, suffix: "ms")
             tuningField(title: "Touch end debounce (ms)", value: Binding(
                 get: { viewModel.config.trackpad.tuning.touchEndDebounceMS },
                 set: { var c = viewModel.config; c.trackpad.tuning.touchEndDebounceMS = $0; viewModel.config = c }
-            ), range: 20 ... 240)
+            ), range: 20 ... 240, suffix: "ms")
             tuningField(title: "Max stationary movement for tap", value: Binding(
                 get: { viewModel.config.trackpad.tuning.tapMovementThresholdPermille },
                 set: { var c = viewModel.config; c.trackpad.tuning.tapMovementThresholdPermille = $0; viewModel.config = c }
@@ -282,15 +320,8 @@ struct SettingsTuningView: View {
         }
     }
 
-    private func tuningField(title: String, value: Binding<Int>, range: ClosedRange<Int>) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Stepper(value: value, in: range) {
-                Text("\(value.wrappedValue)")
-                    .frame(width: 40, alignment: .trailing)
-            }
-        }
+    private func tuningField(title: String, value: Binding<Int>, range: ClosedRange<Int>, step: Int = 1, suffix: String? = nil) -> some View {
+        DebouncedIntField(title: title, value: value, range: range, step: step, suffix: suffix)
     }
 
     private var backupRestoreSettings: some View {
@@ -348,6 +379,85 @@ struct SettingsTuningView: View {
             viewModel.config = loadedConfig
         } catch {
             viewModel.showInlineError("Could not restore config: \(error.localizedDescription)")
+        }
+    }
+}
+
+// MARK: - Number Input Field
+
+struct DebouncedIntField: View {
+    let title: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    var step: Int = 1
+    var suffix: String? = nil
+
+    @State private var text: String = ""
+    @FocusState private var isFocused: Bool
+    @State private var debounceWorkItem: DispatchWorkItem?
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 6) {
+            Text(title)
+            Spacer()
+            TextField("", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 58)
+                .multilineTextAlignment(.trailing)
+                .focused($isFocused)
+                .onSubmit {
+                    commitValue()
+                }
+                .onChange(of: isFocused) { focused in
+                    if !focused {
+                        commitValue()
+                    }
+                }
+                .onChange(of: text) { _ in
+                    guard isFocused else { return }
+                    debounceWorkItem?.cancel()
+                    let item = DispatchWorkItem {
+                        commitValue()
+                    }
+                    debounceWorkItem = item
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: item)
+                }
+            if let suffix {
+                Text(suffix)
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .frame(width: 20, alignment: .leading)
+            }
+            Stepper("", value: Binding(
+                get: { value },
+                set: { newVal in
+                    debounceWorkItem?.cancel()
+                    value = newVal
+                    text = "\(newVal)"
+                }
+            ), in: range, step: step)
+                .labelsHidden()
+        }
+        .onAppear {
+            text = "\(value)"
+        }
+        .onChange(of: value) { newValue in
+            if !isFocused {
+                text = "\(newValue)"
+            }
+        }
+    }
+
+    private func commitValue() {
+        debounceWorkItem?.cancel()
+        if let num = Int(text.filter { $0.isNumber }) {
+            let clamped = min(max(num, range.lowerBound), range.upperBound)
+            if value != clamped {
+                value = clamped
+            }
+            text = "\(clamped)"
+        } else {
+            text = "\(value)"
         }
     }
 }

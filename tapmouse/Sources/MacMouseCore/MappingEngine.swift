@@ -41,7 +41,9 @@ public protocol Clock: Sendable {
 
 public struct SystemClock: Clock, Sendable {
     public init() {}
-    public func now() -> Date { Date() }
+    public func now() -> Date {
+        Date()
+    }
 }
 
 public final class MappingEngine: @unchecked Sendable {

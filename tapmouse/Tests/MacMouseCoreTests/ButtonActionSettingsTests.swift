@@ -53,9 +53,20 @@ final class ButtonActionSettingsTests: XCTestCase {
 
     func testTimingClamping() {
         let timing = ButtonActionTiming(doubleClickWindowMS: 10, minimumDoubleClickIntervalMS: 2000, longHoldDelayMS: 9999)
-        XCTAssertEqual(timing.doubleClickWindowMS, 160)
+        XCTAssertEqual(timing.doubleClickWindowMS, 200)
         XCTAssertEqual(timing.longHoldDelayMS, 1500)
         XCTAssertLessThanOrEqual(timing.minimumDoubleClickIntervalMS, timing.doubleClickWindowMS - 40)
+    }
+
+    func testMinimumDoubleClickIntervalAllowsFiveMsAndDisabled() {
+        XCTAssertEqual(ButtonActionTiming(minimumDoubleClickIntervalMS: 5).minimumDoubleClickIntervalMS, 5)
+        XCTAssertEqual(ButtonActionTiming(minimumDoubleClickIntervalMS: 0).minimumDoubleClickIntervalMS, 0)
+
+        var timing = ButtonActionTiming()
+        timing.setMinimumDoubleClickIntervalMS(5)
+        XCTAssertEqual(timing.minimumDoubleClickIntervalMS, 5)
+        timing.setMinimumDoubleClickIntervalMS(0)
+        XCTAssertEqual(timing.minimumDoubleClickIntervalMS, 0)
     }
 
     func testEncodeDecodePreservesSettings() throws {
@@ -68,7 +79,9 @@ final class ButtonActionSettingsTests: XCTestCase {
 
     func testLossyDecodeKeepsValidMappings() throws {
         let json = """
-        {"profiles":[{"button":0,"mappings":[{"trigger":"singleClick","enabled":true,"action":{"catalogAction":{"actionId":"copy"}}}]}],"timing":{"doubleClickWindowMS":320,"minimumDoubleClickIntervalMS":80,"longHoldDelayMS":500}}
+        {"profiles":[{"button":0,"mappings":[{"trigger":"singleClick","enabled":true,
+        "action":{"catalogAction":{"actionId":"copy"}}}]}],
+        "timing":{"doubleClickWindowMS":320,"minimumDoubleClickIntervalMS":80,"longHoldDelayMS":500}}
         """
         let decoded = try JSONDecoder().decode(ButtonActionSettings.self, from: Data(json.utf8))
         XCTAssertFalse(decoded.profiles.isEmpty)
