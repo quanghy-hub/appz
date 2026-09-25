@@ -61,7 +61,11 @@ final class MediaPlayKeyMonitor {
         // NSEvent.removeMonitor is documented as safe to call from any thread.
         // We capture the monitor tokens by value so we don't touch any
         // MainActor-isolated stored properties from this nonisolated context.
-        if let m = globalMonitor { NSEvent.removeMonitor(m) }
-        if let m = localMonitor  { NSEvent.removeMonitor(m) }
+        if let m = globalMonitor {
+            NSEvent.removeMonitor(m)
+        }
+        if let m = localMonitor {
+            NSEvent.removeMonitor(m)
+        }
     }
 }

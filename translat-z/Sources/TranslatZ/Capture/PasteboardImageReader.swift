@@ -32,5 +32,3 @@ enum PasteboardImageReader {
         return nil
     }
 }
-
-

@@ -86,7 +86,7 @@ struct InProcessAppleScriptRunner: AppleScriptRunning {
     private let fallbackRunner: OsaScriptRunner?
 
     init(fallbackToOsa: Bool = true) {
-        self.fallbackRunner = fallbackToOsa ? OsaScriptRunner() : nil
+        fallbackRunner = fallbackToOsa ? OsaScriptRunner() : nil
     }
 
     func run(script: String) throws -> String {
@@ -109,4 +109,3 @@ struct InProcessAppleScriptRunner: AppleScriptRunning {
         ])
     }
 }
-

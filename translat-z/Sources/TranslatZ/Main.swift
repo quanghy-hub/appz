@@ -8,7 +8,7 @@ struct MainApp {
             ProcessInfo.processInfo.environment["XCTestBundlePath"] != nil ||
             NSClassFromString("XCTestCase") != nil
 
-        if !isTesting && AppInstanceGuard.hasExistingMainAppInstance {
+        if !isTesting, AppInstanceGuard.hasExistingMainAppInstance {
             return
         }
 

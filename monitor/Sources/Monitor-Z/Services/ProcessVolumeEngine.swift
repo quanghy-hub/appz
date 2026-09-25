@@ -61,7 +61,11 @@ final class ProcessVolumeEngine {
                         self?.buildTokens.removeValue(forKey: targetID)
                         // Process any pending request that arrived during build failure
                         if let pending = self?.pendingRequests.removeValue(forKey: targetID) {
-                            self?.apply(volume: pending.volume, targetID: targetID, audioObjectIDs: pending.audioObjectIDs)
+                            self?.apply(
+                                volume: pending.volume,
+                                targetID: targetID,
+                                audioObjectIDs: pending.audioObjectIDs
+                            )
                         }
                     }
                 }

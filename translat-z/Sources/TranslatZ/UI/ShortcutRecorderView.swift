@@ -120,7 +120,7 @@ final class ShortcutRecorderView: NSView {
                 self.handleInterceptedEvent(type: type, keyCode: keyCode, modifierFlags: flags, characters: characters)
             }
         }
-        self.highPriorityTap = tap
+        highPriorityTap = tap
         tap.start()
     }
 
@@ -133,12 +133,12 @@ final class ShortcutRecorderView: NSView {
         type: NSEvent.EventType,
         keyCode: UInt16,
         modifierFlags: NSEvent.ModifierFlags,
-        characters: String?
+        characters _: String?
     ) -> Bool {
         guard isRecording else { return false }
 
         // Esc hủy recording
-        if keyCode == 53 && type == .keyDown {
+        if keyCode == 53, type == .keyDown {
             window?.makeFirstResponder(nil)
             return true // Nuốt phím Esc
         }

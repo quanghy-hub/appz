@@ -1,13 +1,15 @@
 import Combine
 import Foundation
 
-/// Typed notifier replacing stringly-typed userInfo ["text": String] in TranslationPanelNotifications.
+// Typed notifier replacing stringly-typed userInfo ["text": String] in TranslationPanelNotifications.
 // Mirrors gesture's sendRuntimeMessage typed payload.
 
 public struct TranslationRequest: Sendable, Equatable {
     public let id = UUID()
     public let text: String
-    public init(text: String) { self.text = text }
+    public init(text: String) {
+        self.text = text
+    }
 }
 
 @MainActor

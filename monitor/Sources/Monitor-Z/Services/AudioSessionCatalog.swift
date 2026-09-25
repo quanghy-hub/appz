@@ -95,7 +95,10 @@ actor AudioSessionCatalog {
             var runningOutput: UInt32 = 0
             _ = read(objectID, kAudioProcessPropertyIsRunningOutput, &runningOutput)
 
-            let displayName = appInfo.name.isEmpty ? ResponsibleAudioProcessResolver.displayName(for: ownerPID, fallback: "PID \(ownerPID)") : appInfo.name
+            let displayName = appInfo.name.isEmpty ? ResponsibleAudioProcessResolver.displayName(
+                for: ownerPID,
+                fallback: "PID \(ownerPID)"
+            ) : appInfo.name
             var builder = groups[ownerPID] ?? AudioOutputSessionBuilder(
                 processID: ownerPID,
                 bundleID: appInfo.bundleID,
@@ -111,7 +114,7 @@ actor AudioSessionCatalog {
         }
     }
 
-    nonisolated private func audioProcessObjectIDs() -> [AudioObjectID] {
+    private nonisolated func audioProcessObjectIDs() -> [AudioObjectID] {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyProcessObjectList,
             mScope: kAudioObjectPropertyScopeGlobal,
@@ -152,7 +155,11 @@ actor AudioSessionCatalog {
         return Array(objectIDs.prefix(Int(actualSize) / MemoryLayout<AudioObjectID>.size))
     }
 
-    nonisolated private func read<T>(_ objectID: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: inout T) -> Bool {
+    private nonisolated func read<T>(
+        _ objectID: AudioObjectID,
+        _ selector: AudioObjectPropertySelector,
+        _ value: inout T
+    ) -> Bool {
         var address = AudioObjectPropertyAddress(
             mSelector: selector,
             mScope: kAudioObjectPropertyScopeGlobal,

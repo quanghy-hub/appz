@@ -7,12 +7,26 @@ enum NetSpeedUpdateInterval: Int, CaseIterable, Identifiable {
     case tenSeconds = 10
     case thirtySeconds = 30
 
-    // Backward compatibility aliases
-    static var Sec1: NetSpeedUpdateInterval { .oneSecond }
-    static var Sec2: NetSpeedUpdateInterval { .twoSeconds }
-    static var Sec5: NetSpeedUpdateInterval { .fiveSeconds }
-    static var Sec10: NetSpeedUpdateInterval { .tenSeconds }
-    static var Sec30: NetSpeedUpdateInterval { .thirtySeconds }
+    /// Backward compatibility aliases
+    static var Sec1: NetSpeedUpdateInterval {
+        .oneSecond
+    }
+
+    static var Sec2: NetSpeedUpdateInterval {
+        .twoSeconds
+    }
+
+    static var Sec5: NetSpeedUpdateInterval {
+        .fiveSeconds
+    }
+
+    static var Sec10: NetSpeedUpdateInterval {
+        .tenSeconds
+    }
+
+    static var Sec30: NetSpeedUpdateInterval {
+        .thirtySeconds
+    }
 
     var id: Int {
         rawValue

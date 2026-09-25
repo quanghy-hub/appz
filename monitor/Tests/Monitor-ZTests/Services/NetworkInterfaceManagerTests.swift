@@ -26,7 +26,7 @@ struct NetworkInterfaceManagerTests {
     func concurrentAccess() async {
         let manager = NetworkInterfaceManager()
         await withTaskGroup(of: Void.self) { group in
-            for _ in 0..<10 {
+            for _ in 0 ..< 10 {
                 group.addTask {
                     _ = await manager.getPrimaryInterface()
                 }

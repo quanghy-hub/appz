@@ -1,27 +1,44 @@
 @testable import NetSpeedMonitor
 import Testing
 
-// Mock implementations for ViewModel testing
+/// Mock implementations for ViewModel testing
 actor MockSystemStatsMonitor: SystemStatsProviding {
     var cpuUsage: Double
     var ramUsage: Double
     var batteryInfo: BatteryInfo
 
-    init(cpuUsage: Double = 0.5, ramUsage: Double = 0.6, batteryInfo: BatteryInfo = BatteryInfo(level: 0.8, isCharging: true, isPluggedIn: true)) {
+    init(
+        cpuUsage: Double = 0.5,
+        ramUsage: Double = 0.6,
+        batteryInfo: BatteryInfo = BatteryInfo(level: 0.8, isCharging: true, isPluggedIn: true)
+    ) {
         self.cpuUsage = cpuUsage
         self.ramUsage = ramUsage
         self.batteryInfo = batteryInfo
     }
 
-    func getCPUUsage() async -> Double { cpuUsage }
-    func getRAMUsage() async -> Double { ramUsage }
-    func getBatteryInfo() async -> BatteryInfo { batteryInfo }
+    func getCPUUsage() async -> Double {
+        cpuUsage
+    }
+
+    func getRAMUsage() async -> Double {
+        ramUsage
+    }
+
+    func getBatteryInfo() async -> BatteryInfo {
+        batteryInfo
+    }
 }
 
 actor MockNetworkTraffic: NetworkTrafficProviding {
     var speed: (upload: Double, download: Double)? = (upload: 1000, download: 2000)
-    func getSpeed(for interfaceName: String) async -> (upload: Double, download: Double)? { speed }
-    func reset() async { speed = nil }
+    func getSpeed(for _: String) async -> (upload: Double, download: Double)? {
+        speed
+    }
+
+    func reset() async {
+        speed = nil
+    }
 }
 
 actor MockNetworkInterface: NetworkInterfaceProviding {
@@ -31,7 +48,9 @@ actor MockNetworkInterface: NetworkInterfaceProviding {
         self.primaryInterface = primaryInterface
     }
 
-    func getPrimaryInterface() async -> String? { primaryInterface }
+    func getPrimaryInterface() async -> String? {
+        primaryInterface
+    }
 }
 
 @Suite("SystemMonitorViewModel Tests")

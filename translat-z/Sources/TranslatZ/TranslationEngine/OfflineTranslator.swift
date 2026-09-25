@@ -1,7 +1,7 @@
 import Foundation
 import NaturalLanguage
 
-// Mirrors gesture background/offline-translation.js tryTranslate with 1200ms budget + SW fallback
+/// Mirrors gesture background/offline-translation.js tryTranslate with 1200ms budget + SW fallback
 @MainActor
 public final class OfflineTranslator: TranslationEngine {
     public let name = "Offline (en→vi)"
@@ -36,9 +36,9 @@ public final class OfflineTranslator: TranslationEngine {
     /// Mirrors tryTranslate budget logic — returns nil on timeout so caller can fallback to online.
     public func tryTranslateWithBudget(text: String, from: Language, to: Language) async throws -> String? {
         // Use task group to race translation vs timeout (like Promise.race in JS)
-        return try await withThrowingTaskGroup(of: String?.self) { group in
+        try await withThrowingTaskGroup(of: String?.self) { group in
             group.addTask { [self] in
-                try await self.performLocalTranslation(text: text, from: from, to: to)
+                try await performLocalTranslation(text: text, from: from, to: to)
             }
             group.addTask {
                 try await Task.sleep(nanoseconds: UInt64(UIConstants.Timing.offlineBudgetMs) * 1_000_000)
@@ -70,7 +70,7 @@ public final class OfflineTranslator: TranslationEngine {
     }
 
     @available(macOS 15, *)
-    private func translateWithApple(text: String, from: Language, to: Language) async throws -> String? {
+    private func translateWithApple(text _: String, from _: Language, to _: Language) async throws -> String? {
         // Use NaturalLanguage framework's translation if available.
         // On macOS 15, Translation framework provides `TranslationSession`.
         // We attempt to use it via reflection to keep deployment target 13.0.
@@ -78,7 +78,7 @@ public final class OfflineTranslator: TranslationEngine {
         // For now, we implement via NSLinguisticTagger fallback — actual TranslationSession would be:
         // let session = try await TranslationSession(...)
         // For compatibility, we return nil and let phrasebook handle; Apple Translation will be wired when host has macOS 15 SDK.
-        return nil
+        nil
     }
 }
 

@@ -25,14 +25,14 @@ final class AudioMixerViewModel: ObservableObject {
         Task { @MainActor [weak self] in
             guard let self else { return }
             let items = await catalog.loadItems()
-            self.audioMixerItems = items
+            audioMixerItems = items
 
             if items.isEmpty {
-                self.audioMixerStatus = "No playing apps detected."
+                audioMixerStatus = "No playing apps detected."
             } else {
-                self.audioMixerStatus = ""
+                audioMixerStatus = ""
             }
-            self.isAudioMixerRefreshing = false
+            isAudioMixerRefreshing = false
         }
     }
 
@@ -55,10 +55,10 @@ final class AudioMixerViewModel: ObservableObject {
                 }
                 guard !Task.isCancelled else { return }
             }
-            guard let self, let item = self.audioMixerItems.first(where: { $0.id == itemID }) else { return }
+            guard let self, let item = audioMixerItems.first(where: { $0.id == itemID }) else { return }
             await catalog.setVolume(volume, for: item)
             // Clean up completed task to prevent accumulation
-            self.audioCommitTasks.removeValue(forKey: itemID)
+            audioCommitTasks.removeValue(forKey: itemID)
             // Rollback on failure is handled implicitly by next refresh; explicit failure logging in catalog
             _ = previousVolume
         }

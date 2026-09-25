@@ -52,7 +52,7 @@ public final class OfflineTranslationStore: ObservableObject {
             self.storageDirectory = appSupport.appendingPathComponent("TranslatZ/OfflineModels", isDirectory: true)
         }
         let enabled = defaults.object(forKey: enabledKey) as? Bool ?? false
-        self.isEnabled = enabled
+        isEnabled = enabled
         if let data = defaults.data(forKey: stateKey),
            let decoded = try? JSONDecoder().decode(StoredState.self, from: data)
         {
@@ -62,9 +62,9 @@ public final class OfflineTranslationStore: ObservableObject {
                 s.label = ""
                 s.error = ""
             }
-            self.status = s
+            status = s
         } else {
-            self.status = OfflineStatus(state: .idle, step: 0, totalSteps: OfflineDownloadPlan.totalSteps, label: "", error: "", installed: false, host: Self.currentHost)
+            status = OfflineStatus(state: .idle, step: 0, totalSteps: OfflineDownloadPlan.totalSteps, label: "", error: "", installed: false, host: Self.currentHost)
         }
         createDirectoriesIfNeeded()
         // Clean up any zero-byte / corrupt partials from previous crash
@@ -74,8 +74,10 @@ public final class OfflineTranslationStore: ObservableObject {
 
     // MARK: - Helpers
 
-    nonisolated private static var currentHost: String {
-        if #available(macOS 15, *) { return "apple" }
+    private nonisolated static var currentHost: String {
+        if #available(macOS 15, *) {
+            return "apple"
+        }
         return "fallback"
     }
 
@@ -112,11 +114,13 @@ public final class OfflineTranslationStore: ObservableObject {
     }
 
     public func isPairSupported(source: Language, target: Language) -> Bool {
-        (source == .english && target == .vietnamese)
+        source == .english && target == .vietnamese
     }
 
     public func isReady() async -> Bool {
-        if let cached = readyCache { return cached }
+        if let cached = readyCache {
+            return cached
+        }
         let allExist = OfflineDownloadPlan.requiredKeys.allSatisfy { isFileValid($0) }
         readyCache = allExist
         return allExist
@@ -125,7 +129,9 @@ public final class OfflineTranslationStore: ObservableObject {
     public func getStatus() async -> OfflineStatus {
         let installed = await isReady()
         var s = status
-        if s.state == .idle && installed { s.state = .ready }
+        if s.state == .idle, installed {
+            s.state = .ready
+        }
         s.installed = installed
         s.host = Self.currentHost
         s.totalSteps = OfflineDownloadPlan.totalSteps
@@ -137,7 +143,9 @@ public final class OfflineTranslationStore: ObservableObject {
         let installed = await isReady()
         var s = status
         s.installed = installed
-        if s.state == .idle && installed { s.state = .ready }
+        if s.state == .idle, installed {
+            s.state = .ready
+        }
         status = s
         persist(s)
         return s
@@ -162,10 +170,12 @@ public final class OfflineTranslationStore: ObservableObject {
     public func startDownload() {
         guard downloadTask == nil else { return }
         // Prevent starting if already ready
-        if status.state == .downloading { return }
+        if status.state == .downloading {
+            return
+        }
         downloadTask = Task { [weak self] in
             guard let self else { return }
-            await self.performDownload()
+            await performDownload()
         }
     }
 
@@ -200,7 +210,7 @@ public final class OfflineTranslationStore: ObservableObject {
                 request.setValue("TranslatZ/1.1 (offline-model)", forHTTPHeaderField: "User-Agent")
                 request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
                 let (data, response) = try await urlSession.data(for: request)
-                guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                guard let http = response as? HTTPURLResponse, (200 ... 299).contains(http.statusCode) else {
                     let code = (response as? HTTPURLResponse)?.statusCode ?? -1
                     throw OfflineTranslationError.downloadFailed("HTTP \(code) — \(item.url.lastPathComponent)")
                 }
@@ -232,11 +242,10 @@ public final class OfflineTranslationStore: ObservableObject {
             } catch {
                 // Clean partial on failure
                 try? fileManager.removeItem(at: fileURL(for: item.key))
-                let msg: String
-                if let offlineErr = error as? OfflineTranslationError {
-                    msg = offlineErr.localizedDescription
+                let msg: String = if let offlineErr = error as? OfflineTranslationError {
+                    offlineErr.localizedDescription
                 } else {
-                    msg = error.localizedDescription
+                    error.localizedDescription
                 }
                 setStatus { $0.state = .error; $0.error = msg }
                 downloadTask = nil
@@ -285,15 +294,18 @@ public final class OfflineTranslationStore: ObservableObject {
         func toStatus() -> OfflineStatus {
             OfflineStatus(state: OfflineTranslationState(rawValue: stateRaw) ?? .idle, step: step, totalSteps: totalSteps, label: label, error: error, installed: false, host: OfflineTranslationStore.currentHost)
         }
+
         init(from s: OfflineStatus) {
             stateRaw = s.state.rawValue; step = s.step; totalSteps = s.totalSteps; label = s.label; error = s.error
         }
     }
+}
 
+extension OfflineTranslationStore {
     // MARK: - Gzip (file-based gunzip: reliable for 390KB vocab and 24MB model, no pipe deadlock)
 
     nonisolated static func gunzip(data: Data) throws -> Data {
-        guard data.count >= 2, data[0] == 0x1f, data[1] == 0x8b else { return data }
+        guard data.count >= 2, data[0] == 0x1F, data[1] == 0x8B else { return data }
         // Use file-based gunzip for all gzip — handles any size correctly via /usr/bin/gunzip
         // Fallback to Compression for sandbox where gunzip binary unavailable
         do {
@@ -307,7 +319,7 @@ public final class OfflineTranslationStore: ObservableObject {
         }
     }
 
-    nonisolated private static func decompressViaFile(_ data: Data) throws -> Data {
+    private nonisolated static func decompressViaFile(_ data: Data) throws -> Data {
         let fm = FileManager.default
         let tmpDir = fm.temporaryDirectory
         let inURL = tmpDir.appendingPathComponent("translatz-\(UUID().uuidString).gz")
@@ -347,30 +359,36 @@ public final class OfflineTranslationStore: ObservableObject {
         return outData
     }
 
-    nonisolated private static func decompressViaCompressionStripped(_ data: Data) throws -> Data {
+    private nonisolated static func decompressViaCompressionStripped(_ data: Data) throws -> Data {
         var offset = 10
         guard data.count > 10 else { throw OfflineTranslationError.downloadFailed("Invalid gzip header") }
         let flg = data[3]
         if flg & 0x04 != 0 {
             guard data.count > offset + 2 else { throw OfflineTranslationError.downloadFailed("Invalid gzip FEXTRA") }
-            let xlen = Int(data[offset]) | (Int(data[offset+1]) << 8)
+            let xlen = Int(data[offset]) | (Int(data[offset + 1]) << 8)
             offset += 2 + xlen
         }
         if flg & 0x08 != 0 {
-            while offset < data.count && data[offset] != 0 { offset += 1 }
+            while offset < data.count, data[offset] != 0 {
+                offset += 1
+            }
             offset += 1
         }
         if flg & 0x10 != 0 {
-            while offset < data.count && data[offset] != 0 { offset += 1 }
+            while offset < data.count, data[offset] != 0 {
+                offset += 1
+            }
             offset += 1
         }
-        if flg & 0x02 != 0 { offset += 2 }
+        if flg & 0x02 != 0 {
+            offset += 2
+        }
         guard offset + 8 <= data.count else { throw OfflineTranslationError.downloadFailed("Invalid gzip trailer") }
-        let payload = data[offset..<(data.count - 8)]
+        let payload = data[offset ..< (data.count - 8)]
         return try decompressViaCompression(Data(payload))
     }
 
-    nonisolated private static func decompressViaCompression(_ data: Data) throws -> Data {
+    private nonisolated static func decompressViaCompression(_ data: Data) throws -> Data {
         let dstChunk = 64 * 1024
         let dstBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: dstChunk)
         defer { dstBuffer.deallocate() }
@@ -393,8 +411,12 @@ public final class OfflineTranslationStore: ObservableObject {
                 switch status {
                 case COMPRESSION_STATUS_OK, COMPRESSION_STATUS_END:
                     let produced = dstChunk - stream.dst_size
-                    if produced > 0 { output.append(dstBuffer, count: produced) }
-                    if status == COMPRESSION_STATUS_END { break }
+                    if produced > 0 {
+                        output.append(dstBuffer, count: produced)
+                    }
+                    if status == COMPRESSION_STATUS_END {
+                        break
+                    }
                 case COMPRESSION_STATUS_ERROR:
                     throw OfflineTranslationError.downloadFailed("compression_stream_process error")
                 default: break

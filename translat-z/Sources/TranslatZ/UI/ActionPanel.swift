@@ -157,5 +157,3 @@ private struct ActionPanelView: View {
         panel?.orderOut(nil)
     }
 }
-
-

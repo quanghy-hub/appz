@@ -48,11 +48,11 @@ public enum OfflineTranslationError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .notReady: return String(localized: "offline.notReady")
-        case .pairNotSupported: return String(localized: "offline.pairNotSupported")
-        case .timeout: return String(localized: "offline.timeout")
-        case let .downloadFailed(msg): return msg
-        case let .checksumMismatch(label): return String(localized: "offline.checksumMismatch \(label)")
+        case .notReady: String(localized: "offline.notReady")
+        case .pairNotSupported: String(localized: "offline.pairNotSupported")
+        case .timeout: String(localized: "offline.timeout")
+        case let .downloadFailed(msg): msg
+        case let .checksumMismatch(label): String(localized: "offline.checksumMismatch \(label)")
         }
     }
 }

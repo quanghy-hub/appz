@@ -29,8 +29,8 @@ struct SettingsInfoRow: View {
 
 struct HotkeyToggleSettingRow: View {
     let title: String
-    var subtitle: String? = nil
-    var icon: String? = nil
+    var subtitle: String?
+    var icon: String?
     @Binding var isOn: Bool
     @Binding var text: String
     let shortcut: AppShortcut?
@@ -54,8 +54,8 @@ struct HotkeyToggleSettingRow: View {
 
 struct ShortcutSettingRow: View {
     let title: String
-    var subtitle: String? = nil
-    var icon: String? = nil
+    var subtitle: String?
+    var icon: String?
     @Binding var text: String
     let shortcut: AppShortcut?
 
@@ -69,8 +69,8 @@ struct ShortcutSettingRow: View {
 
 struct SecondsSliderSettingRow: View {
     let title: String
-    var subtitle: String? = nil
-    var icon: String? = nil
+    var subtitle: String?
+    var icon: String?
     @Binding var value: Double
     let range: ClosedRange<Double>
     var step: Double = 1
@@ -102,8 +102,8 @@ struct SecondsSliderSettingRow: View {
 
 struct NumberSliderSettingRow: View {
     let title: String
-    var subtitle: String? = nil
-    var icon: String? = nil
+    var subtitle: String?
+    var icon: String?
     @Binding var value: Double
     let range: ClosedRange<Double>
     let step: Double

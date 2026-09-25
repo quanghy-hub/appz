@@ -13,7 +13,7 @@ public struct PermissionView: View {
     }
 
     public init(onClose: (() -> Void)? = nil) {
-        self.permissionManager = .shared
+        permissionManager = .shared
         self.onClose = onClose
     }
 

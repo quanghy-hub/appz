@@ -9,7 +9,7 @@ final class PermissionManagerTests: XCTestCase {
         manager.checkPermissions()
 
         // Verify computed logic
-        if manager.hasScreenCapture && manager.hasAccessibility {
+        if manager.hasScreenCapture, manager.hasAccessibility {
             XCTAssertTrue(manager.allGranted)
             XCTAssertFalse(manager.anyMissing)
         } else {

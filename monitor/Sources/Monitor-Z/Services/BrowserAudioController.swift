@@ -30,14 +30,14 @@ final class BrowserAudioController: Sendable {
     }
 
     private func safariTabs(matching audibleProcessIDs: Set<pid_t>) async -> [BrowserAudioTab] {
-        return await tabs(from: run(script: BrowserAudioScripts.safariScanScript()), browserName: "Safari")
+        await tabs(from: run(script: BrowserAudioScripts.safariScanScript()), browserName: "Safari")
             .filter { tab in
                 tab.isAudible || tab.processID.map { audibleProcessIDs.contains($0) } == true
             }
     }
 
     private func chromeTabs(matching audibleProcessIDs: Set<pid_t>) async -> [BrowserAudioTab] {
-        return await tabs(from: run(script: BrowserAudioScripts.chromeScanScript()), browserName: "Google Chrome")
+        await tabs(from: run(script: BrowserAudioScripts.chromeScanScript()), browserName: "Google Chrome")
             .filter { tab in
                 tab.isAudible || tab.processID.map { audibleProcessIDs.contains($0) } == true
             }

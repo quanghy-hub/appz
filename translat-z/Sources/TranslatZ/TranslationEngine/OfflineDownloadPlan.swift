@@ -1,6 +1,6 @@
 import Foundation
 
-// Mirrors gesture background/offline-translation.js DOWNLOAD_PLAN
+/// Mirrors gesture background/offline-translation.js DOWNLOAD_PLAN
 enum OfflineDownloadPlan {
     static let engineBase = "https://github.com/browsermt/bergamot-translator/releases/download/v0.4.5"
     static let modelBase = "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data"
@@ -67,5 +67,7 @@ enum OfflineDownloadPlan {
         items.map(\.key)
     }
 
-    static var totalSteps: Int { items.count }
+    static var totalSteps: Int {
+        items.count
+    }
 }

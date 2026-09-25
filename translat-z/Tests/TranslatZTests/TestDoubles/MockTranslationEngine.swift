@@ -17,7 +17,9 @@ final class MockTranslationEngine: TranslationEngine {
     func translate(text: String, from: Language, to: Language) async throws -> TranslationResult {
         translateCallCount += 1
         lastText = text
-        if let error = shouldThrow { throw error }
+        if let error = shouldThrow {
+            throw error
+        }
         return TranslationResult(text: stubResult.text, sourceText: text, sourceLanguage: from, targetLanguage: to, engineName: name)
     }
 }

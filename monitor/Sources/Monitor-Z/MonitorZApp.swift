@@ -22,7 +22,10 @@ struct MonitorZApp: App {
         _iconVM = StateObject(wrappedValue: container.iconVM)
 
         // Start polling after all VMs are initialized
-        container.systemVM.startPolling(interval: container.settingsVM.netSpeedUpdateInterval, unit: container.settingsVM.speedUnit)
+        container.systemVM.startPolling(
+            interval: container.settingsVM.netSpeedUpdateInterval,
+            unit: container.settingsVM.speedUnit
+        )
     }
 
     /// Factory for dependency container; extracted for testability and SRP.
@@ -57,7 +60,8 @@ struct MonitorZApp: App {
     private static func enforceSingleInstance() {
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil ||
             ProcessInfo.processInfo.environment["XCTestBundlePath"] != nil ||
-            NSClassFromString("XCTestCase") != nil {
+            NSClassFromString("XCTestCase") != nil
+        {
             return
         }
 

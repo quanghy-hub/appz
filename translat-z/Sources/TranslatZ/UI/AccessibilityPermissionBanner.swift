@@ -35,12 +35,12 @@ struct AccessibilityPermissionBanner: View {
     }
 
     private var missingPermissionDescription: String {
-        if !permissionManager.hasAccessibility && !permissionManager.hasScreenCapture {
-            return "Cần cấp quyền Trợ năng & Ghi màn hình để dịch tức thì."
+        if !permissionManager.hasAccessibility, !permissionManager.hasScreenCapture {
+            "Cần cấp quyền Trợ năng & Ghi màn hình để dịch tức thì."
         } else if !permissionManager.hasAccessibility {
-            return "Cần quyền Trợ năng để đọc chữ bôi đen."
+            "Cần quyền Trợ năng để đọc chữ bôi đen."
         } else {
-            return "Cần quyền Ghi màn hình để chụp & OCR."
+            "Cần quyền Ghi màn hình để chụp & OCR."
         }
     }
 }

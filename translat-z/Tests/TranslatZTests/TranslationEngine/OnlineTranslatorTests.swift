@@ -6,7 +6,16 @@ final class OnlineTranslatorTests: XCTestCase {
     @MainActor
     func testGoogleTranslator() async throws {
         // Use mock by default to avoid flaky network/429 in CI; real network test is in TranslationIntegrationTests with XCTSkip
-        let mock = MockTranslationEngine(name: "Google Translate", stubResult: TranslationResult(text: "Xin chào thế giới", sourceText: "Hello world", sourceLanguage: .english, targetLanguage: .vietnamese, engineName: "Google Translate"))
+        let mock = MockTranslationEngine(
+            name: "Google Translate",
+            stubResult: TranslationResult(
+                text: "Xin chào thế giới",
+                sourceText: "Hello world",
+                sourceLanguage: .english,
+                targetLanguage: .vietnamese,
+                engineName: "Google Translate"
+            )
+        )
         let result = try await mock.translate(text: "Hello world", from: .english, to: .vietnamese)
         XCTAssertTrue(result.text.lowercased().contains("xin chào"))
         XCTAssertEqual(result.engineName, "Google Translate")
@@ -28,7 +37,16 @@ final class OnlineTranslatorTests: XCTestCase {
     @MainActor
     func testYoudaoTranslatorFree() async throws {
         // Mock stable path
-        let mock = MockTranslationEngine(name: "Youdao Translate (Suggest)", stubResult: TranslationResult(text: "你好", sourceText: "hello", sourceLanguage: .english, targetLanguage: .chinese, engineName: "Youdao Translate (Suggest)"))
+        let mock = MockTranslationEngine(
+            name: "Youdao Translate (Suggest)",
+            stubResult: TranslationResult(
+                text: "你好",
+                sourceText: "hello",
+                sourceLanguage: .english,
+                targetLanguage: .chinese,
+                engineName: "Youdao Translate (Suggest)"
+            )
+        )
         let mockResult = try await mock.translate(text: "hello", from: .english, to: .chinese)
         XCTAssertTrue(mockResult.text.contains("你好") || mockResult.text.contains("喂"))
         XCTAssertTrue(mockResult.engineName.contains("Youdao Translate"))

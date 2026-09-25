@@ -160,16 +160,16 @@ final class MusicBlockerService {
             }
 
             try? await Task.sleep(nanoseconds: 500_000_000)
-            self.pendingProcessIdentifiers.remove(processIdentifier)
+            pendingProcessIdentifiers.remove(processIdentifier)
 
             guard application.isTerminated else {
-                self.onEvent?(.failed("Could not close \(applicationName)."))
+                onEvent?(.failed("Could not close \(applicationName)."))
                 return
             }
 
-            guard self.isEnabled else { return }
-            self.onEvent?(.blocked(applicationName))
-            self.launchReplacementIfNeeded()
+            guard isEnabled else { return }
+            onEvent?(.blocked(applicationName))
+            launchReplacementIfNeeded()
         }
     }
 

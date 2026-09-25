@@ -61,7 +61,9 @@ public actor NetTrafficStatReceiver {
 
                         // Handles counter overflow (UInt32 wrap-around) correctly: +1 accounts for 0
                         if currentIBytes < stat.lastInBytes {
-                            stat.deltaInBytes = Int(Int64(currentIBytes) + Int64(UInt32.max) + 1 - Int64(stat.lastInBytes))
+                            stat
+                                .deltaInBytes =
+                                Int(Int64(currentIBytes) + Int64(UInt32.max) + 1 - Int64(stat.lastInBytes))
                         } else {
                             stat.deltaInBytes = Int(currentIBytes - stat.lastInBytes)
                         }

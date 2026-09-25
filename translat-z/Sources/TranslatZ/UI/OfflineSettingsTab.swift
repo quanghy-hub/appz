@@ -126,7 +126,7 @@ struct OfflineSettingsTab: View {
         case .error: .red
         case .idle: .secondary
         }
-        let text: String = switch state {
+        let text = switch state {
         case .ready: String(localized: "offline.badge.ready")
         case .downloading: String(localized: "offline.badge.downloading")
         case .error: String(localized: "offline.badge.error")

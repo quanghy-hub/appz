@@ -55,7 +55,7 @@ public final class PermissionManager: ObservableObject {
             iconSystemName: "character.book.closed.fill",
             gradientColors: [.blue, .indigo]
         )
-        self.coordinator = PermissionCoordinator(
+        coordinator = PermissionCoordinator(
             appIdentity: appIdentity,
             items: [Self.screenCaptureItem, Self.accessibilityItem]
         )

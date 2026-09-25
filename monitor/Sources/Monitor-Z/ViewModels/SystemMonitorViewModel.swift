@@ -30,22 +30,22 @@ final class SystemMonitorViewModel: ObservableObject {
             while !Task.isCancelled {
                 guard let self else { return }
 
-                if let primaryInterface = await self.networkInterfaceManager.getPrimaryInterface() {
-                    let speed = await self.netTrafficStat.getSpeed(for: primaryInterface)
-                    self.updateNetworkSpeedText(with: speed, unit: unit)
+                if let primaryInterface = await networkInterfaceManager.getPrimaryInterface() {
+                    let speed = await netTrafficStat.getSpeed(for: primaryInterface)
+                    updateNetworkSpeedText(with: speed, unit: unit)
                 } else {
                     // No primary interface: show idle state instead of stale value
-                    self.menuText = SpeedFormatter.format(upload: 0, download: 0, unit: unit)
+                    menuText = SpeedFormatter.format(upload: 0, download: 0, unit: unit)
                 }
 
-                let cpu = await self.systemStatsMonitor.getCPUUsage()
-                let ram = await self.systemStatsMonitor.getRAMUsage()
-                let battery = await self.systemStatsMonitor.getBatteryInfo()
+                let cpu = await systemStatsMonitor.getCPUUsage()
+                let ram = await systemStatsMonitor.getRAMUsage()
+                let battery = await systemStatsMonitor.getBatteryInfo()
 
-                self.cpuUsage = cpu
-                self.ramUsage = ram
-                self.batteryLevel = battery.level
-                self.batteryIsCharging = battery.isCharging
+                cpuUsage = cpu
+                ramUsage = ram
+                batteryLevel = battery.level
+                batteryIsCharging = battery.isCharging
 
                 do {
                     try await Task.sleep(nanoseconds: UInt64(interval.rawValue * 1_000_000_000))
@@ -72,7 +72,8 @@ final class SystemMonitorViewModel: ObservableObject {
 
     deinit {
         // Best-effort cancellation; pollingTask is MainActor-isolated.
-        // Under Swift 5 this compiles; under Swift 6 strict concurrency, explicit stopPolling() should be called before deallocation.
+        // Under Swift 5 this compiles; under Swift 6 strict concurrency, explicit stopPolling() should be called before
+        // deallocation.
         pollingTask?.cancel()
     }
 }

@@ -44,12 +44,12 @@ final class MenuBarIconViewModel: ObservableObject {
         pendingRefreshTask = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                try await Task.sleep(nanoseconds: self.debounceNanoseconds)
+                try await Task.sleep(nanoseconds: debounceNanoseconds)
             } catch {
                 return
             }
             guard !Task.isCancelled else { return }
-            self.refreshIcon()
+            refreshIcon()
         }
     }
 

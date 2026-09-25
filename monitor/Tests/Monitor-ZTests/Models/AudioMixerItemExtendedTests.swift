@@ -33,7 +33,12 @@ struct AudioMixerItemExtendedTests {
         #expect(app.displayTitle == "Spotify")
     }
 
-    private func makeItem(volume: Double = 1.0, kind: AudioMixerTargetKind = .app, title: String = "Test", bundleID: String? = nil) -> AudioMixerItem {
+    private func makeItem(
+        volume: Double = 1.0,
+        kind: AudioMixerTargetKind = .app,
+        title: String = "Test",
+        bundleID: String? = nil
+    ) -> AudioMixerItem {
         AudioMixerItem(
             id: "test",
             kind: kind,

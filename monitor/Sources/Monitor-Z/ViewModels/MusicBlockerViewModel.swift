@@ -41,13 +41,13 @@ final class MusicBlockerViewModel: ObservableObject {
                 }
             }
             self.musicBlockerService.start(
-                isEnabled: self.isEnabled,
-                replacementValue: self.replacement
+                isEnabled: isEnabled,
+                replacementValue: replacement
             )
 
             PermissionManager.shared.onAccessibilityGranted = { [weak self] in
                 guard let self else { return }
-                if self.isEnabled {
+                if isEnabled {
                     self.musicBlockerService.setEnabled(true)
                 }
             }

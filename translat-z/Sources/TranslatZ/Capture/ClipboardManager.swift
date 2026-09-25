@@ -94,7 +94,8 @@ public class ClipboardManager: ObservableObject {
 
         // Image files are handled by imageFromPasteboard
         if let type = try? fileURL.resourceValues(forKeys: [.contentTypeKey]).contentType,
-           type.conforms(to: .image) {
+           type.conforms(to: .image)
+        {
             return nil
         }
 
@@ -132,5 +133,3 @@ public class ClipboardManager: ObservableObject {
         return nil
     }
 }
-
-

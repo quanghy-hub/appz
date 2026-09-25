@@ -1,5 +1,5 @@
-import XCTest
 @testable import TranslatZ
+import XCTest
 
 @MainActor
 final class OfflineTranslationTests: XCTestCase {
@@ -14,9 +14,9 @@ final class OfflineTranslationTests: XCTestCase {
         XCTAssertEqual(OfflineDownloadPlan.pair.modelSha256, "04fa6044593a404c2aa02b3096f203880852df6f8f41e5eb966ed9f2b4366737")
     }
 
-    func testIsPairSupported() async {
-        let store = OfflineTranslationStore(
-            defaults: UserDefaults(suiteName: "test.offline.pair.\(UUID().uuidString)")!,
+    func testIsPairSupported() throws {
+        let store = try OfflineTranslationStore(
+            defaults: XCTUnwrap(UserDefaults(suiteName: "test.offline.pair.\(UUID().uuidString)")),
             fileManager: .default,
             urlSession: .shared,
             storageDirectory: temporaryDirectory()
@@ -26,9 +26,9 @@ final class OfflineTranslationTests: XCTestCase {
         XCTAssertFalse(store.isPairSupported(source: .english, target: .chinese))
     }
 
-    func testIsNotReadyWhenEmpty() async {
-        let store = OfflineTranslationStore(
-            defaults: UserDefaults(suiteName: "test.offline.empty.\(UUID().uuidString)")!,
+    func testIsNotReadyWhenEmpty() async throws {
+        let store = try OfflineTranslationStore(
+            defaults: XCTUnwrap(UserDefaults(suiteName: "test.offline.empty.\(UUID().uuidString)")),
             fileManager: .default,
             urlSession: .shared,
             storageDirectory: temporaryDirectory()
@@ -37,10 +37,10 @@ final class OfflineTranslationTests: XCTestCase {
         XCTAssertFalse(ready)
     }
 
-    func testIsReadyAfterCreatingFiles() async {
+    func testIsReadyAfterCreatingFiles() async throws {
         let dir = temporaryDirectory()
-        let store = OfflineTranslationStore(
-            defaults: UserDefaults(suiteName: "test.offline.ready.\(UUID().uuidString)")!,
+        let store = try OfflineTranslationStore(
+            defaults: XCTUnwrap(UserDefaults(suiteName: "test.offline.ready.\(UUID().uuidString)")),
             fileManager: .default,
             urlSession: .shared,
             storageDirectory: dir
@@ -60,21 +60,21 @@ final class OfflineTranslationTests: XCTestCase {
         XCTAssertEqual(OfflinePhrasebook.translate("thank you"), "cảm ơn")
     }
 
-    func testPhrasebookWordFallback() {
+    func testPhrasebookWordFallback() throws {
         // "hello friend" -> "xin chào bạn bè" via word fallback
         let result = OfflinePhrasebook.translate("hello friend")
         XCTAssertNotNil(result)
-        XCTAssertTrue(result!.contains("xin chào"))
+        XCTAssertTrue(try XCTUnwrap(result?.contains("xin chào")))
     }
 
     func testPhrasebookReturnsNilForUnknown() {
         XCTAssertNil(OfflinePhrasebook.translate("completely unknown phrase xyz"))
     }
 
-    func testOfflineTranslatorThrowsWhenNotReady() async {
+    func testOfflineTranslatorThrowsWhenNotReady() async throws {
         let dir = temporaryDirectory()
-        let store = OfflineTranslationStore(
-            defaults: UserDefaults(suiteName: "test.offline.throw.\(UUID().uuidString)")!,
+        let store = try OfflineTranslationStore(
+            defaults: XCTUnwrap(UserDefaults(suiteName: "test.offline.throw.\(UUID().uuidString)")),
             fileManager: .default,
             urlSession: .shared,
             storageDirectory: dir
@@ -90,10 +90,10 @@ final class OfflineTranslationTests: XCTestCase {
         }
     }
 
-    func testOfflineTranslatorThrowsForUnsupportedPair() async {
+    func testOfflineTranslatorThrowsForUnsupportedPair() async throws {
         let dir = temporaryDirectory()
-        let store = OfflineTranslationStore(
-            defaults: UserDefaults(suiteName: "test.offline.unsupported.\(UUID().uuidString)")!,
+        let store = try OfflineTranslationStore(
+            defaults: XCTUnwrap(UserDefaults(suiteName: "test.offline.unsupported.\(UUID().uuidString)")),
             fileManager: .default,
             urlSession: .shared,
             storageDirectory: dir
@@ -109,15 +109,17 @@ final class OfflineTranslationTests: XCTestCase {
             _ = try await translator.translate(text: "hello", from: .vietnamese, to: .english)
             XCTFail("Should throw pairNotSupported")
         } catch let err as OfflineTranslationError {
-            if case .pairNotSupported = err { } else { XCTFail("Wrong error") }
+            if case .pairNotSupported = err { } else {
+                XCTFail("Wrong error")
+            }
         } catch {
             XCTFail("Wrong error type")
         }
     }
 
-    func testTranslationManagerOfflineFirst() async {
+    func testTranslationManagerOfflineFirst() async throws {
         let dir = temporaryDirectory()
-        let defaults = UserDefaults(suiteName: "test.manager.offline.\(UUID().uuidString)")!
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "test.manager.offline.\(UUID().uuidString)"))
         // Enable offline in defaults? We'll init store separately
         let store = OfflineTranslationStore(defaults: defaults, fileManager: .default, urlSession: .shared, storageDirectory: dir)
         for key in OfflineDownloadPlan.requiredKeys {
@@ -136,7 +138,7 @@ final class OfflineTranslationTests: XCTestCase {
         XCTAssertTrue(result?.engineName.contains("Offline (en→vi)") == true)
     }
 
-    // Helper
+    /// Helper
     private func temporaryDirectory() -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("offline-test-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)

@@ -165,7 +165,7 @@ actor SystemStatsMonitor {
             let prevSize = vm_size_t(previousCPUInfoCount) * vm_size_t(MemoryLayout<integer_t>.stride)
             vm_deallocate(mach_task_self_, vm_address_t(bitPattern: previousCPUInfo), prevSize)
             self.previousCPUInfo = nil
-            self.previousCPUInfoCount = 0
+            previousCPUInfoCount = 0
         }
     }
 

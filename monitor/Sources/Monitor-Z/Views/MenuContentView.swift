@@ -10,6 +10,7 @@ struct MenuContentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             // MARK: - Permission Warning Banner (if needed)
+
             if !permissionManager.isAccessibilityGranted {
                 AppzPermissionWarningBanner(coordinator: permissionManager.coordinator) {
                     permissionManager.openAccessibilitySettings()

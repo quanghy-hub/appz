@@ -179,5 +179,3 @@ private struct AudioMixerAppIcon: View {
         return nil
     }
 }
-
-

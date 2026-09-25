@@ -12,9 +12,8 @@ public enum ScreenCapturePermission {
             return true
         }
         // This will prompt the user if not yet determined; if denied, it returns false without prompting again
-        let granted = CGRequestScreenCaptureAccess()
+        return CGRequestScreenCaptureAccess()
         // If still not granted, the user needs to enable in System Settings — caller should show guidance
-        return granted
     }
 
     public static func openScreenRecordingSettings() {

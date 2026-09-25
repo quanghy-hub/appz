@@ -10,12 +10,19 @@ actor MockAudioCatalog: AudioSessionProviding {
         self.items = items
     }
 
-    func loadItems() async -> [AudioMixerItem] { items }
+    func loadItems() async -> [AudioMixerItem] {
+        items
+    }
+
     func setVolume(_ volume: Double, for item: AudioMixerItem) async {
         lastVolume = volume
         lastItemID = item.id
     }
-    func getLastVolume() async -> Double? { lastVolume }
+
+    func getLastVolume() async -> Double? {
+        lastVolume
+    }
+
     func stop() async {}
 }
 
@@ -32,7 +39,19 @@ struct AudioMixerViewModelTests {
     @Test("Refresh loads items")
     func refreshLoads() async {
         let catalog = MockAudioCatalog(items: [
-            AudioMixerItem(id: "app:com.test", kind: .app, processID: 1, bundleIdentifier: "com.test", title: "Test", subtitle: "sub", isAudible: true, canSetVolume: true, volume: 1, maxVolume: 2, audioObjectIDs: [1])
+            AudioMixerItem(
+                id: "app:com.test",
+                kind: .app,
+                processID: 1,
+                bundleIdentifier: "com.test",
+                title: "Test",
+                subtitle: "sub",
+                isAudible: true,
+                canSetVolume: true,
+                volume: 1,
+                maxVolume: 2,
+                audioObjectIDs: [1]
+            )
         ])
         let vm = AudioMixerViewModel(audioSessionCatalog: catalog)
         vm.refreshAudioMixer()
@@ -53,7 +72,19 @@ struct AudioMixerViewModelTests {
     @Test("Set volume updates optimistically")
     func optimisticUpdate() async {
         let catalog = MockAudioCatalog(items: [
-            AudioMixerItem(id: "a1", kind: .app, processID: 1, bundleIdentifier: "com.test", title: "T", subtitle: "s", isAudible: true, canSetVolume: true, volume: 1, maxVolume: 2, audioObjectIDs: [1])
+            AudioMixerItem(
+                id: "a1",
+                kind: .app,
+                processID: 1,
+                bundleIdentifier: "com.test",
+                title: "T",
+                subtitle: "s",
+                isAudible: true,
+                canSetVolume: true,
+                volume: 1,
+                maxVolume: 2,
+                audioObjectIDs: [1]
+            )
         ])
         let vm = AudioMixerViewModel(audioSessionCatalog: catalog)
         vm.refreshAudioMixer()

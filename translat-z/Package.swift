@@ -9,7 +9,7 @@ let package = Package(
         .macOS(.v14),
     ],
     dependencies: [
-        .package(path: "../shared/AppzKit")
+        .package(path: "../shared/AppzKit"),
     ],
     targets: [
         // Targets are the basic building blocks of a package, defining a module or a test suite.
@@ -23,10 +23,10 @@ let package = Package(
                 .product(name: "AppzHotKey", package: "AppzKit"),
             ],
             exclude: [
-                "Info.plist"
+                "Info.plist",
             ],
             resources: [
-                .process("Resources")
+                .process("Resources"),
             ]
         ),
         .testTarget(

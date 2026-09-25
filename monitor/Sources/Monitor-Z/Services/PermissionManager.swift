@@ -31,8 +31,10 @@ public final class PermissionManager: ObservableObject {
         isRequired: false
     )
 
-    public static let accessibilitySettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
-    public static let automationSettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!
+    public static let accessibilitySettingsURL =
+        URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+    public static let automationSettingsURL =
+        URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!
 
     public var isAccessibilityGranted: Bool {
         coordinator.isGranted(for: Self.accessibilityItem)
@@ -67,7 +69,7 @@ public final class PermissionManager: ObservableObject {
             iconSystemName: "gauge.with.dots.needle.bottom.50percent",
             gradientColors: [Color.cyan.opacity(0.8), Color.blue.opacity(0.9)]
         )
-        self.coordinator = PermissionCoordinator(
+        coordinator = PermissionCoordinator(
             appIdentity: appIdentity,
             items: [Self.accessibilityItem, Self.automationItem]
         )

@@ -35,8 +35,8 @@ final class SettingsViewModel: ObservableObject {
             guard let self else { return }
             // Only overwrite if mismatch to avoid flicker
             let actual = self.autoLaunchManager.isEnabled
-            if self.autoLaunchEnabled != actual {
-                self.autoLaunchEnabled = actual
+            if autoLaunchEnabled != actual {
+                autoLaunchEnabled = actual
             }
         }
     }

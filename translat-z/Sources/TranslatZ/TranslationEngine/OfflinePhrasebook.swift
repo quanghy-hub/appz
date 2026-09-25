@@ -1,6 +1,6 @@
 import Foundation
 
-// Bundled fallback phrasebook for offline demo (en→vi). Mirrors chromez phrase coverage for common words.
+/// Bundled fallback phrasebook for offline demo (en→vi). Mirrors chromez phrase coverage for common words.
 enum OfflinePhrasebook {
     static let enToVi: [String: String] = [
         "hello": "xin chào",
@@ -56,16 +56,24 @@ enum OfflinePhrasebook {
 
     static func translate(_ text: String) -> String? {
         let key = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if let direct = enToVi[key] { return direct }
+        if let direct = enToVi[key] {
+            return direct
+        }
         // word-by-word fallback
         let words = key.split(separator: " ").map(String.init)
         if words.count > 1 {
             var translatedWords: [String] = []
             var hit = false
             for w in words {
-                if let t = enToVi[w] { translatedWords.append(t); hit = true } else { translatedWords.append(w) }
+                if let t = enToVi[w] {
+                    translatedWords.append(t); hit = true
+                } else {
+                    translatedWords.append(w)
+                }
             }
-            if hit { return translatedWords.joined(separator: " ") }
+            if hit {
+                return translatedWords.joined(separator: " ")
+            }
         }
         return nil
     }

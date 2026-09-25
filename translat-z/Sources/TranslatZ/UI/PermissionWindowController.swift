@@ -11,11 +11,12 @@ public final class PermissionWindowController: NSWindowController {
         super.init(window: nil)
     }
 
-    public required init?(coder: NSCoder) {
+    @available(*, unavailable)
+    public required init?(coder _: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    public override var window: NSWindow? {
+    override public var window: NSWindow? {
         get {
             internalController.window
         }
