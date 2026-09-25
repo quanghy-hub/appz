@@ -16,10 +16,4 @@ public enum ScreenCapturePermission {
         // If still not granted, the user needs to enable in System Settings — caller should show guidance
     }
 
-    public static func openScreenRecordingSettings() {
-        // Open System Settings → Privacy & Security → Screen Recording
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-            NSWorkspace.shared.open(url)
-        }
-    }
 }

@@ -104,12 +104,6 @@ public final class ClipboardHistoryStore: ObservableObject {
         return diskStore.thumbnail(for: imageFileName, maxPixelSize: maxPixelSize)
     }
 
-    public func imageFileURL(for item: ClipboardHistoryItem) -> URL? {
-        guard let imageFileName = item.imageFileName,
-              diskStore.imageExists(fileName: imageFileName) else { return nil }
-        return diskStore.storedImageURL(for: imageFileName)
-    }
-
     public func content(for item: ClipboardHistoryItem) -> ClipboardContent? {
         switch item.kind {
         case .text:

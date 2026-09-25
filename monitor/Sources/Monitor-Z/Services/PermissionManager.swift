@@ -81,16 +81,8 @@ public final class PermissionManager: ObservableObject {
         return (isAccessibilityGranted, isAutomationGranted)
     }
 
-    public func promptForAccessibility() {
-        coordinator.requestPermission(for: Self.accessibilityItem)
-    }
-
     public func openAccessibilitySettings() {
         coordinator.openSettings(for: Self.accessibilityItem)
-    }
-
-    public func openAutomationSettings() {
-        coordinator.openSettings(for: Self.automationItem)
     }
 
     public func startMonitoring(interval: TimeInterval = 0.8) {

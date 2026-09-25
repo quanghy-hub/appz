@@ -18,12 +18,4 @@ extension NSImage {
         bitmap.size = size
         return bitmap.representation(using: .png, properties: [:])
     }
-
-    /// Convenience to write PNG to a URL, throwing on failure.
-    func writePNG(to url: URL) throws {
-        guard let data = pngData else {
-            throw NSError(domain: "NSImagePNG", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to generate PNG data"])
-        }
-        try data.write(to: url, options: .atomic)
-    }
 }

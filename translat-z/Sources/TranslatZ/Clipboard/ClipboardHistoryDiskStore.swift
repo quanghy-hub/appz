@@ -120,10 +120,6 @@ final class ClipboardHistoryDiskStore: @unchecked Sendable {
         fileManager.fileExists(atPath: imageURL(for: fileName).path)
     }
 
-    func storedImageURL(for fileName: String) -> URL {
-        imageURL(for: fileName)
-    }
-
     func removeImageFile(fileName: String) -> ClipboardHistoryPersistenceIssue? {
         do {
             try fileManager.removeItem(at: imageURL(for: fileName))

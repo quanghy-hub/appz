@@ -36,19 +36,6 @@ open class AppzFloatingPanel: NSPanel {
         isOpaque = false
     }
 
-    /// Định vị và hiển thị panel ngay dưới nút thanh Menu (Status Item) hoặc toạ độ neo
-    open func showNear(anchorPoint: NSPoint, size: CGSize) {
-        let clampedRect = PanelFrameClamping.clampedFrame(
-            size: size,
-            near: anchorPoint
-        )
-        setFrame(clampedRect, display: true)
-        makeKeyAndOrderFront(nil)
-        outsideClickMonitor.start(for: self) { [weak self] in
-            self?.dismiss()
-        }
-    }
-
     /// Đóng panel
     open func dismiss() {
         outsideClickMonitor.stop()

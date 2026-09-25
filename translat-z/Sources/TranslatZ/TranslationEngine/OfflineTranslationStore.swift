@@ -126,18 +126,6 @@ public final class OfflineTranslationStore: ObservableObject {
         return allExist
     }
 
-    public func getStatus() async -> OfflineStatus {
-        let installed = await isReady()
-        var s = status
-        if s.state == .idle, installed {
-            s.state = .ready
-        }
-        s.installed = installed
-        s.host = Self.currentHost
-        s.totalSteps = OfflineDownloadPlan.totalSteps
-        return s
-    }
-
     @discardableResult
     public func refreshInstalled() async -> OfflineStatus {
         let installed = await isReady()

@@ -14,16 +14,6 @@ final class ProcessVolumeEngine {
 
     init() {}
 
-    /// For testing: resets internal state
-    func resetForTesting() {
-        for engine in engines.values {
-            stopOffMain(engine)
-        }
-        engines.removeAll()
-        buildTokens.removeAll()
-        pendingRequests.removeAll()
-    }
-
     func apply(volume: Double, targetID: String, audioObjectIDs: [UInt32]) {
         let clamped = Self.clamp(volume)
         if isPassthrough(clamped) || audioObjectIDs.isEmpty {

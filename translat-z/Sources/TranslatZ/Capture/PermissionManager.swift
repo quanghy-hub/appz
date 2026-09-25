@@ -65,22 +65,6 @@ public final class PermissionManager: ObservableObject {
         coordinator.checkPermissions(notifyIfChanged: true)
     }
 
-    public func requestScreenCapture() {
-        coordinator.requestPermission(for: Self.screenCaptureItem)
-    }
-
-    public func requestAccessibility() {
-        coordinator.requestPermission(for: Self.accessibilityItem)
-    }
-
-    public func openScreenCaptureSettings() {
-        coordinator.openSettings(for: Self.screenCaptureItem)
-    }
-
-    public func openAccessibilitySettings() {
-        coordinator.openSettings(for: Self.accessibilityItem)
-    }
-
     public func startMonitoring(interval: TimeInterval = 0.8) {
         coordinator.startMonitoring(interval: interval)
     }
