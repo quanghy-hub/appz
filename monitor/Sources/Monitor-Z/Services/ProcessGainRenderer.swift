@@ -151,19 +151,41 @@ final class ProcessGainRenderer: ProcessGainRendering, @unchecked Sendable {
             var high: Float = 1
             let shouldClip = gain > 1
 
-            for index in 0 ..< min(inputBuffers.count, outputBuffers.count) {
-                guard let source = inputBuffers[index].mData?.assumingMemoryBound(to: Float.self),
-                      let destination = outputBuffers[index].mData?.assumingMemoryBound(to: Float.self)
-                else {
+            // The aggregate device lists hardware sub-device input streams first and the
+            // tap stream(s) last (see CATapDescription + AudioHardwareCreateAggregateDevice).
+            // Map each output buffer to the trailing input buffer so we process the tap,
+            // not the microphone buffer (which shows up as silence / wrong gain).
+            let inputCount = inputBuffers.count
+            let outputCount = outputBuffers.count
+            for outputIndex in 0 ..< outputCount {
+                let inputIndex = inputCount > outputCount
+                    ? inputCount - outputCount + outputIndex
+                    : outputIndex
+                guard inputIndex < inputCount else {
+                    if let outputData = outputBuffers[outputIndex].mData {
+                        memset(outputData, 0, Int(outputBuffers[outputIndex].mDataByteSize))
+                    }
                     continue
                 }
 
-                let bytes = min(inputBuffers[index].mDataByteSize, outputBuffers[index].mDataByteSize)
+                let outputBuffer = outputBuffers[outputIndex]
+                guard let inputData = inputBuffers[inputIndex].mData,
+                      let destination = outputBuffer.mData
+                else {
+                    if let outputData = outputBuffer.mData {
+                        memset(outputData, 0, Int(outputBuffer.mDataByteSize))
+                    }
+                    continue
+                }
+                let source = inputData.assumingMemoryBound(to: Float.self)
+                let destinationSamples = destination.assumingMemoryBound(to: Float.self)
+
+                let bytes = min(inputBuffers[inputIndex].mDataByteSize, outputBuffer.mDataByteSize)
                 let samples = Int(bytes) / MemoryLayout<Float>.size
-                vDSP_vsmul(source, 1, &gain, destination, 1, vDSP_Length(samples))
+                vDSP_vsmul(source, 1, &gain, destinationSamples, 1, vDSP_Length(samples))
 
                 if shouldClip {
-                    vDSP_vclip(destination, 1, &low, &high, destination, 1, vDSP_Length(samples))
+                    vDSP_vclip(destinationSamples, 1, &low, &high, destinationSamples, 1, vDSP_Length(samples))
                 }
             }
         }

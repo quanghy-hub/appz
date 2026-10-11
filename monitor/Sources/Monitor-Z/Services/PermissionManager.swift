@@ -31,6 +31,15 @@ public final class PermissionManager: ObservableObject {
         isRequired: false
     )
 
+    public static let screenCaptureItem = PermissionItem(
+        id: "screenCapture",
+        type: .screenCapture,
+        title: "Quay màn hình & Thu âm hệ thống (Screen Recording)",
+        description: "Bắt buộc để mixer volume theo từng ứng dụng bắt được âm thanh của app.",
+        iconSystemName: "screencapture",
+        isRequired: false
+    )
+
     public static let accessibilitySettingsURL =
         URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
     public static let automationSettingsURL =
@@ -71,8 +80,16 @@ public final class PermissionManager: ObservableObject {
         )
         coordinator = PermissionCoordinator(
             appIdentity: appIdentity,
-            items: [Self.accessibilityItem, Self.automationItem]
+            items: [Self.accessibilityItem, Self.automationItem, Self.screenCaptureItem]
         )
+    }
+
+    public var isScreenCaptureGranted: Bool {
+        coordinator.isGranted(for: Self.screenCaptureItem)
+    }
+
+    public func openScreenCaptureSettings() {
+        coordinator.openSettings(for: Self.screenCaptureItem)
     }
 
     @discardableResult

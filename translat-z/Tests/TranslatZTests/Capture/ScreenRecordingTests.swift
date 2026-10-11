@@ -95,7 +95,13 @@ final class ScreenRecordingTests: XCTestCase {
         let settings = ScreenRecordingSettings(defaults: isolatedDefaults())
         settings.outputDirectoryPath = directory.path
         let date = Date(timeIntervalSince1970: 1_700_000_000)
-        let existingURL = directory.appendingPathComponent("TranslatZ-Window-20231114-221320.mov")
+        // Format with the same settings as ScreenRecordingService (local tz) so the
+        // fixture actually collides with the service's candidate name on any machine.
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let stamp = formatter.string(from: date)
+        let existingURL = directory.appendingPathComponent("TranslatZ-Window-\(stamp).mov")
         try? Data([9]).write(to: existingURL)
 
         let service = ScreenRecordingService(
@@ -109,7 +115,7 @@ final class ScreenRecordingTests: XCTestCase {
         let result = await service.startRecording(settings: settings)
         XCTAssertEqual(result, .cancelled)
         XCTAssertEqual(try? Data(contentsOf: existingURL), Data([9]))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("TranslatZ-Window-20231114-221320-2.mov").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("TranslatZ-Window-\(stamp)-2.mov").path))
     }
 
     private func isolatedDefaults() -> UserDefaults {

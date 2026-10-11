@@ -26,3 +26,6 @@ Icon
 # Dev tools & Caches
 .claude/
 .ruff_cache/
+
+# Orca Worktrees
+.worktrees/
