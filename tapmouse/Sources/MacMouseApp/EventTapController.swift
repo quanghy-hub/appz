@@ -319,8 +319,15 @@ final class EventTapController {
     }
 
     func process(_ mappingEvent: MappingEvent, event: CGEvent) -> Unmanaged<CGEvent>? {
-        // Ghi lại UP vật lý (trừ drag) để làm mốc chống nhiễu cho DOWN kế tiếp
-        if case let .buttonUp(button) = mappingEvent, activeSessions[button]?.didDrag != true {
+        // Ghi lại UP vật lý để làm mốc chống nhiễu cho DOWN kế tiếp.
+        // CHỈ ghi khi TapMouse đang quản lý nút này (có session hoặc có mapping trong recognizer):
+        // nút không được quản lý (ví dụ left click không có mapping) phải pass-through hoàn toàn.
+        // Nếu ghi UP của left drag rồi user click lại < 80ms ở cùng vị trí → bounce-suppress DOWN,
+        // UP sau đó cũng bị nuốt → NSDraggingSession không nhận mouseUp → drag dính, chỉ Esc hủy.
+        if case let .buttonUp(button) = mappingEvent,
+           activeSessions[button]?.didDrag != true,
+           activeSessions[button] != nil || buttonClickRecognizer.handles(button)
+        {
             lastPrimaryUp[button] = (date: Date(), location: event.location)
         }
 
