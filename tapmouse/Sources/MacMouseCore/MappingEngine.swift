@@ -129,6 +129,14 @@ public final class MappingEngine: @unchecked Sendable {
         return _activePrimaryButton == button
     }
 
+    /// Nút phụ đã bị combo chiếm DOWN (sẽ nuốt cả UP tương ứng).
+    /// Controller dùng để nuốt luôn dragged của nút này: DOWN+UP bị nuốt
+    /// mà dragged lọt xuống app sẽ thành drag mồ côi không bao giờ nhả (I1).
+    public func isConsumedSecondary(_ button: MouseButton) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return consumedSecondaryButtons[button] != nil
+    }
+
     private func resolveButtonSecondary(
         _ button: MouseButton,
         settings: HoldComboSettings

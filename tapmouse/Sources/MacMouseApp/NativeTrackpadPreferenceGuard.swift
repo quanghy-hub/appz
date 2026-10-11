@@ -94,7 +94,13 @@ enum NativeTrackpadPreferenceGuard {
     private static func restore(_ write: PreferenceWrite, groupName: String) -> Bool {
         let defaults = UserDefaults.standard
         guard let value = defaults.string(forKey: write.backupKey) else {
-            return false
+            // No surviving backup. If the native key still holds the value TapMouse
+            // disabled it with, fall back to the expected default so it is not
+            // left stuck. Never touch a key the user may have changed.
+            guard currentValueMatches(write.disabledValue, for: write) else {
+                return false
+            }
+            return writeValue(write.restoredFallbackValue, for: write, groupName: groupName, mode: "restore-fallback")
         }
         let didWrite = writeValue(value, for: write, groupName: groupName, mode: "restore")
 

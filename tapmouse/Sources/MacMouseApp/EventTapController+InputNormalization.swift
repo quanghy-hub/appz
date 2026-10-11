@@ -58,6 +58,7 @@ extension EventTapController {
     }
 
     func resetInputState() {
+        flushPendingReplayUps()
         releaseSuppressedButtons()
         for button in MouseButton.allCases {
             cancelPendingRelease(for: button)
@@ -198,9 +199,27 @@ extension EventTapController {
         // trong cùng một run-loop pass → menu tracking thoát ngay khi vừa mở,
         // để lại menu "zombie" không nhận click đóng. Tách UP sang pass sau để
         // app xử lý DOWN trước (mở menu tracking bình thường) rồi mới nhận UP.
-        DispatchQueue.main.asyncAfter(deadline: .now() + TapMouseConstants.nativeClickUpSplitDelay) {
+        // Track UP đang hoãn để stop/reset flush đồng bộ: session đã xóa nên
+        // releaseSuppressedButtons không thấy được, không track sẽ thành DOWN
+        // mồ côi nếu process chết trước 40ms → drag dính, chỉ Esc mới hủy.
+        pendingReplayUps.append(up)
+        DispatchQueue.main.asyncAfter(deadline: .now() + TapMouseConstants.nativeClickUpSplitDelay) { [weak self] in
+            up.post(tap: .cgSessionEventTap)
+            self?.pendingReplayUps.removeAll(where: { $0 === up })
+        }
+    }
+
+    /// Post đồng bộ mọi replay UP đang hoãn (gọi từ resetInputState ← stop()).
+    /// Teardown là trường hợp ngoại lệ: chấp nhận UP đến sớm hơn 40ms để
+    /// không bao giờ để lại DOWN mồ côi trong WindowServer.
+    func flushPendingReplayUps() {
+        guard !pendingReplayUps.isEmpty else { return }
+        let count = pendingReplayUps.count
+        for up in pendingReplayUps {
             up.post(tap: .cgSessionEventTap)
         }
+        pendingReplayUps.removeAll()
+        TapMouseFileLog.shared.write("FSM replay queue flushed \(count) deferred up(s) on reset/stop")
     }
 
     func postNativeDown(_ down: CGEvent) {

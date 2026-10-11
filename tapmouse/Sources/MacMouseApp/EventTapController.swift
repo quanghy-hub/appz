@@ -100,6 +100,11 @@ final class EventTapController {
     var pendingReleaseWorkItems: [MouseButton: DispatchWorkItem] = [:]
     var pendingReleaseDecisions: [MouseButton: MappingDecision] = [:]
     var pendingReleaseWasActivePrimary: Set<MouseButton> = []
+    // Replay DOWN đã post nhưng UP hoãn 40ms (I2) chưa kịp chạy.
+    // Session đã xóa khỏi activeSessions nên releaseSuppressedButtons
+    // không thấy được — phải track riêng để stop/reset flush đồng bộ,
+    // nếu không process chết trước 40ms sẽ để lại DOWN mồ côi → drag dính.
+    var pendingReplayUps: [CGEvent] = []
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var workspaceObservers: [NSObjectProtocol] = []
@@ -283,7 +288,11 @@ final class EventTapController {
                 postNativeDown(session.nativeDownEvent)
                 return Unmanaged.passUnretained(event)
             }
-            if mappingEngine.activePrimaryButton == button || activeSessions[button] != nil {
+            if mappingEngine.activePrimaryButton == button || activeSessions[button] != nil
+                || mappingEngine.isConsumedSecondary(button)
+            {
+                // DOWN của nút này đã bị combo nuốt → dragged cũng phải nuốt (I1).
+                // Nếu lọt dragged mà nuốt UP, app kẹt drag mồ côi chỉ Esc mới hủy.
                 return nil
             }
             return Unmanaged.passUnretained(event)
@@ -644,6 +653,10 @@ final class EventTapController {
             case let .buttonDown(button), let .buttonUp(button):
                 if activeSessions[button] == nil {
                     buttonClickRecognizer.suppressAllActionsForCurrentPress(button: button)
+                    // Để lại dấu vết: DOWN/UP nút phụ bị combo nuốt (kèm dragged
+                    // cũng bị nuốt ở nhánh dragged). Không log sẽ không bao giờ
+                    // thấy được cú bấm này khi soi dính drag.
+                    TapMouseFileLog.shared.write("FSM combo consumed \(button.displayName) (\(mappingEvent)) — swallowed")
                 }
             default: break
             }
