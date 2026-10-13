@@ -1,3 +1,5 @@
+import AppKit
+import CoreGraphics
 import ApplicationServices
 import Darwin
 import Foundation

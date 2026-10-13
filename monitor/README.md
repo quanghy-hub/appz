@@ -29,12 +29,6 @@ The UI is built with SwiftUI as an `LSUIElement` menu-bar app. The Xcode project
 - **macOS:** 14.6 or later
 - **Xcode:** 16.0 or later
 
-## Documentation
-
-- [Architecture Overview](ARCHITECTURE.md)
-- [Contributing Guidelines](CONTRIBUTING.md)
-- [Changelog](CHANGELOG.md)
-
 ## Building the App
 
 Open `Monitor-Z.xcodeproj` in Xcode, select the `Monitor-Z` target, and click Build or Run. Or use `make build` for a universal binary.

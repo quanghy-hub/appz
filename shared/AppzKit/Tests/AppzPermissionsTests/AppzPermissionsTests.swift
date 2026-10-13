@@ -66,4 +66,292 @@ struct AppzPermissionsTests {
         coordinator.requestPermission(for: items[0])
         #expect(mock.requestedTypes.contains(.accessibility))
     }
+
+    // MARK: - MacPermissionType defaultSettingsURL
+
+    @Test
+    func testMacPermissionTypeSettingsURLs() {
+        #expect(MacPermissionType.accessibility.defaultSettingsURL.absoluteString.contains("Privacy_Accessibility"))
+        #expect(MacPermissionType.screenCapture.defaultSettingsURL.absoluteString.contains("Privacy_ScreenCapture"))
+        #expect(MacPermissionType.inputMonitoring.defaultSettingsURL.absoluteString.contains("Privacy_ListenEvent"))
+        #expect(MacPermissionType.automation().defaultSettingsURL.absoluteString.contains("Privacy_Automation"))
+    }
+
+    @Test
+    func testMacPermissionTypeHashEquality() {
+        #expect(MacPermissionType.accessibility == MacPermissionType.accessibility)
+        #expect(MacPermissionType.screenCapture == MacPermissionType.screenCapture)
+        #expect(MacPermissionType.inputMonitoring == MacPermissionType.inputMonitoring)
+        #expect(MacPermissionType.automation() == MacPermissionType.automation())
+        #expect(MacPermissionType.automation(bundleIdentifier: "com.apple.finder") == MacPermissionType.automation(bundleIdentifier: "com.apple.finder"))
+    }
+
+    @Test
+    func testMacPermissionTypeHashInequality() {
+        #expect(MacPermissionType.accessibility != MacPermissionType.screenCapture)
+        #expect(MacPermissionType.inputMonitoring != MacPermissionType.accessibility)
+        #expect(MacPermissionType.automation(bundleIdentifier: "com.a") != MacPermissionType.automation(bundleIdentifier: "com.b"))
+    }
+
+    @Test
+    func testMacPermissionTypeUsableAsHashKey() {
+        var dict: [MacPermissionType: String] = [:]
+        dict[.accessibility] = "a"
+        dict[.screenCapture] = "b"
+        dict[.inputMonitoring] = "c"
+        dict[.automation()] = "d"
+        #expect(dict[.accessibility] == "a")
+        #expect(dict[.screenCapture] == "b")
+        #expect(dict[.inputMonitoring] == "c")
+        #expect(dict[.automation()] == "d")
+    }
+
+    // MARK: - PermissionItem
+
+    @Test
+    func testPermissionItemDefaultID() {
+        let item = PermissionItem(type: .accessibility, title: "A", description: "B", iconSystemName: "icon")
+        #expect(!item.id.isEmpty)
+        // Default id is String(describing: type)
+        #expect(item.id == String(describing: MacPermissionType.accessibility))
+    }
+
+    @Test
+    func testPermissionItemCustomID() {
+        let item = PermissionItem(id: "my-custom-id", type: .screenCapture, title: "Screen", description: "Desc", iconSystemName: "icon")
+        #expect(item.id == "my-custom-id")
+    }
+
+    @Test
+    func testPermissionItemDefaultIsRequired() {
+        // isRequired defaults to true
+        let item = PermissionItem(type: .accessibility, title: "A", description: "B", iconSystemName: "icon")
+        #expect(item.isRequired == true)
+    }
+
+    @Test
+    func testPermissionItemOptional() {
+        let item = PermissionItem(type: .screenCapture, title: "Screen", description: "Optional", iconSystemName: "icon", isRequired: false)
+        #expect(item.isRequired == false)
+    }
+
+    @Test
+    func testPermissionItemProperties() {
+        let item = PermissionItem(type: .inputMonitoring, title: "Input", description: "Monitor keys", iconSystemName: "keyboard")
+        #expect(item.type == .inputMonitoring)
+        #expect(item.title == "Input")
+        #expect(item.description == "Monitor keys")
+        #expect(item.iconSystemName == "keyboard")
+    }
+
+    // MARK: - PermissionCoordinator - allRequiredGranted with optional items
+
+    @Test @MainActor
+    func testCoordinatorOptionalItemDoesNotBlockAllRequired() {
+        let mock = MockPermissionChecker()
+        mock.states[.accessibility] = true
+        mock.states[.screenCapture] = false
+
+        let items = [
+            PermissionItem(type: .accessibility, title: "A", description: "", iconSystemName: "a", isRequired: true),
+            PermissionItem(type: .screenCapture, title: "S", description: "", iconSystemName: "s", isRequired: false)
+        ]
+
+        let coordinator = PermissionCoordinator(
+            appIdentity: AppIdentity(name: "TestApp", iconSystemName: "app"),
+            items: items,
+            checker: mock
+        )
+
+        // Required permission granted; optional not granted — should still be "all required granted"
+        #expect(coordinator.allRequiredGranted == true)
+        #expect(coordinator.anyMissing == false)
+    }
+
+    @Test @MainActor
+    func testCoordinatorAllRequiredGrantedWithNoItems() {
+        let mock = MockPermissionChecker()
+        let coordinator = PermissionCoordinator(
+            appIdentity: AppIdentity(name: "TestApp", iconSystemName: "app"),
+            items: [],
+            checker: mock
+        )
+        // No items -> vacuously all granted
+        #expect(coordinator.allRequiredGranted == true)
+        #expect(coordinator.anyMissing == false)
+    }
+
+    @Test @MainActor
+    func testCoordinatorGrantedStatesArePopulated() {
+        let mock = MockPermissionChecker()
+        mock.states[.accessibility] = true
+        mock.states[.screenCapture] = false
+
+        let items = [
+            PermissionItem(type: .accessibility, title: "A", description: "", iconSystemName: "a"),
+            PermissionItem(type: .screenCapture, title: "S", description: "", iconSystemName: "s")
+        ]
+
+        let coordinator = PermissionCoordinator(
+            appIdentity: AppIdentity(name: "TestApp", iconSystemName: "app"),
+            items: items,
+            checker: mock
+        )
+
+        #expect(coordinator.grantedStates.count == 2)
+        #expect(coordinator.grantedStates[items[0].id] == true)
+        #expect(coordinator.grantedStates[items[1].id] == false)
+    }
+
+    @Test @MainActor
+    func testCoordinatorCheckPermissionsUpdatesGrantedStates() {
+        let mock = MockPermissionChecker()
+        mock.states[.accessibility] = false
+
+        let items = [
+            PermissionItem(type: .accessibility, title: "A", description: "", iconSystemName: "a")
+        ]
+
+        let coordinator = PermissionCoordinator(
+            appIdentity: AppIdentity(name: "TestApp", iconSystemName: "app"),
+            items: items,
+            checker: mock
+        )
+
+        #expect(coordinator.grantedStates[items[0].id] == false)
+
+        mock.states[.accessibility] = true
+        coordinator.checkPermissions(notifyIfChanged: false)
+
+        #expect(coordinator.grantedStates[items[0].id] == true)
+    }
+
+    @Test @MainActor
+    func testCoordinatorOnPermissionsChangedCallback() {
+        let mock = MockPermissionChecker()
+        mock.states[.accessibility] = false
+
+        let items = [
+            PermissionItem(type: .accessibility, title: "A", description: "", iconSystemName: "a")
+        ]
+
+        let coordinator = PermissionCoordinator(
+            appIdentity: AppIdentity(name: "TestApp", iconSystemName: "app"),
+            items: items,
+            checker: mock
+        )
+
+        var callbackFired = false
+        coordinator.onPermissionsChanged = { callbackFired = true }
+
+        // First check after init sets grantedStates so prev != nil; change from false -> true triggers callback
+        mock.states[.accessibility] = true
+        coordinator.checkPermissions(notifyIfChanged: true)
+
+        #expect(callbackFired == true)
+    }
+
+    @Test @MainActor
+    func testCoordinatorOnAllRequiredGrantedCallback() {
+        let mock = MockPermissionChecker()
+        mock.states[.accessibility] = false
+
+        let items = [
+            PermissionItem(type: .accessibility, title: "A", description: "", iconSystemName: "a", isRequired: true)
+        ]
+
+        let coordinator = PermissionCoordinator(
+            appIdentity: AppIdentity(name: "TestApp", iconSystemName: "app"),
+            items: items,
+            checker: mock
+        )
+
+        var allGrantedFired = false
+        coordinator.onAllRequiredGranted = { allGrantedFired = true }
+
+        mock.states[.accessibility] = true
+        coordinator.checkPermissions(notifyIfChanged: true)
+
+        #expect(allGrantedFired == true)
+    }
+
+    @Test @MainActor
+    func testCoordinatorOnAllRequiredGrantedNotFiredWhenStillMissing() {
+        let mock = MockPermissionChecker()
+        mock.states[.accessibility] = false
+        mock.states[.screenCapture] = false
+
+        let items = [
+            PermissionItem(type: .accessibility, title: "A", description: "", iconSystemName: "a", isRequired: true),
+            PermissionItem(type: .screenCapture, title: "S", description: "", iconSystemName: "s", isRequired: true)
+        ]
+
+        let coordinator = PermissionCoordinator(
+            appIdentity: AppIdentity(name: "TestApp", iconSystemName: "app"),
+            items: items,
+            checker: mock
+        )
+
+        var allGrantedFired = false
+        coordinator.onAllRequiredGranted = { allGrantedFired = true }
+
+        // Only grant accessibility, still missing screenCapture
+        mock.states[.accessibility] = true
+        coordinator.checkPermissions(notifyIfChanged: true)
+
+        #expect(allGrantedFired == false)
+    }
+
+    @Test @MainActor
+    func testCoordinatorIsGrantedForTypePassesThroughToChecker() {
+        let mock = MockPermissionChecker()
+        mock.states[.accessibility] = true
+        mock.states[.screenCapture] = false
+
+        let coordinator = PermissionCoordinator(
+            appIdentity: AppIdentity(name: "TestApp", iconSystemName: "app"),
+            items: [],
+            checker: mock
+        )
+
+        #expect(coordinator.isGranted(for: .accessibility) == true)
+        #expect(coordinator.isGranted(for: .screenCapture) == false)
+    }
+
+    @Test @MainActor
+    func testCoordinatorRequestMultipleTypes() {
+        let mock = MockPermissionChecker()
+        let items = [
+            PermissionItem(type: .accessibility, title: "A", description: "", iconSystemName: "a"),
+            PermissionItem(type: .screenCapture, title: "S", description: "", iconSystemName: "s")
+        ]
+
+        let coordinator = PermissionCoordinator(
+            appIdentity: AppIdentity(name: "TestApp", iconSystemName: "app"),
+            items: items,
+            checker: mock
+        )
+
+        coordinator.requestPermission(for: items[0])
+        coordinator.requestPermission(for: items[1])
+
+        #expect(mock.requestedTypes.contains(.accessibility))
+        #expect(mock.requestedTypes.contains(.screenCapture))
+    }
+
+    // MARK: - AppIdentity
+
+    @Test
+    func testAppIdentityDefaultSubtitle() {
+        let identity = AppIdentity(name: "TestApp", iconSystemName: "app")
+        #expect(identity.name == "TestApp")
+        #expect(!identity.subtitle.isEmpty)
+        #expect(identity.iconSystemName == "app")
+    }
+
+    @Test
+    func testAppIdentityCustomSubtitle() {
+        let identity = AppIdentity(name: "TestApp", subtitle: "Custom subtitle", iconSystemName: "app")
+        #expect(identity.subtitle == "Custom subtitle")
+    }
 }

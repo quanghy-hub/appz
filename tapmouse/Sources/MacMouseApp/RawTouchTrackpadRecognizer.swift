@@ -61,65 +61,65 @@ final class RawTouchTrackpadRecognizer {
     }
 
     private static let frameworkPath = TapMouseConstants.rawTouchFrameworkPath
-    private let onGesture: @MainActor (TrackpadGestureID) -> Void
-    private let hasDoubleTapMapping: (@MainActor (TrackpadFingerCount) -> Bool)?
-    private var tuning: TrackpadTuningSettings = .default
-    private var handle: UnsafeMutableRawPointer?
-    private var deviceList: CFArray?
-    private var devices: [MTDevice] = []
-    private var deviceStop: MTDeviceStopFunction?
-    private var unregisterCallback: MTUnregisterContactFrameCallbackFunction?
-    private var pendingTapTasks: [TrackpadFingerCount: Task<Void, Never>] = [:]
-    private var lastTapDates: [TrackpadFingerCount: Date] = [:]
-    private var pendingEndTask: Task<Void, Never>?
-    private var pendingLongPressTask: Task<Void, Never>?
-    private var longPressFingerCount: TrackpadFingerCount?
-    private var gestureSequenceID = 0
-    private var touchBeganDate: Date?
-    private var gestureConsumed = false
-    private var gestureStartCentroid: CGPoint?
-    private var movementBaselineDate: Date?
-    private var peakFingerCount = 0
-    private var startPositions: [Int32: CGPoint] = [:]
-    private var previousPositions: [Int32: CGPoint] = [:]
-    private var totalMovement: CGFloat = 0
-    private var maxCentroidDelta: CGPoint = .zero
-    private var maxCentroidDisplacement: CGFloat = 0
-    private var maxFingerDisplacement: CGFloat = 0
-    private var movementExceededTapSlop = false
-    private var lastDirectSwipeGesture: TrackpadGestureID?
-    private var lastDirectSwipeDate: Date?
+    let onGesture: @MainActor (TrackpadGestureID) -> Void
+    let hasDoubleTapMapping: (@MainActor (TrackpadFingerCount) -> Bool)?
+    var tuning: TrackpadTuningSettings = .default
+    var handle: UnsafeMutableRawPointer?
+    var deviceList: CFArray?
+    var devices: [MTDevice] = []
+    var deviceStop: MTDeviceStopFunction?
+    var unregisterCallback: MTUnregisterContactFrameCallbackFunction?
+    var pendingTapTasks: [TrackpadFingerCount: Task<Void, Never>] = [:]
+    var lastTapDates: [TrackpadFingerCount: Date] = [:]
+    var pendingEndTask: Task<Void, Never>?
+    var pendingLongPressTask: Task<Void, Never>?
+    var longPressFingerCount: TrackpadFingerCount?
+    var gestureSequenceID = 0
+    var touchBeganDate: Date?
+    var gestureConsumed = false
+    var gestureStartCentroid: CGPoint?
+    var movementBaselineDate: Date?
+    var peakFingerCount = 0
+    var startPositions: [Int32: CGPoint] = [:]
+    var previousPositions: [Int32: CGPoint] = [:]
+    var totalMovement: CGFloat = 0
+    var maxCentroidDelta: CGPoint = .zero
+    var maxCentroidDisplacement: CGFloat = 0
+    var maxFingerDisplacement: CGFloat = 0
+    var movementExceededTapSlop = false
+    var lastDirectSwipeGesture: TrackpadGestureID?
+    var lastDirectSwipeDate: Date?
     private(set) var currentFingerCount = 0
     private(set) var state: State = .stopped
-    private var tapTimeout: TimeInterval {
+    var tapTimeout: TimeInterval {
         tuning.tapTimeout
     }
 
-    private var holdDuration: TimeInterval {
+    var holdDuration: TimeInterval {
         tuning.holdDuration
     }
 
-    private var doubleTapWindow: TimeInterval {
+    var doubleTapWindow: TimeInterval {
         tuning.doubleTapWindow
     }
 
-    private var touchEndDebounceMS: Int {
+    var touchEndDebounceMS: Int {
         tuning.touchEndDebounceMilliseconds
     }
 
-    private var tapMovementThreshold: CGFloat {
+    var tapMovementThreshold: CGFloat {
         CGFloat(tuning.tapMovementThreshold)
     }
 
-    private var rawSwipeDistanceThreshold: CGFloat {
+    var rawSwipeDistanceThreshold: CGFloat {
         CGFloat(tuning.rawSwipeDistanceThreshold)
     }
 
-    private var perFingerSwipeDistanceThreshold: CGFloat {
+    var perFingerSwipeDistanceThreshold: CGFloat {
         CGFloat(tuning.perFingerSwipeDistanceThreshold)
     }
 
-    private var rawSwipeAxisDominanceRatio: CGFloat {
+    var rawSwipeAxisDominanceRatio: CGFloat {
         CGFloat(tuning.rawSwipeAxisDominanceRatio)
     }
 
@@ -286,14 +286,6 @@ final class RawTouchTrackpadRecognizer {
         }
     }
 
-    private func finishGesture() {
-        pendingEndTask = nil
-        pendingLongPressTask?.cancel()
-        pendingLongPressTask = nil
-        fireTapIfNeeded()
-        resetGesture()
-    }
-
     func recentlyRecognizedDirectSwipe(_ gesture: TrackpadGestureID, within interval: TimeInterval) -> Bool {
         guard let lastDirectSwipeGesture,
               lastDirectSwipeGesture == gesture,
@@ -304,468 +296,4 @@ final class RawTouchTrackpadRecognizer {
         return Date().timeIntervalSince(lastDirectSwipeDate) <= interval
     }
 
-    private func fireTapIfNeeded() {
-        guard let touchBeganDate,
-              peakFingerCount >= 1, peakFingerCount <= 4
-        else {
-            return
-        }
-
-        let duration = Date().timeIntervalSince(movementBaselineDate ?? touchBeganDate)
-        guard duration <= tapTimeout, !gestureConsumed else {
-            return
-        }
-
-        let movement = maxCentroidDisplacement
-        guard !movementExceededTapSlop, movement <= tapMovementThreshold else {
-            return
-        }
-
-        let fingerCount = TrackpadFingerCount(rawValue: peakFingerCount) ?? .three
-        handleTap(fingerCount: fingerCount)
-    }
-
-    private func handleTap(fingerCount: TrackpadFingerCount) {
-        let now = Date()
-        if let lastTapDate = lastTapDates[fingerCount], now.timeIntervalSince(lastTapDate) <= doubleTapWindow {
-            pendingTapTasks[fingerCount]?.cancel()
-            pendingTapTasks[fingerCount] = nil
-            lastTapDates[fingerCount] = nil
-            fireTap(fingerCount: fingerCount, kind: .doubleTap)
-            return
-        }
-
-        let isDoubleTapMapped = hasDoubleTapMapping?(fingerCount) ?? true
-        if !isDoubleTapMapped {
-            lastTapDates[fingerCount] = nil
-            fireTap(fingerCount: fingerCount)
-            return
-        }
-
-        lastTapDates[fingerCount] = now
-        pendingTapTasks[fingerCount]?.cancel()
-        let delayMS = Int(doubleTapWindow * 1000)
-        pendingTapTasks[fingerCount] = Task { [weak self, fingerCount, now] in
-            try? await Task.sleep(for: .milliseconds(delayMS))
-            await MainActor.run {
-                guard let self, self.lastTapDates[fingerCount] == now else {
-                    return
-                }
-                self.lastTapDates[fingerCount] = nil
-                self.pendingTapTasks[fingerCount] = nil
-                self.fireTap(fingerCount: fingerCount)
-            }
-        }
-    }
-
-    private func fireTap(fingerCount: TrackpadFingerCount, kind: TrackpadGestureKind = .tap) {
-        let gesture = TrackpadGestureID(fingerCount: fingerCount, kind: kind)
-        tapMouseLog("Raw touch recognized \(gesture.displayName)")
-        onGesture(gesture)
-    }
-
-    private func scheduleLongPressIfNeeded() {
-        pendingLongPressTask?.cancel()
-        pendingLongPressTask = nil
-
-        guard let fingerCount = TrackpadFingerCount(rawValue: peakFingerCount),
-              fingerCount.rawValue >= 2,
-              longPressFingerCount != fingerCount
-        else {
-            return
-        }
-
-        longPressFingerCount = fingerCount
-        let delayMS = Int(holdDuration * 1000)
-        pendingLongPressTask = Task { [weak self, fingerCount] in
-            try? await Task.sleep(for: .milliseconds(delayMS))
-            await MainActor.run {
-                guard let self,
-                      self.currentFingerCount > 0,
-                      !self.gestureConsumed,
-                      !self.movementExceededTapSlop,
-                      self.longPressFingerCount == fingerCount
-                else {
-                    return
-                }
-
-                self.gestureConsumed = true
-                self.pendingLongPressTask = nil
-                if let specialGesture = self.specialPositionLongPressGesture(fingerCount: fingerCount) {
-                    tapMouseLog("Raw touch recognized \(specialGesture.displayName) scoped special hold")
-                    self.onGesture(specialGesture)
-                } else {
-                    self.fireTap(fingerCount: fingerCount, kind: .longPress)
-                }
-            }
-        }
-    }
-
-    private func specialPositionLongPressGesture(fingerCount: TrackpadFingerCount) -> TrackpadGestureID? {
-        guard fingerCount == .two,
-              let start = gestureStartCentroid,
-              let startKind = tuning.specialPositionKind(
-                  fingerCount: .one,
-                  x: Double(start.x),
-                  y: Double(start.y)
-              )
-        else {
-            return nil
-        }
-
-        return TrackpadGestureID(fingerCount: fingerCount, kind: startKind, edgeScope: .longPress)
-    }
-
-    private func beginGesture(contactCount: Int) {
-        touchBeganDate = Date()
-        gestureConsumed = false
-        peakFingerCount = contactCount
-        gestureStartCentroid = nil
-        movementBaselineDate = nil
-        startPositions.removeAll()
-        previousPositions.removeAll()
-        totalMovement = 0
-        maxCentroidDelta = .zero
-        maxCentroidDisplacement = 0
-        maxFingerDisplacement = 0
-        movementExceededTapSlop = false
-        gestureSequenceID += 1
-        Self.activePeakFingerCount = peakFingerCount
-        Self.activeGestureSequenceID = gestureSequenceID
-    }
-
-    private func resetGesture() {
-        touchBeganDate = nil
-        gestureConsumed = false
-        gestureStartCentroid = nil
-        movementBaselineDate = nil
-        peakFingerCount = 0
-        pendingEndTask?.cancel()
-        pendingEndTask = nil
-        pendingLongPressTask?.cancel()
-        pendingLongPressTask = nil
-        longPressFingerCount = nil
-        startPositions.removeAll()
-        previousPositions.removeAll()
-        totalMovement = 0
-        maxCentroidDelta = .zero
-        maxCentroidDisplacement = 0
-        maxFingerDisplacement = 0
-        movementExceededTapSlop = false
-        gestureSequenceID += 1
-        Self.activeFingerCount = 0
-        Self.activePeakFingerCount = 0
-        Self.activeCentroid = nil
-        Self.activeGestureStartCentroid = nil
-        Self.activeGestureSequenceID = gestureSequenceID
-    }
-
-    private func trackMovement(in frame: RawTouchFrame) {
-        guard !frame.contacts.isEmpty else {
-            previousPositions.removeAll()
-            return
-        }
-
-        guard frame.contacts.count >= peakFingerCount else {
-            previousPositions.removeAll()
-            for contact in frame.contacts {
-                previousPositions[contact.id] = contact.position
-            }
-            return
-        }
-
-        if gestureStartCentroid == nil {
-            gestureStartCentroid = centroid(of: frame.contacts)
-            movementBaselineDate = Date()
-        }
-
-        let currentCentroid = centroid(of: frame.contacts)
-        Self.activeCentroid = currentCentroid
-        if let gestureStartCentroid {
-            let delta = CGPoint(x: currentCentroid.x - gestureStartCentroid.x, y: currentCentroid.y - gestureStartCentroid.y)
-            let displacement = max(abs(delta.x), abs(delta.y))
-            if displacement > maxCentroidDisplacement {
-                maxCentroidDisplacement = displacement
-                maxCentroidDelta = delta
-            }
-        }
-
-        var nextPositions: [Int32: CGPoint] = [:]
-        for contact in frame.contacts {
-            let id = contact.id
-            let point = contact.position
-            nextPositions[id] = point
-            if startPositions[id] == nil {
-                startPositions[id] = point
-            }
-            if let start = startPositions[id] {
-                maxFingerDisplacement = max(
-                    maxFingerDisplacement,
-                    max(abs(point.x - start.x), abs(point.y - start.y))
-                )
-            }
-            if let previous = previousPositions[id] {
-                let dx = point.x - previous.x
-                let dy = point.y - previous.y
-                totalMovement += max(abs(dx), abs(dy))
-            }
-        }
-        previousPositions = nextPositions
-
-        let movement = maxCentroidDisplacement
-        if movement > tapMovementThreshold, !movementExceededTapSlop {
-            movementExceededTapSlop = true
-            pendingLongPressTask?.cancel()
-            pendingLongPressTask = nil
-            tapMouseLog("Raw touch left tap zone: centroidMovement=\(String(format: "%.3f", movement)), fingerMovement=\(String(format: "%.3f", maxFingerDisplacement)), threshold=\(String(format: "%.3f", tapMovementThreshold)), peak=\(peakFingerCount)")
-        }
-
-        fireSpecialPositionSwipeIfNeeded(contacts: frame.contacts)
-        fireEdgeSwipeIfNeeded(contacts: frame.contacts)
-        fireCoherentSwipeIfNeeded(contacts: frame.contacts)
-    }
-
-    private func resetMovementBaseline(with frame: RawTouchFrame) {
-        gestureStartCentroid = centroid(of: frame.contacts)
-        Self.activeCentroid = gestureStartCentroid
-        Self.activeGestureStartCentroid = gestureStartCentroid
-        movementBaselineDate = Date()
-        startPositions.removeAll()
-        for contact in frame.contacts {
-            startPositions[contact.id] = contact.position
-        }
-        previousPositions = startPositions
-        totalMovement = 0
-        maxCentroidDelta = .zero
-        maxCentroidDisplacement = 0
-        maxFingerDisplacement = 0
-    }
-
-    private func fireCoherentSwipeIfNeeded(contacts: [RawTouchPoint]) {
-        guard !gestureConsumed,
-              peakFingerCount >= 3,
-              peakFingerCount <= 4,
-              contacts.count == peakFingerCount,
-              let fingerCount = TrackpadFingerCount(rawValue: peakFingerCount),
-              let gesture = coherentSwipeGesture(fingerCount: fingerCount, contacts: contacts)
-        else {
-            return
-        }
-
-        gestureConsumed = true
-        lastDirectSwipeGesture = gesture
-        lastDirectSwipeDate = Date()
-        pendingLongPressTask?.cancel()
-        pendingLongPressTask = nil
-        tapMouseLog("Raw touch recognized \(gesture.displayName) while moving: centroidDistance=\(String(format: "%.3f", maxCentroidDisplacement)), fingerMovement=\(String(format: "%.3f", maxFingerDisplacement)), totalMovement=\(String(format: "%.3f", totalMovement))")
-        onGesture(gesture)
-    }
-
-    private func fireEdgeSwipeIfNeeded(contacts: [RawTouchPoint]) {
-        guard !gestureConsumed,
-              peakFingerCount == 1,
-              contacts.count == peakFingerCount,
-              let gesture = edgeSwipeGesture(fingerCount: .one, contacts: contacts)
-        else {
-            return
-        }
-
-        gestureConsumed = true
-        lastDirectSwipeGesture = gesture
-        lastDirectSwipeDate = Date()
-        pendingLongPressTask?.cancel()
-        pendingLongPressTask = nil
-        tapMouseLog("Raw touch recognized \(gesture.displayName) from edge: centroidDistance=\(String(format: "%.3f", maxCentroidDisplacement)), fingerMovement=\(String(format: "%.3f", maxFingerDisplacement))")
-        onGesture(gesture)
-    }
-
-    private func fireSpecialPositionSwipeIfNeeded(contacts: [RawTouchPoint]) {
-        guard !gestureConsumed,
-              peakFingerCount == 1,
-              contacts.count == peakFingerCount,
-              let start = gestureStartCentroid,
-              let startKind = tuning.specialPositionKind(
-                  fingerCount: .one,
-                  x: Double(start.x),
-                  y: Double(start.y)
-              )
-        else {
-            return
-        }
-
-        let deltas = contacts.compactMap { contact -> CGPoint? in
-            guard let start = startPositions[contact.id] else {
-                return nil
-            }
-            return CGPoint(
-                x: contact.position.x - start.x,
-                y: contact.position.y - start.y
-            )
-        }
-        guard deltas.count == contacts.count else {
-            return
-        }
-
-        let average = deltas.reduce(CGPoint.zero) { partial, delta in
-            CGPoint(x: partial.x + delta.x, y: partial.y + delta.y)
-        }
-        let count = CGFloat(max(deltas.count, 1))
-        let averageDelta = CGPoint(x: average.x / count, y: average.y / count)
-        let absX = abs(averageDelta.x)
-        let absY = abs(averageDelta.y)
-        guard max(absX, absY) >= rawSwipeDistanceThreshold,
-              let axis = rawSwipeAxis(x: absX, y: absY)
-        else {
-            return
-        }
-
-        let edgeScope: TrackpadGestureKind = switch axis {
-        case .horizontal:
-            averageDelta.x > 0 ? .edgeSwipeRight : .edgeSwipeLeft
-        case .vertical:
-            averageDelta.y > 0 ? .edgeSwipeUp : .edgeSwipeDown
-        }
-
-        let gesture = TrackpadGestureID(fingerCount: .one, kind: startKind, edgeScope: edgeScope)
-        gestureConsumed = true
-        pendingLongPressTask?.cancel()
-        pendingLongPressTask = nil
-        tapMouseLog("Raw touch recognized \(gesture.displayName) scoped special swipe: dx=\(String(format: "%.3f", averageDelta.x)), dy=\(String(format: "%.3f", averageDelta.y))")
-        onGesture(gesture)
-    }
-}
-
-extension RawTouchTrackpadRecognizer {
-    private func edgeSwipeGesture(
-        fingerCount: TrackpadFingerCount,
-        contacts: [RawTouchPoint]
-    ) -> TrackpadGestureID? {
-        let deltas = contacts.compactMap { contact -> CGPoint? in
-            guard let start = startPositions[contact.id] else {
-                return nil
-            }
-            return CGPoint(
-                x: contact.position.x - start.x,
-                y: contact.position.y - start.y
-            )
-        }
-        guard deltas.count == contacts.count,
-              let start = gestureStartCentroid
-        else {
-            return nil
-        }
-
-        let average = deltas.reduce(CGPoint.zero) { partial, delta in
-            CGPoint(x: partial.x + delta.x, y: partial.y + delta.y)
-        }
-        let count = CGFloat(max(deltas.count, 1))
-        let averageDelta = CGPoint(x: average.x / count, y: average.y / count)
-        let absX = abs(averageDelta.x)
-        let absY = abs(averageDelta.y)
-        guard max(absX, absY) >= rawSwipeDistanceThreshold,
-              let axis = rawSwipeAxis(x: absX, y: absY)
-        else {
-            return nil
-        }
-
-        switch axis {
-        case .horizontal where averageDelta.x > 0:
-            guard start.x <= CGFloat(tuning.leftForceEdgeWidthPercent) / 100.0 else {
-                return nil
-            }
-            return TrackpadGestureID(fingerCount: fingerCount, kind: .edgeSwipeRight)
-        case .horizontal:
-            guard start.x >= 1.0 - CGFloat(tuning.rightEdgeWidthPercent) / 100.0 else {
-                return nil
-            }
-            return TrackpadGestureID(fingerCount: fingerCount, kind: .edgeSwipeLeft)
-        case .vertical where averageDelta.y > 0:
-            guard start.y <= CGFloat(tuning.bottomEdgeHeightPercent) / 100.0 else {
-                return nil
-            }
-            return TrackpadGestureID(fingerCount: fingerCount, kind: .edgeSwipeUp)
-        case .vertical:
-            guard start.y >= 1.0 - CGFloat(tuning.topEdgeHeightPercent) / 100.0 else {
-                return nil
-            }
-            return TrackpadGestureID(fingerCount: fingerCount, kind: .edgeSwipeDown)
-        }
-    }
-
-    private func coherentSwipeGesture(
-        fingerCount: TrackpadFingerCount,
-        contacts: [RawTouchPoint]
-    ) -> TrackpadGestureID? {
-        let deltas = contacts.compactMap { contact -> CGPoint? in
-            guard let start = startPositions[contact.id] else {
-                return nil
-            }
-            return CGPoint(
-                x: contact.position.x - start.x,
-                y: contact.position.y - start.y
-            )
-        }
-        guard deltas.count >= max(2, peakFingerCount - 1) else {
-            return nil
-        }
-
-        let average = deltas.reduce(CGPoint.zero) { partial, delta in
-            CGPoint(x: partial.x + delta.x, y: partial.y + delta.y)
-        }
-        let count = CGFloat(max(deltas.count, 1))
-        let averageDelta = CGPoint(x: average.x / count, y: average.y / count)
-        let absX = abs(averageDelta.x)
-        let absY = abs(averageDelta.y)
-        guard max(absX, absY) >= rawSwipeDistanceThreshold,
-              let axis = rawSwipeAxis(x: absX, y: absY)
-        else {
-            return nil
-        }
-
-        switch axis {
-        case .horizontal:
-            let sign: CGFloat = averageDelta.x >= 0 ? 1 : -1
-            guard deltas.allSatisfy({ sign * $0.x >= perFingerSwipeDistanceThreshold }) else {
-                return nil
-            }
-            return TrackpadGestureID(
-                fingerCount: fingerCount,
-                kind: averageDelta.x > 0 ? .swipeRight : .swipeLeft
-            )
-        case .vertical:
-            let sign: CGFloat = averageDelta.y >= 0 ? 1 : -1
-            guard deltas.allSatisfy({ sign * $0.y >= perFingerSwipeDistanceThreshold }) else {
-                return nil
-            }
-            return TrackpadGestureID(
-                fingerCount: fingerCount,
-                kind: averageDelta.y > 0 ? .swipeUp : .swipeDown
-            )
-        }
-    }
-
-    private func rawSwipeAxis(x: CGFloat, y: CGFloat) -> RawSwipeAxis? {
-        if x >= y * rawSwipeAxisDominanceRatio {
-            return .horizontal
-        }
-        if y >= x * rawSwipeAxisDominanceRatio {
-            return .vertical
-        }
-        return nil
-    }
-
-    private func centroid(of contacts: [RawTouchPoint]) -> CGPoint {
-        let total = contacts.reduce(CGPoint.zero) { partial, contact in
-            CGPoint(x: partial.x + contact.position.x, y: partial.y + contact.position.y)
-        }
-        let count = CGFloat(max(contacts.count, 1))
-        return CGPoint(x: total.x / count, y: total.y / count)
-    }
-
-    private func symbol<T>(_ name: String, in handle: UnsafeMutableRawPointer) -> T? {
-        guard let pointer = dlsym(handle, name) else {
-            return nil
-        }
-        return unsafeBitCast(pointer, to: T.self)
-    }
 }
