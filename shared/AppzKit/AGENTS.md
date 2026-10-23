@@ -5,7 +5,7 @@ Shared Swift Package (macOS 14+, Swift 6 language mode, tools 6.4) for TapMouse,
 ## Modules & Roles
 - `Sources/AppzHotKey` / `Tests/AppzHotKeyTests`: High-priority key event tap interceptor, shortcut recording, Carbon global hotkeys (`AppzShortcut.parseGlobalHotKey` / `isValidGlobalHotKey` for stored hotkey strings).
 - `Sources/AppzPermissions` / `Tests/AppzPermissionsTests`: Reactive permission coordinator & SwiftUI permission flows; `MacPermissionType.isGranted` for live, thread-safe checks outside the UI.
-- `Sources/AppzUI` / `Tests/AppzUITests`: macOS UI system (`AppzFloatingPanel` launcher panel, `AppzPopupPanel` interactive popup panel, `AppzAboutView`, `AppzSettingsCard`, `AppzSettingsRow`, `CustomSegmentedPicker`, `MacVisualEffectView`, `CapsuleSlider`).
+- `Sources/AppzUI` / `Tests/AppzUITests`: macOS UI system (`AppzFloatingPanel` launcher panel, `AppzPopupPanel` interactive popup panel, `AppzSettingsCard`, `AppzSettingsRow`, `CustomSegmentedPicker`, `MacVisualEffectView`, `CapsuleSlider`).
 - `Sources/AppzFoundation` / `Tests/AppzFoundationTests`: `LaunchAtLoginManager`, `AppLogger`, `SystemSettingsURLs`, `AppInstanceGuard` (single instance per app).
 
 ## Shared app config (outside the package)

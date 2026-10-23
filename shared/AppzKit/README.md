@@ -22,7 +22,6 @@ Engine quản lý và xin cấp quyền hệ thống macOS (Accessibility, Scree
 ### 3. `AppzUI`
 Thành phần giao diện và tiện ích hiển thị cửa sổ macOS:
 - **`AppzFloatingPanel`**: Lớp NSPanel chuẩn hóa cho Menu Bar Utility Apps (`.nonactivatingPanel`, không chiếm focus, bo góc liquid, tự động click-ra-ngoài để đóng và tự căn lề mép màn hình).
-- **`AppzAboutView`**: Màn hình About đồng bộ cho hệ sinh thái các app indie macOS.
 - **`MacVisualEffectView`**: SwiftUI wrapper cho `NSVisualEffectView` (blur, HUD window, glass).
 - **`PanelFrameClamping`**: Căn lề vị trí cửa sổ thông minh theo con trỏ chuột hoặc màn hình chính, chống tràn viền.
 - **`PanelOutsideClickDismissalMonitor`**: Tự động lắng nghe sự kiện click ra ngoài để đóng floating panel/popover.
