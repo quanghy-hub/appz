@@ -2,6 +2,37 @@ import ApplicationServices
 import Foundation
 import TapMouseCore
 
+/// Pha DOWN/dragged/UP và nút của một sự kiện chuột, để chốt I12 qua `PressLedger`.
+/// `nil` với cuộn và với nút ngoài `MouseButton`.
+struct PressEvent {
+    let phase: PressLedger.Phase
+    let button: MouseButton
+
+    init?(type: CGEventType, event: CGEvent) {
+        switch type {
+        case .leftMouseDown, .leftMouseDragged, .leftMouseUp:
+            button = .left
+        case .rightMouseDown, .rightMouseDragged, .rightMouseUp:
+            button = .right
+        case .otherMouseDown, .otherMouseDragged, .otherMouseUp:
+            guard let other = MouseButton(rawValue: Int(event.getIntegerValueField(.mouseEventButtonNumber))) else {
+                return nil
+            }
+            button = other
+        default:
+            return nil
+        }
+        switch type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            phase = .down
+        case .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+            phase = .dragged
+        default:
+            phase = .up
+        }
+    }
+}
+
 extension MappingEvent {
     init?(cgEventType type: CGEventType, event: CGEvent) {
         switch type {

@@ -79,6 +79,7 @@ extension EventTapController {
         bounceIgnoredPresses.removeAll()
         inputNormalizer.reset()
         mappingEngine.reset()
+        pressLedger.reset()
     }
 
     private func schedulePendingRelease(_ button: MouseButton, event: CGEvent, gracePeriod: TimeInterval) {
@@ -109,11 +110,13 @@ extension EventTapController {
         guard let event else {
             return
         }
-        guard processDelayedButtonUp(button, event: event, mappingDecision: mappingDecision) == nil else {
-            event.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
-            event.post(tap: .cgSessionEventTap)
+        // UP bị normalizer giữ lại cũng phải khớp với DOWN của nó (I12).
+        let fsmPasses = processDelayedButtonUp(button, event: event, mappingDecision: mappingDecision) != nil
+        guard settlePressDelivery(.up, button: button, fsmPasses: fsmPasses) else {
             return
         }
+        event.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
+        event.post(tap: .cgSessionEventTap)
     }
 
     private func cancelPendingRelease(for button: MouseButton) {
@@ -231,6 +234,10 @@ extension EventTapController {
         downCopy.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
         TapMouseFileLog.shared.write("FSM drag native down posted")
         downCopy.post(tap: .cgSessionEventTap)
+        // Ghi ngay, không chờ bản post vòng lại tap: dragged đang xử lý phải được qua (I12).
+        if let press = PressEvent(type: downCopy.type, event: downCopy) {
+            pressLedger.recordSynthetic(.down, button: press.button)
+        }
     }
 
     func postNativeUp(_ down: CGEvent, button: MouseButton) {
@@ -249,6 +256,7 @@ extension EventTapController {
         upCopy.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
         TapMouseFileLog.shared.write("FSM drag native up posted for \(button.displayName)")
         upCopy.post(tap: .cgSessionEventTap)
+        pressLedger.recordSynthetic(.up, button: button)
     }
 
     func shouldNormalize(_ button: MouseButton) -> Bool {

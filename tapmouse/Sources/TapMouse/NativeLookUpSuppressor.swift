@@ -8,6 +8,10 @@ final class NativeLookUpSuppressor {
     // Guarded by pendingLock: every read/write happens while holding it.
     private nonisolated(unsafe) static var _pendingSuppressClick = false
     private nonisolated(unsafe) static var _pendingSuppressTimestamp: TimeInterval = 0
+    // I12: chỉ nuốt dragged/UP của cú bấm mà chính tap này đã nuốt DOWN. Pressure ≥3 ngón còn đến
+    // giữa một cú bấm đã tới app (trackpad Force Touch phát pressure suốt lúc ấn); nuốt dragged/UP
+    // của nó làm kéo không ăn và dính chuột.
+    private nonisolated(unsafe) static var _pressLedger = PressLedger()
     private static var pendingSuppressClick: Bool {
         get { pendingLock.lock(); defer { pendingLock.unlock() }; return _pendingSuppressClick }
         set { pendingLock.lock(); defer { pendingLock.unlock() }; _pendingSuppressClick = newValue }
@@ -64,6 +68,7 @@ final class NativeLookUpSuppressor {
         Self.pendingLock.lock()
         Self._pendingSuppressClick = false
         Self._pendingSuppressTimestamp = 0
+        Self._pressLedger.reset()
         Self.pendingLock.unlock()
     }
 
@@ -91,9 +96,20 @@ final class NativeLookUpSuppressor {
         if type == .leftMouseUp {
             _pendingSuppressClick = false
         }
+        var delivers = true
+        if let press = PressEvent(type: type, event: event) {
+            switch _pressLedger.resolve(press.phase, button: press.button, fsmPasses: !isSuppressing) {
+            case .keep:
+                delivers = !isSuppressing
+            case .forcePass:
+                delivers = true
+            case .forceSwallow:
+                delivers = false
+            }
+        }
         pendingLock.unlock()
 
-        if isSuppressing, type == .leftMouseDown || type == .leftMouseDragged || type == .leftMouseUp {
+        if !delivers {
             return nil
         }
 

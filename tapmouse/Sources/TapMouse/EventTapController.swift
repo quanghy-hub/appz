@@ -106,6 +106,8 @@ final class EventTapController {
     // không thấy được — phải track riêng để stop/reset flush đồng bộ,
     // nếu không process chết trước 40ms sẽ để lại DOWN mồ côi → drag dính.
     var pendingReplayUps: [CGEvent] = []
+    // I12: app đã nhận DOWN của cú bấm hiện tại hay chưa, theo từng nút. Chốt ở settlePress.
+    var pressLedger = PressLedger()
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var workspaceObservers: [NSObjectProtocol] = []
@@ -245,6 +247,10 @@ final class EventTapController {
         }
 
         if event.getIntegerValueField(.eventSourceUserData) == tapMouseGeneratedEventTag {
+            // Sự kiện TapMouse tự post (replay, release) tới app: ghi sổ để UP/dragged thật sau đó khớp với nó.
+            if let press = PressEvent(type: type, event: event) {
+                pressLedger.recordSynthetic(press.phase, button: press.button)
+            }
             return Unmanaged.passUnretained(event)
         }
 
@@ -252,11 +258,12 @@ final class EventTapController {
             if !activeSessions.isEmpty {
                 resetInputState()
             }
+            pressLedger.reset()
             return Unmanaged.passUnretained(event)
         }
 
         if type == .leftMouseDragged || type == .rightMouseDragged || type == .otherMouseDragged {
-            return handleDragged(type: type, event: event)
+            return settlePress(handleDragged(type: type, event: event), type: type, event: event)
         }
 
         if type == .scrollWheel, event.isDiscreteMouseWheelScroll {
@@ -271,10 +278,41 @@ final class EventTapController {
         }
 
         if normalizesInput(mappingEvent, event: event) {
+            // Normalizer giữ UP lại (chống chatter) rồi tự giao qua deliverPendingRelease, chốt I12 ở đó.
             return nil
         }
 
-        return process(mappingEvent, event: event)
+        return settlePress(process(mappingEvent, event: event), type: type, event: event)
+    }
+
+    /// Điểm ra duy nhất của mọi DOWN/dragged/UP thật (I12): quyết định của FSM chỉ được giữ khi nó
+    /// không để app nhận một nửa cú bấm.
+    private func settlePress(_ result: Unmanaged<CGEvent>?, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        guard let press = PressEvent(type: type, event: event) else {
+            return result
+        }
+        let delivers = settlePressDelivery(press.phase, button: press.button, fsmPasses: result != nil)
+        return delivers ? result ?? Unmanaged.passUnretained(event) : nil
+    }
+
+    /// Áp `PressLedger` lên quyết định của FSM; trả về sự kiện có tới app hay không.
+    func settlePressDelivery(_ phase: PressLedger.Phase, button: MouseButton, fsmPasses: Bool) -> Bool {
+        switch pressLedger.resolve(phase, button: button, fsmPasses: fsmPasses) {
+        case .keep:
+            return fsmPasses
+        case .forcePass:
+            if phase == .up {
+                // Cú bấm đã chạy native: không được ra thêm action nào (một cú = một kết quả).
+                buttonClickRecognizer.cancel(button: button)
+                TapMouseFileLog.shared.write("FSM ledger UP \(button.displayName) released — its DOWN reached the app (I12)")
+            }
+            return true
+        case .forceSwallow:
+            if phase == .up {
+                TapMouseFileLog.shared.write("FSM ledger UP \(button.displayName) swallowed — the app never got its DOWN (I12)")
+            }
+            return false
+        }
     }
 
     /// Sự kiện kéo chuột: thuộc về session của nút (nuốt, chuyển tiếp, hoặc mở drag native khi vượt ngưỡng).

@@ -732,7 +732,22 @@ func checkScopedEdgeSpecialPositionsAreIndependent() {
     precondition(settings.mapping(for: holdOneFingerTop) == nil)
 }
 
+/// I12: DOWN tới app thì dragged/UP phải tới (không dính chuột); DOWN bị nuốt thì dragged/UP phải nuốt.
+func checkPressLedgerNeverLeavesHalfAPress() {
+    var ledger = PressLedger()
+    _ = ledger.resolve(.down, button: .button3, fsmPasses: true)
+    precondition(ledger.resolve(.dragged, button: .button3, fsmPasses: false) == .forcePass)
+    precondition(ledger.resolve(.up, button: .button3, fsmPasses: false) == .forcePass)
+
+    _ = ledger.resolve(.down, button: .left, fsmPasses: false)
+    precondition(ledger.resolve(.dragged, button: .left, fsmPasses: true) == .forceSwallow)
+    precondition(ledger.resolve(.up, button: .left, fsmPasses: true) == .forceSwallow)
+
+    precondition(ledger.resolve(.up, button: .middle, fsmPasses: false) == .keep)
+}
+
 checkDefaultHoldComboSettingsAreSafe()
+checkPressLedgerNeverLeavesHalfAPress()
 try checkLeftButtonCannotBecomeComboPrimary()
 checkDefaultButtonActionsAreAvailableButUnassigned()
 checkDefaultMouseScrollDoesNotInvertWheel()
