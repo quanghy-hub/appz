@@ -1,7 +1,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
-import MacMouseCore
+import TapMouseCore
 
 // MARK: - Gesture Lifecycle (begin, finish, tap recognition)
 

@@ -1,4 +1,4 @@
-@testable import MacMouseCore
+@testable import TapMouseCore
 import XCTest
 
 final class ButtonActionSettingsTests: XCTestCase {

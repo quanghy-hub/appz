@@ -7,7 +7,7 @@ included:
 excluded:
   - .build
   - .derivedData
-  - MacMouse.xcodeproj
+  - TapMouse.xcodeproj
 
 disabled_rules:
   - trailing_whitespace # Handled by SwiftFormat

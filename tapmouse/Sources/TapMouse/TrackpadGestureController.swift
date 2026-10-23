@@ -1,6 +1,6 @@
 import AppKit
 import Foundation
-import MacMouseCore
+import TapMouseCore
 
 private func trackpadControllerLog(_ message: String) {
     NSLog("[TapMouse] %@", message)

@@ -1,0 +1,384 @@
+<title>Appz Monorepo Scorecard</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+  /* Layout: compact dashboard with hero score, project cards, dimension grid */
+  :root {
+    --bg: #f8f9fb; --bg-card: #fff; --bg-card-alt: #f3f5f8;
+    --fg: #1a1d23; --fg-muted: #6b7280; --fg-dim: #9ca3af;
+    --accent: #3b6cf5; --accent-soft: #e8eeff;
+    --green: #16a34a; --green-soft: #dcfce7;
+    --amber: #d97706; --amber-soft: #fef3c7;
+    --red: #dc2626; --red-soft: #fee2e2;
+    --border: #e5e7eb; --border-strong: #d1d5db;
+    --radius: 10px;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1117; --bg-card: #1a1d26; --bg-card-alt: #22252f;
+      --fg: #e5e7eb; --fg-muted: #9ca3af; --fg-dim: #6b7280;
+      --accent: #6b8ff8; --accent-soft: #1e2a4a;
+      --green: #4ade80; --green-soft: #14291e;
+      --amber: #fbbf24; --amber-soft: #2a2210;
+      --red: #f87171; --red-soft: #2a1414;
+      --border: #2d3040; --border-strong: #3d4155;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1117; --bg-card: #1a1d26; --bg-card-alt: #22252f;
+    --fg: #e5e7eb; --fg-muted: #9ca3af; --fg-dim: #6b7280;
+    --accent: #6b8ff8; --accent-soft: #1e2a4a;
+    --green: #4ade80; --green-soft: #14291e;
+    --amber: #fbbf24; --amber-soft: #2a2210;
+    --red: #f87171; --red-soft: #2a1414;
+    --border: #2d3040; --border-strong: #3d4155;
+    color-scheme: dark;
+  }
+  body {
+    background: var(--bg); color: var(--fg);
+    padding-inline: 20px; padding-block: 0;
+    max-width: 900px; margin: 0 auto;
+  }
+  .mono { font-family: 'JetBrains Mono', monospace; }
+
+  /* Header */
+  .header {
+    display: flex; align-items: baseline; gap: 12px;
+    padding-block: 24px 8px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .header h1 { font-size: 20px; font-weight: 700; margin: 0; letter-spacing: -0.3px; }
+  .header .meta { font-size: 13px; color: var(--fg-muted); }
+
+  /* Hero score */
+  .hero {
+    display: flex; align-items: center; gap: 28px;
+    padding-block: 28px 20px; flex-wrap: wrap;
+  }
+  .hero-score {
+    width: 96px; height: 96px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column; flex-shrink: 0;
+    background: var(--accent-soft); border: 3px solid var(--accent);
+  }
+  .hero-score .num { font-size: 32px; font-weight: 700; line-height: 1; color: var(--accent); }
+  .hero-score .label { font-size: 10px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--fg-muted); margin-top: 2px; }
+  .hero-stats { display: flex; gap: 32px; flex-wrap: wrap; }
+  .stat { display: flex; flex-direction: column; }
+  .stat .val { font-size: 22px; font-weight: 700; line-height: 1.2; }
+  .stat .lbl { font-size: 11px; color: var(--fg-muted); text-transform: uppercase;
+    letter-spacing: 0.06em; font-weight: 600; }
+
+  /* Project cards */
+  .projects { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; padding-block: 4px 20px; }
+  .proj-card {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 16px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .proj-card .name { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .proj-card .name .badge {
+    font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 99px;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  .badge-app { background: var(--accent-soft); color: var(--accent); }
+  .badge-pkg { background: var(--green-soft); color: var(--green); }
+  .proj-card .score-row { display: flex; align-items: baseline; gap: 6px; }
+  .proj-card .score-big { font-size: 28px; font-weight: 700; line-height: 1; }
+  .proj-card .score-max { font-size: 13px; color: var(--fg-dim); }
+  .proj-card .desc { font-size: 12px; color: var(--fg-muted); line-height: 1.45; }
+  .proj-card .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+  .proj-card .m { font-size: 11px; display: flex; justify-content: space-between; }
+  .proj-card .m .k { color: var(--fg-muted); }
+  .proj-card .m .v { font-weight: 600; }
+
+  /* Dimension table */
+  .section-title {
+    font-size: 14px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--fg-muted);
+    padding-block: 20px 10px; border-top: 1px solid var(--border);
+  }
+  .dim-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .dim-table th {
+    text-align: left; font-weight: 600; font-size: 11px;
+    text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--fg-muted); padding: 8px 10px;
+    border-bottom: 2px solid var(--border-strong);
+  }
+  .dim-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .dim-table tr:last-child td { border-bottom: none; }
+  .dim-table .dim-name { font-weight: 600; white-space: nowrap; }
+  .score-pill {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 28px; height: 22px; border-radius: 6px;
+    font-size: 12px; font-weight: 700; padding: 0 6px;
+  }
+  .s-high { background: var(--green-soft); color: var(--green); }
+  .s-mid { background: var(--amber-soft); color: var(--amber); }
+  .s-low { background: var(--red-soft); color: var(--red); }
+
+  /* Issues list */
+  .issues { padding-block: 4px 24px; display: flex; flex-direction: column; gap: 8px; }
+  .issue {
+    display: flex; gap: 10px; align-items: flex-start;
+    font-size: 13px; line-height: 1.5;
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 14px;
+  }
+  .issue .icon { flex-shrink: 0; width: 20px; text-align: center; font-size: 14px; }
+  .issue .proj-tag {
+    font-size: 10px; font-weight: 600; padding: 1px 6px;
+    border-radius: 4px; background: var(--bg-card-alt); color: var(--fg-muted);
+    white-space: nowrap;
+  }
+  .issue .text { color: var(--fg); }
+  .issue .text strong { font-weight: 600; }
+
+  /* Bar chart */
+  .bar-wrap { display: flex; align-items: center; gap: 8px; }
+  .bar-track { flex: 1; height: 6px; background: var(--bg-card-alt); border-radius: 3px; overflow: hidden; max-width: 80px; }
+  .bar-fill { height: 100%; border-radius: 3px; background: var(--accent); }
+
+  /* Responsive */
+  @media (max-width: 540px) {
+    .hero { gap: 16px; }
+    .hero-stats { gap: 20px; }
+    .projects { grid-template-columns: 1fr 1fr; }
+    .dim-table { font-size: 12px; }
+    .dim-table th, .dim-table td { padding: 6px 6px; }
+  }
+  @media (max-width: 420px) {
+    .projects { grid-template-columns: 1fr; }
+  }
+
+  .footer {
+    padding-block: 16px 28px; border-top: 1px solid var(--border);
+    font-size: 11px; color: var(--fg-dim); text-align: center;
+  }
+</style>
+
+<div class="header">
+  <h1 class="mono">appz/</h1>
+  <span class="meta">Monorepo Scorecard &mdash; 2026-10-13</span>
+</div>
+
+<div class="hero">
+  <div class="hero-score">
+    <span class="num mono">8.4</span>
+    <span class="label">/ 10</span>
+  </div>
+  <div class="hero-stats">
+    <div class="stat"><span class="val mono">223</span><span class="lbl">Source files</span></div>
+    <div class="stat"><span class="val mono">25.1K</span><span class="lbl">Source LOC</span></div>
+    <div class="stat"><span class="val mono">191</span><span class="lbl">Tests</span></div>
+    <div class="stat"><span class="val mono">0</span><span class="lbl">Warnings</span></div>
+    <div class="stat"><span class="val mono">0</span><span class="lbl">TODOs</span></div>
+  </div>
+</div>
+
+<div class="projects">
+  <div class="proj-card">
+    <div class="name">TapMouse <span class="badge badge-app">App</span></div>
+    <div class="score-row"><span class="score-big mono">8.6</span><span class="score-max">/ 10</span></div>
+    <div class="desc">Mouse gesture enhancer, FSM event tap, 11 invariants</div>
+    <div class="metrics">
+      <div class="m"><span class="k">Files</span><span class="v mono">64</span></div>
+      <div class="m"><span class="k">LOC</span><span class="v mono">10,269</span></div>
+      <div class="m"><span class="k">Tests</span><span class="v mono">63</span></div>
+      <div class="m"><span class="k">Force !</span><span class="v mono">4</span></div>
+    </div>
+  </div>
+  <div class="proj-card">
+    <div class="name">TranslatZ <span class="badge badge-app">App</span></div>
+    <div class="score-row"><span class="score-big mono">8.4</span><span class="score-max">/ 10</span></div>
+    <div class="desc">Floating OCR & screen translation panel</div>
+    <div class="metrics">
+      <div class="m"><span class="k">Files</span><span class="v mono">94</span></div>
+      <div class="m"><span class="k">LOC</span><span class="v mono">9,281</span></div>
+      <div class="m"><span class="k">Tests</span><span class="v mono">47</span></div>
+      <div class="m"><span class="k">Force !</span><span class="v mono">0</span></div>
+    </div>
+  </div>
+  <div class="proj-card">
+    <div class="name">Monitor <span class="badge badge-app">App</span></div>
+    <div class="score-row"><span class="score-big mono">8.0</span><span class="score-max">/ 10</span></div>
+    <div class="desc">Menu bar network stats & audio mixer</div>
+    <div class="metrics">
+      <div class="m"><span class="k">Files</span><span class="v mono">39</span></div>
+      <div class="m"><span class="k">LOC</span><span class="v mono">~3,400</span></div>
+      <div class="m"><span class="k">Tests</span><span class="v mono">72</span></div>
+      <div class="m"><span class="k">Force !</span><span class="v mono">31</span></div>
+    </div>
+  </div>
+  <div class="proj-card">
+    <div class="name">AppzKit <span class="badge badge-pkg">Pkg</span></div>
+    <div class="score-row"><span class="score-big mono">8.6</span><span class="score-max">/ 10</span></div>
+    <div class="desc">Shared Foundation, Permissions, UI, HotKey</div>
+    <div class="metrics">
+      <div class="m"><span class="k">Files</span><span class="v mono">26</span></div>
+      <div class="m"><span class="k">LOC</span><span class="v mono">2,108</span></div>
+      <div class="m"><span class="k">Tests</span><span class="v mono">9</span></div>
+      <div class="m"><span class="k">Force !</span><span class="v mono">0</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="section-title">Chi tiết theo chiều đo</div>
+<div style="overflow-x: auto;">
+<table class="dim-table">
+  <thead>
+    <tr>
+      <th>Dimension</th>
+      <th>AppzKit</th>
+      <th>Monitor</th>
+      <th>TapMouse</th>
+      <th>TranslatZ</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td class="dim-name">Build Health</td>
+      <td><span class="score-pill s-high">10</span></td>
+      <td><span class="score-pill s-high">10</span></td>
+      <td><span class="score-pill s-high">10</span></td>
+      <td><span class="score-pill s-high">10</span></td>
+    </tr>
+    <tr>
+      <td class="dim-name">Test Suite</td>
+      <td>
+        <span class="score-pill s-mid">5</span>
+        <div style="font-size:11px;color:var(--fg-dim);margin-top:3px">9 tests / 2.1K LOC<br>4.3 tests/KLOC &mdash; mỏng</div>
+      </td>
+      <td>
+        <span class="score-pill s-high">9</span>
+        <div style="font-size:11px;color:var(--fg-dim);margin-top:3px">72 tests / 3.4K LOC<br>21 tests/KLOC</div>
+      </td>
+      <td>
+        <span class="score-pill s-high">8</span>
+        <div style="font-size:11px;color:var(--fg-dim);margin-top:3px">63 tests / 10.3K LOC<br>Invariant-locked FSM</div>
+      </td>
+      <td>
+        <span class="score-pill s-mid">7</span>
+        <div style="font-size:11px;color:var(--fg-dim);margin-top:3px">47 tests / 9.3K LOC<br>5.1 tests/KLOC</div>
+      </td>
+    </tr>
+    <tr>
+      <td class="dim-name">Code Hygiene</td>
+      <td>
+        <span class="score-pill s-high">10</span>
+        <div style="font-size:11px;color:var(--fg-dim);margin-top:3px">0 force unwraps<br>Max file: 203 LOC</div>
+      </td>
+      <td>
+        <span class="score-pill s-mid">7</span>
+        <div style="font-size:11px;color:var(--fg-dim);margin-top:3px">31 force unwraps<br>Max file: 253 LOC</div>
+      </td>
+      <td>
+        <span class="score-pill s-mid">7</span>
+        <div style="font-size:11px;color:var(--fg-dim);margin-top:3px">4 force unwraps (safe)<br>2 files >700 LOC</div>
+      </td>
+      <td>
+        <span class="score-pill s-high">9</span>
+        <div style="font-size:11px;color:var(--fg-dim);margin-top:3px">0 force unwraps<br>3 files >300 LOC</div>
+      </td>
+    </tr>
+    <tr>
+      <td class="dim-name">Architecture</td>
+      <td>
+        <span class="score-pill s-high">10</span>
+        <div style="font-size:11px;color:var(--fg-dim);margin-top:3px">4 static modules<br>0 external deps</div>
+      </td>
+      <td>
+        <span class="score-pill s-high">8</span>
+        <div style="font-size:11px;color:var(--fg-dim);margin-top:3px">MVVM, 7 subdirs<br>3 AppzKit deps</div>
+      </td>
+      <td>
+        <span class="score-pill s-high">9</span>
+        <div style="font-size:11px;color:var(--fg-dim);margin-top:3px">Core/App split<br>CLI verifier + 4 targets</div>
+      </td>
+      <td>
+        <span class="score-pill s-high">8</span>
+        <div style="font-size:11px;color:var(--fg-dim);margin-top:3px">Feature-organized<br>4 AppzKit deps</div>
+      </td>
+    </tr>
+    <tr>
+      <td class="dim-name">Documentation</td>
+      <td>
+        <span class="score-pill s-high">8</span>
+        <div style="font-size:11px;color:var(--fg-dim);margin-top:3px">README + AGENTS.md</div>
+      </td>
+      <td>
+        <span class="score-pill s-mid">6</span>
+        <div style="font-size:11px;color:var(--fg-dim);margin-top:3px">README + AGENTS.md<br>ARCHITECTURE.md thiếu</div>
+      </td>
+      <td>
+        <span class="score-pill s-high">9</span>
+        <div style="font-size:11px;color:var(--fg-dim);margin-top:3px">STATE_MACHINE.md<br>11 invariants + AGENTS</div>
+      </td>
+      <td>
+        <span class="score-pill s-high">8</span>
+        <div style="font-size:11px;color:var(--fg-dim);margin-top:3px">README + AGENTS.md</div>
+      </td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<div class="section-title">Vấn đề cần cải thiện</div>
+<div class="issues">
+  <div class="issue">
+    <span class="icon" style="color:var(--amber);">&#9888;</span>
+    <span class="proj-tag">Monitor</span>
+    <span class="text"><strong>31 force unwraps</strong> trong Sources/ &mdash; nhiều nhất monorepo. Nên audit từng cái và chuyển sang guard let / optional chaining.</span>
+  </div>
+  <div class="issue">
+    <span class="icon" style="color:var(--amber);">&#9888;</span>
+    <span class="proj-tag">Monitor</span>
+    <span class="text"><strong>ARCHITECTURE.md</strong> được reference trong README nhưng không tồn tại. Xóa reference hoặc viết file.</span>
+  </div>
+  <div class="issue">
+    <span class="icon" style="color:var(--amber);">&#9888;</span>
+    <span class="proj-tag">AppzKit</span>
+    <span class="text"><strong>Test coverage mỏng</strong> &mdash; 9 tests cho 2,108 LOC (4.3/KLOC). Event tap, shortcut recorder, permission reactive flows chưa có test.</span>
+  </div>
+  <div class="issue">
+    <span class="icon" style="color:var(--fg-dim);">&#9679;</span>
+    <span class="proj-tag">TapMouse</span>
+    <span class="text"><strong>EventTapController.swift (784 LOC)</strong> và <strong>RawTouchTrackpadRecognizer.swift (771 LOC)</strong> &mdash; 2 file lớn nhất monorepo. Cân nhắc tách thêm extension.</span>
+  </div>
+  <div class="issue">
+    <span class="icon" style="color:var(--fg-dim);">&#9679;</span>
+    <span class="proj-tag">TranslatZ</span>
+    <span class="text"><strong>OfflineTranslationStore.swift (417 LOC)</strong> &mdash; file lớn nhất TranslatZ. Có thể tách persistence logic ra extension riêng.</span>
+  </div>
+</div>
+
+<div class="section-title">Monorepo Infrastructure</div>
+<div class="issues">
+  <div class="issue">
+    <span class="icon" style="color:var(--green);">&#10003;</span>
+    <span class="text"><strong>Root Makefile</strong> &mdash; build-all / test-all / clean-all hoạt động</span>
+  </div>
+  <div class="issue">
+    <span class="icon" style="color:var(--green);">&#10003;</span>
+    <span class="text"><strong>XcodeGen</strong> cho cả 3 app &mdash; không commit .xcodeproj</span>
+  </div>
+  <div class="issue">
+    <span class="icon" style="color:var(--green);">&#10003;</span>
+    <span class="text"><strong>Signing.xcconfig</strong> &mdash; hardened runtime, automatic signing</span>
+  </div>
+  <div class="issue">
+    <span class="icon" style="color:var(--green);">&#10003;</span>
+    <span class="text"><strong>.gitignore</strong> &mdash; đầy đủ (DerivedData, .build, .DS_Store, .claude/, .worktrees/)</span>
+  </div>
+  <div class="issue">
+    <span class="icon" style="color:var(--green);">&#10003;</span>
+    <span class="text"><strong>0 external dependencies</strong> &mdash; toàn bộ dựa trên Apple SDK</span>
+  </div>
+</div>
+
+<div class="footer mono">
+  appz monorepo &middot; 4 packages &middot; swift 6 &middot; macos 14+ &middot; audited 2026-10-13
+</div>

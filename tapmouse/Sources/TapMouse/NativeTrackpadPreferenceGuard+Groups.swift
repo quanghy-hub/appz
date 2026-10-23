@@ -1,5 +1,5 @@
 import Foundation
-import MacMouseCore
+import TapMouseCore
 
 extension NativeTrackpadPreferenceGuard {
     static var preferenceGroups: [PreferenceGroup] {

@@ -2,7 +2,7 @@ import AppKit
 import ApplicationServices
 import AppzFoundation
 import AppzPermissions
-import MacMouseCore
+import TapMouseCore
 
 private func appLog(_ message: String) {
     NSLog("[TapMouse] %@", message)

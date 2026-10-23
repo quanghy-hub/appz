@@ -4,7 +4,7 @@ import AppzPermissions
 import Combine
 import Foundation
 import IOKit
-import MacMouseCore
+import TapMouseCore
 import SwiftUI
 
 private func appLog(_ message: String) {

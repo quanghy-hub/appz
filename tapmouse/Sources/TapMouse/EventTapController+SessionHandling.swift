@@ -1,7 +1,7 @@
 import CoreGraphics
 import AppKit
 import Foundation
-import MacMouseCore
+import TapMouseCore
 
 // MARK: - Session Button Event Handling
 

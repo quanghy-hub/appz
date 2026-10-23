@@ -1,7 +1,7 @@
-@testable import MacMouseCore
+@testable import TapMouseCore
 import XCTest
 
-/// Khóa các invariant của `Sources/MacMouseCore/STATE_MACHINE.md`.
+/// Khóa các invariant của `Sources/TapMouseCore/STATE_MACHINE.md`.
 /// Mỗi test = một quy tắc bất biến của FSM. Sửa constant mà fail test này nghĩa là
 /// đang phá nguyên tắc đã chốt — phải sửa STATE_MACHINE.md + lý do trong cùng commit.
 final class StateMachineInvariantsTests: XCTestCase {

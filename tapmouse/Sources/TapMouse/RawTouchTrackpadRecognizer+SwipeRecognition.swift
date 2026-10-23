@@ -2,7 +2,7 @@ import CoreGraphics
 import AppKit
 import Darwin
 import Foundation
-import MacMouseCore
+import TapMouseCore
 
 // MARK: - Swipe Recognition (edge, coherent, special-position)
 

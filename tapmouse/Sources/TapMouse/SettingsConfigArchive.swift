@@ -1,5 +1,5 @@
 import Foundation
-import MacMouseCore
+import TapMouseCore
 
 enum SettingsConfigArchive {
     private static let encoder: JSONEncoder = {

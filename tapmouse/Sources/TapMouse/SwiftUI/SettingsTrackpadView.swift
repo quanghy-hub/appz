@@ -1,4 +1,4 @@
-import MacMouseCore
+import TapMouseCore
 import SwiftUI
 
 struct SettingsTrackpadView: View {

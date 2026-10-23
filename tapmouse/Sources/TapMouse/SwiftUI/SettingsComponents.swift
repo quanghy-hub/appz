@@ -1,5 +1,5 @@
 import AppzUI
-import MacMouseCore
+import TapMouseCore
 import SwiftUI
 
 // MARK: - ActionCardView

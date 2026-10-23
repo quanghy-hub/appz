@@ -1,5 +1,5 @@
 import AppzFoundation
-import MacMouseCore
+import TapMouseCore
 import SwiftUI
 
 struct SettingsTuningView: View {

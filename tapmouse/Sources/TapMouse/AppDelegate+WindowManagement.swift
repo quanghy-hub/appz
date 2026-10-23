@@ -1,5 +1,5 @@
 import AppKit
-import MacMouseCore
+import TapMouseCore
 
 extension AppDelegate {
     @objc func arrangeSettingsLeft() {

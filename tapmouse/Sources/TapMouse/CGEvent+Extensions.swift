@@ -1,6 +1,6 @@
 import ApplicationServices
 import Foundation
-import MacMouseCore
+import TapMouseCore
 
 private let kTapMouseIOHIDEventFieldScrollX: UInt32 = (6 << 16) | 0
 private let kTapMouseIOHIDEventFieldScrollY: UInt32 = (6 << 16) | 1

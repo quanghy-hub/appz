@@ -1,6 +1,6 @@
 import ApplicationServices
 import Foundation
-import MacMouseCore
+import TapMouseCore
 
 extension MappingEvent {
     init?(cgEventType type: CGEventType, event: CGEvent) {

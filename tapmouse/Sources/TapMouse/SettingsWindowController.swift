@@ -1,6 +1,6 @@
 import AppKit
 import AppzUI
-import MacMouseCore
+import TapMouseCore
 import SwiftUI
 
 enum SettingsSection: Int {

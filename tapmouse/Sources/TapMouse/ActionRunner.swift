@@ -1,6 +1,6 @@
 import AppKit
 import Foundation
-import MacMouseCore
+import TapMouseCore
 
 class ActionRunner: ActionContext {
     private static let stateLock = NSLock()

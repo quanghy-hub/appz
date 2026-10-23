@@ -1,7 +1,7 @@
 import AppKit
 import Darwin
 import Foundation
-import MacMouseCore
+import TapMouseCore
 
 typealias MTDevice = UnsafeMutableRawPointer
 typealias MTContactCallback = @convention(c) (MTDevice?, UnsafeMutableRawPointer?, Int32, Double, Int32) -> Int32

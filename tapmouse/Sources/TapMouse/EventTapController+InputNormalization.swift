@@ -3,7 +3,7 @@ import CoreGraphics
 import ApplicationServices
 import Darwin
 import Foundation
-import MacMouseCore
+import TapMouseCore
 
 extension EventTapController {
     private static let eventTimestampScale: TimeInterval = {

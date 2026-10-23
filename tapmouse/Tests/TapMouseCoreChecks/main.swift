@@ -1,5 +1,5 @@
 import Foundation
-import MacMouseCore
+import TapMouseCore
 
 func checkDefaultHoldComboSettingsAreSafe() {
     let settings = HoldComboSettings.default
@@ -765,4 +765,4 @@ checkTrackpadGestureCanStoreCatalogAction()
 checkTrackpadRunnableCountsIncludePublicEventsInPrivateMode()
 checkScopedEdgeSpecialPositionsAreIndependent()
 
-print("MacMouseCoreChecks passed")
+print("TapMouseCoreChecks passed")

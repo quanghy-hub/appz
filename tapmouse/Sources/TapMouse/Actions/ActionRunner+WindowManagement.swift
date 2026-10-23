@@ -1,6 +1,6 @@
 import AppKit
 import ApplicationServices
-import MacMouseCore
+import TapMouseCore
 
 extension ActionRunner {
     func arrangeFrontWindow(_ arrangement: WindowArrangement) {

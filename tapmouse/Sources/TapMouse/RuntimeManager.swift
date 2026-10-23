@@ -1,5 +1,5 @@
 import AppKit
-import MacMouseCore
+import TapMouseCore
 
 private func appLog(_ message: String) {
     NSLog("[TapMouse] %@", message)

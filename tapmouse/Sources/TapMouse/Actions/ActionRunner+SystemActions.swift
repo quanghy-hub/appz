@@ -1,7 +1,7 @@
 import AppKit
 import ApplicationServices
 import Foundation
-import MacMouseCore
+import TapMouseCore
 
 extension ActionRunner {
     func postHorizontalScroll(direction: Int32, label: String) {

@@ -1,6 +1,6 @@
 import AppKit
 import ApplicationServices
-import MacMouseCore
+import TapMouseCore
 
 extension ActionRunner {
     func runShortcut(_ shortcut: KeyboardShortcut) {

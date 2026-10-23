@@ -1,5 +1,5 @@
 import AppKit
-import MacMouseCore
+import TapMouseCore
 
 final class NativeLookUpSuppressor {
     private static let pressureEventType: CGEventType = .init(rawValue: TapMouseConstants.pressureEventTypeRawValue) ?? .otherMouseDown

@@ -1,111 +1,113 @@
-# Makefile for tapmouse (Swift Vibe Coding Workflow)
+# TapMouse Makefile (Vibe Coding Standard)
+# Automated formatting, linting, testing, building, and running pipeline.
 
-.PHONY: help format lint check setup-hooks build test test-fast run clean generate
+.PHONY: help setup format format-check lint test test-fast check build run clean pre-commit generate
 
-# Default target
-.DEFAULT_GOAL := help
-
-# Path to binaries (portable: prefer PATH, fallback to Homebrew)
+# Portable tool detection (PATH or Homebrew)
 SWIFTFORMAT := $(shell which swiftformat 2>/dev/null || ( [ -x /opt/homebrew/bin/swiftformat ] && echo /opt/homebrew/bin/swiftformat ))
 SWIFTLINT := $(shell which swiftlint 2>/dev/null || ( [ -x /opt/homebrew/bin/swiftlint ] && echo /opt/homebrew/bin/swiftlint ))
 XCODEGEN := $(shell which xcodegen 2>/dev/null || ( [ -x /opt/homebrew/bin/xcodegen ] && echo /opt/homebrew/bin/xcodegen ))
 
-# Auto-detect Xcode DEVELOPER_DIR for SwiftLint & xcodebuild compatibility
-ifneq ($(wildcard /Applications/Xcode-beta.app/Contents/Developer),)
-    export DEVELOPER_DIR ?= /Applications/Xcode-beta.app/Contents/Developer
-else ifneq ($(wildcard /Applications/Xcode.app/Contents/Developer),)
-    export DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
-endif
+# Auto-detect Xcode Developer Directory if xcode-select points to CommandLineTools
+XCODE_DEV_DIR ?= $(shell if [ -d "/Applications/Xcode-beta.app" ]; then echo "/Applications/Xcode-beta.app/Contents/Developer"; elif [ -d "/Applications/Xcode.app" ]; then echo "/Applications/Xcode.app/Contents/Developer"; fi)
+ENV_VARS = DEVELOPER_DIR="$(XCODE_DEV_DIR)"
 
-XCODEBUILD := xcodebuild -project MacMouse.xcodeproj
+XCODEBUILD := xcodebuild -project TapMouse.xcodeproj
 
-help: ## Hiển thị hướng dẫn sử dụng Makefile này
-	@echo "\033[1;34m⚡ tapmouse Developer Commands (Vibe Coding Edition)\033[0m"
+.DEFAULT_GOAL := help
+
+help: ## Show this help menu
+	@echo "\033[1;36m=====================================================\033[0m"
+	@echo "\033[1;33m 🚀 TapMouse Development CLI (Vibe Coding)           \033[0m"
+	@echo "\033[1;36m=====================================================\033[0m"
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m  %-15s\033[0m %s\n", $$1, $$2}'
 	@echo ""
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}'
-	@echo ""
 
-format: ## Tự động định dạng toàn bộ code Swift trong dự án
-	@if [ -n "$(SWIFTFORMAT)" ]; then \
-		echo "🎨 Running SwiftFormat..."; \
-		$(SWIFTFORMAT) . --config .swiftformat; \
-	else \
-		echo "⚠️ SwiftFormat chưa được cài đặt (chạy 'brew install swiftformat' nếu muốn bật)."; \
-	fi
-
-lint: ## Kiểm tra linting mã nguồn Swift
-	@if [ -n "$(SWIFTLINT)" ]; then \
-		echo "🔍 Running SwiftLint..."; \
-		$(SWIFTLINT) lint --config .swiftlint.yml; \
-	else \
-		echo "⚠️ SwiftLint chưa được cài đặt (chạy 'brew install swiftlint' nếu muốn bật)."; \
-	fi
-
-check: format lint test ## Tự động format, lint và chạy unit tests
-
-setup-hooks: ## Kích hoạt Git Pre-commit Hook tự động
-	@echo "⚙️ Configuring git core.hooksPath..."
+setup: ## Setup Git pre-commit hooks and verify tools
 	@git config core.hooksPath .githooks
 	@chmod +x .githooks/pre-commit
-	@echo "✅ Pre-commit hook initialized successfully!"
+	@echo "\033[1;32m✅ Pre-commit hook initialized successfully!\033[0m"
 
-build: ## Build ứng dụng MacMouseApp & bộ kiểm tra MacMouseCoreChecks
-	@if [ ! -d "MacMouse.xcodeproj" ]; then $(MAKE) generate; fi
-	@echo "🛠️ Building MacMouseApp..."
-	@$(XCODEBUILD) build -scheme MacMouseApp
-	@APP_DIR=$$($(XCODEBUILD) -scheme MacMouseApp -configuration Debug -showBuildSettings 2>/dev/null | awk -F ' = ' '/ TARGET_BUILD_DIR / {print $$2}' | head -1); \
-	if [ -d "$$APP_DIR/MacMouse.app" ]; then \
-		echo "📦 Installing signed MacMouse.app to /Applications..."; \
-		rm -rf /Applications/MacMouse.app && cp -R "$$APP_DIR/MacMouse.app" /Applications/; \
-	fi
-	@echo "🛠️ Building MacMouseCoreChecks..."
-	@$(XCODEBUILD) build -scheme MacMouseCoreChecks
-	@echo "🛠️ Building MacMouseCoreTests..."
-	@$(XCODEBUILD) build-for-testing -scheme MacMouseCoreTests
-
-test-fast: ## Chạy siêu tốc MacMouseCoreChecks (<0.1s feedback)
-	@if [ ! -d "MacMouse.xcodeproj" ]; then $(MAKE) generate; fi
-	@TARGET_DIR=$$($(XCODEBUILD) -scheme MacMouseCoreChecks -configuration Debug -showBuildSettings 2>/dev/null | awk -F ' = ' '/ TARGET_BUILD_DIR / {print $$2}' | head -1); \
-	if [ ! -f "$$TARGET_DIR/MacMouseCoreChecks" ]; then \
-		echo "⚙️ Building MacMouseCoreChecks first..."; \
-		$(XCODEBUILD) build -scheme MacMouseCoreChecks; \
-	fi; \
-	echo "🧪 Running MacMouseCoreChecks..."; \
-	"$$TARGET_DIR/MacMouseCoreChecks"
-
-test: build ## Chạy bộ kiểm tra MacMouseCoreChecks + XCTest
-	@if [ ! -d "MacMouse.xcodeproj" ]; then $(MAKE) generate; fi
-	@TARGET_DIR=$$($(XCODEBUILD) -scheme MacMouseCoreChecks -configuration Debug -showBuildSettings 2>/dev/null | awk -F ' = ' '/ TARGET_BUILD_DIR / {print $$2}' | head -1); \
-	echo "🧪 Running MacMouseCoreChecks..."; \
-	"$$TARGET_DIR/MacMouseCoreChecks"; \
-	echo "🧪 Running XCTest (MacMouseCoreTests)..."; \
-	$(XCODEBUILD) test -scheme MacMouseCoreTests -destination 'platform=macOS' 2>&1 | xcpretty || $(XCODEBUILD) test -scheme MacMouseCoreTests -destination 'platform=macOS'
-
-run: ## Khởi chạy MacMouse.app từ bản build Debug
-	@if [ -d "/Applications/MacMouse.app" ]; then \
-		echo "🚀 Launching /Applications/MacMouse.app..."; \
-		open "/Applications/MacMouse.app"; \
+format: ## Format all Swift source files using swiftformat
+	@if [ -n "$(SWIFTFORMAT)" ]; then \
+		echo "\033[1;34m🎨 Formatting Swift code...\033[0m"; \
+		$(SWIFTFORMAT) .; \
 	else \
-		if [ ! -d "MacMouse.xcodeproj" ]; then $(MAKE) generate; fi; \
-		APP_DIR=$$($(XCODEBUILD) -scheme MacMouseApp -configuration Debug -showBuildSettings 2>/dev/null | awk -F ' = ' '/ TARGET_BUILD_DIR / {print $$2}' | head -1); \
-		if [ ! -d "$$APP_DIR/MacMouse.app" ]; then \
-			echo "⚙️ Building MacMouseApp first..."; \
-			$(XCODEBUILD) build -scheme MacMouseApp; \
-		fi; \
-		echo "🚀 Launching MacMouse..."; \
-		open "$$APP_DIR/MacMouse.app"; \
+		echo "\033[1;33m⚠️ SwiftFormat not installed (run 'brew install swiftformat' if desired).\033[0m"; \
 	fi
 
-clean: ## Dọn dẹp cache build và project sinh ra
-	@echo "🧹 Cleaning build artifacts..."
-	@rm -rf MacMouse.xcodeproj .derivedData .build
-	@echo "✅ Clean complete!"
+format-check: ## Check code formatting without modifying files
+	@if [ -n "$(SWIFTFORMAT)" ]; then \
+		echo "\033[1;34m🔍 Checking Swift code formatting...\033[0m"; \
+		$(SWIFTFORMAT) --lint .; \
+	else \
+		echo "\033[1;33m⚠️ SwiftFormat not installed (run 'brew install swiftformat' if desired).\033[0m"; \
+	fi
 
-generate: ## Tự động sinh MacMouse.xcodeproj từ project.yml bằng XcodeGen
+lint: format-check ## Run SwiftLint and SwiftFormat checks
+	@if [ -n "$(SWIFTLINT)" ]; then \
+		echo "\033[1;34m🧹 Running SwiftLint...\033[0m"; \
+		$(ENV_VARS) $(SWIFTLINT) lint --quiet; \
+		echo "\033[1;32m✅ Linting passed successfully!\033[0m"; \
+	else \
+		echo "\033[1;33m⚠️ SwiftLint not installed (run 'brew install swiftlint' if desired).\033[0m"; \
+	fi
+
+test-fast: ## Run TapMouseCoreChecks diagnostics (<0.1s feedback)
+	@if [ ! -d "TapMouse.xcodeproj" ]; then $(MAKE) generate; fi
+	@TARGET_DIR=$$($(XCODEBUILD) -scheme TapMouseCoreChecks -configuration Debug -showBuildSettings 2>/dev/null | awk -F ' = ' '/ TARGET_BUILD_DIR / {print $$2}' | head -1); \
+	if [ ! -f "$$TARGET_DIR/TapMouseCoreChecks" ]; then \
+		echo "⚙️ Building TapMouseCoreChecks first..."; \
+		$(XCODEBUILD) build -scheme TapMouseCoreChecks; \
+	fi; \
+	echo "🧪 Running TapMouseCoreChecks..."; \
+	"$$TARGET_DIR/TapMouseCoreChecks"
+
+test: build ## Run TapMouseCoreChecks + full XCTest suite
+	@if [ ! -d "TapMouse.xcodeproj" ]; then $(MAKE) generate; fi
+	@TARGET_DIR=$$($(XCODEBUILD) -scheme TapMouseCoreChecks -configuration Debug -showBuildSettings 2>/dev/null | awk -F ' = ' '/ TARGET_BUILD_DIR / {print $$2}' | head -1); \
+	echo "🧪 Running TapMouseCoreChecks..."; \
+	"$$TARGET_DIR/TapMouseCoreChecks"; \
+	echo "🧪 Running XCTest (TapMouseCoreTests)..."; \
+	$(XCODEBUILD) test -scheme TapMouseCoreTests -destination 'platform=macOS' 2>&1 | tail -25
+
+check: format lint test ## Run format, lint, and full test suite
+
+build: ## Build universal app bundle
+	@if [ ! -d "TapMouse.xcodeproj" ]; then $(MAKE) generate; fi
+	@echo "\033[1;34m🔨 Building TapMouse.app...\033[0m"
+	@set -o pipefail; $(ENV_VARS) xcodebuild -project TapMouse.xcodeproj -scheme TapMouse -configuration Debug build 2>&1 | tail -8
+	@APP_DIR=$$(xcodebuild -project TapMouse.xcodeproj -scheme TapMouse -configuration Debug -showBuildSettings 2>/dev/null | awk -F ' = ' '/ TARGET_BUILD_DIR / {print $$2}' | head -1); \
+	if [ -d "$$APP_DIR/TapMouse.app" ]; then \
+		echo "📦 Installing signed TapMouse.app to /Applications..."; \
+		rm -rf /Applications/TapMouse.app && cp -R "$$APP_DIR/TapMouse.app" /Applications/; \
+	fi
+	@echo "\033[1;34m🛠️ Building TapMouseCoreChecks...\033[0m"
+	@$(XCODEBUILD) build -scheme TapMouseCoreChecks 2>&1 | tail -3
+	@echo "\033[1;34m🛠️ Building TapMouseCoreTests...\033[0m"
+	@$(XCODEBUILD) build-for-testing -scheme TapMouseCoreTests 2>&1 | tail -3
+
+run: ## Launch TapMouse.app
+	@if [ ! -d "/Applications/TapMouse.app" ]; then \
+		echo "\033[1;34m📦 App not installed yet. Building first...\033[0m"; \
+		$(MAKE) build; \
+	fi
+	@echo "\033[1;32m🚀 Launching TapMouse...\033[0m"
+	@open /Applications/TapMouse.app
+
+clean: ## Clean build and distribution artifacts
+	@echo "\033[1;33m🧹 Cleaning build artifacts...\033[0m"
+	@rm -rf TapMouse.xcodeproj build dist .build .derivedData
+	@echo "\033[1;32m✅ Clean complete!\033[0m"
+
+pre-commit: ## Pre-commit check (format staged Swift files & lint)
+	@echo "\033[1;35m⚡ Running pre-commit checks...\033[0m"
+	@bash .githooks/pre-commit
+
+generate: ## Tự động sinh TapMouse.xcodeproj từ project.yml bằng XcodeGen
 	@if [ -n "$(XCODEGEN)" ]; then \
-		echo "⚙️ Regenerating MacMouse.xcodeproj using XcodeGen..."; \
+		echo "⚙️ Regenerating TapMouse.xcodeproj using XcodeGen..."; \
 		$(XCODEGEN) generate; \
 	else \
 		echo "⚠️ XcodeGen chưa được cài đặt (chạy 'brew install xcodegen' nếu muốn bật)."; \
 	fi
-

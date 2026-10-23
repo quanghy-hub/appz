@@ -1,8 +1,8 @@
 # TapMouse Architecture & Coding Guidelines
 
 ## 1. Pure Core Principle
-- `MacMouseCore` must remain 100% pure Swift without importing `AppKit`, `SwiftUI`, or windowing dependencies.
-- All core business logic (mappings, button actions, gestures, normalizers, config serialization) must be thoroughly verifiable in `Tests/MacMouseCoreTests` and `MacMouseCoreChecks`.
+- `TapMouseCore` must remain 100% pure Swift without importing `AppKit`, `SwiftUI`, or windowing dependencies.
+- All core business logic (mappings, button actions, gestures, normalizers, config serialization) must be thoroughly verifiable in `Tests/TapMouseCoreTests` and `TapMouseCoreChecks`.
 
 ## 2. Event Tap & System Safety
 - `EventTapController` uses `CGEventTapCreate` to intercept mouse events. Never block mouse events unconditionally or cause hangs.
@@ -14,5 +14,5 @@
 - Persist state exclusively through `ConfigStore`. Avoid ad-hoc UserDefaults mutations in view components.
 
 ## 4. Verification Workflow
-- Incremental check: `make test-fast` (runs `MacMouseCoreChecks` in <0.1s).
+- Incremental check: `make test-fast` (runs `TapMouseCoreChecks` in <0.1s).
 - Full regression check: `make test` (builds and executes full XCTest suite).

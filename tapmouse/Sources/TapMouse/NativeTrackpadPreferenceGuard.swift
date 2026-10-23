@@ -1,5 +1,5 @@
 import Foundation
-import MacMouseCore
+import TapMouseCore
 
 enum NativeTrackpadPreferenceGuard {
     private static let preferenceQueue = DispatchQueue(label: "com.tapmouse.native-trackpad-preferences")

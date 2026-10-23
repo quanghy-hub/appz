@@ -1,5 +1,5 @@
 import AppzUI
-import MacMouseCore
+import TapMouseCore
 import SwiftUI
 
 struct SettingsMouseView: View {

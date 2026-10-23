@@ -1,6 +1,6 @@
 import ApplicationServices
 import Foundation
-import MacMouseCore
+import TapMouseCore
 
 final class ButtonClickActionRecognizer {
     private struct ButtonState {

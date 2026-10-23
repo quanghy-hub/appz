@@ -1,7 +1,7 @@
 import AppKit
 import Darwin
 import Foundation
-import MacMouseCore
+import TapMouseCore
 
 @MainActor
 final class RawTouchTrackpadRecognizer {

@@ -1,6 +1,6 @@
 import AppKit
 import AppzHotKey
-import MacMouseCore
+import TapMouseCore
 import UniformTypeIdentifiers
 
 @MainActor

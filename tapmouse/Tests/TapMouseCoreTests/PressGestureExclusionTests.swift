@@ -1,4 +1,4 @@
-@testable import MacMouseCore
+@testable import TapMouseCore
 import XCTest
 
 /// Khóa I1 (một cú = một kết quả) + I5 (UP trong HOLD) của STATE_MACHINE.md

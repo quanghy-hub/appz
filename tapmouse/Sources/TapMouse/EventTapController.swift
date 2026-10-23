@@ -1,7 +1,7 @@
 import AppKit
 import ApplicationServices
 import Foundation
-import MacMouseCore
+import TapMouseCore
 
 // MARK: - Mouse Gesture State Machine
 
