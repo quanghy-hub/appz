@@ -15,9 +15,28 @@ struct AppzUITests {
         #expect(frame.height == 100)
     }
 
+    @Test @MainActor
+    func testPopupPanelConfiguration() {
+        let rect = NSRect(x: 0, y: 0, width: 200, height: 100)
+        let plain = AppzPopupPanel(contentRect: rect)
+        #expect(plain.styleMask.contains(.nonactivatingPanel))
+        #expect(!plain.styleMask.contains(.resizable))
+        #expect(!plain.isMovableByWindowBackground)
+        #expect(plain.level == .floating)
+        #expect(!plain.hidesOnDeactivate)
+        #expect(!plain.isReleasedWhenClosed)
+        #expect(plain.canBecomeKey)
+
+        let resizable = AppzPopupPanel(contentRect: rect, resizable: true, movableByWindowBackground: true)
+        #expect(resizable.styleMask.contains(.resizable))
+        #expect(resizable.isMovableByWindowBackground)
+    }
+
     @Test
     func testPanelMetricsDefaults() {
-        #expect(AppzPanelMetrics.standardPopupWidth == 360)
+        #expect(AppzPanelMetrics.standardPopupWidth == 420)
+        #expect(AppzPanelMetrics.compactPanelWidth == AppzPanelMetrics.standardPopupWidth)
+        #expect(AppzPanelMetrics.utilityPanelWidth == AppzPanelMetrics.standardPopupWidth)
         #expect(AppzPanelMetrics.standardPopupHeight == 480)
         #expect(AppzPanelMetrics.permissionWindowWidth == 520)
         #expect(AppzPanelMetrics.shortcutRecorderWidth == 360)

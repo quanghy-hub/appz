@@ -1,9 +1,6 @@
-# SwiftFormat Configuration
---swiftversion 5.0
---indent 4
+# SwiftFormat Configuration (tuỳ chọn chung ở ../.swiftformat)
 --linebreaks lf
 --semicolons inline-only
---trim-whitespace always
 --header strip
 --trailing-commas never
 --wrap-arguments preserve

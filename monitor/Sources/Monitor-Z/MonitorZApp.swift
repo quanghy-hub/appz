@@ -1,3 +1,4 @@
+import AppzFoundation
 import SwiftUI
 
 /// Composition root for Monitor-Z.
@@ -58,16 +59,7 @@ struct MonitorZApp: App {
     }
 
     private static func enforceSingleInstance() {
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil ||
-            ProcessInfo.processInfo.environment["XCTestBundlePath"] != nil ||
-            NSClassFromString("XCTestCase") != nil
-        {
-            return
-        }
-
-        if NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
-            .count > 1
-        {
+        if !AppInstanceGuard.shouldContinueLaunching() {
             NSApplication.shared.terminate(nil)
         }
     }

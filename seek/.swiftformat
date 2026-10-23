@@ -1,0 +1,4 @@
+# Tuỳ chọn chung ở ../.swiftformat.
+--wraparguments before-first
+--wrapcollections before-first
+--exclude .build,DerivedData

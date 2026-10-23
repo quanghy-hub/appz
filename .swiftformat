@@ -1,0 +1,5 @@
+# Appz shared SwiftFormat options. SwiftFormat gộp file này với <app>/.swiftformat;
+# file của app chỉ ghi phần khác (kiểu wrap, exclude...).
+--swiftversion 6.0
+--indent 4
+--trim-whitespace always

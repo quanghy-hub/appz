@@ -1,0 +1,10 @@
+# Luật chung ở shared/Config/swiftlint-base.yml; ở đây chỉ khai báo đường dẫn của app.
+parent_config: ../shared/Config/swiftlint-base.yml
+
+included:
+  - Sources
+  - Tests
+
+excluded:
+  - .build
+  - DerivedData

@@ -1,7 +1,7 @@
 import Foundation
 @testable import NetSpeedMonitor
 
-final class MockAppleScriptRunner: AppleScriptRunning {
+final class MockAppleScriptRunner: AppleScriptRunning, @unchecked Sendable {
     var stubbedResult: Result<String, Error> = .success("")
     private(set) var invokedScripts: [String] = []
 

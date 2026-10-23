@@ -222,14 +222,10 @@ final class MusicBlockerService {
         onEvent = nil
     }
 
-    deinit {
-        // Cleanup must happen on MainActor; best-effort synchronous removal
+    isolated deinit {
+        // Runs on MainActor (hops there if the last release happens elsewhere).
         if isObservingLaunches {
-            if Thread.isMainThread {
-                workspace.notificationCenter.removeObserver(self)
-            } else {
-                logger.warning("MusicBlockerService deallocated off main thread; observer may leak")
-            }
+            workspace.notificationCenter.removeObserver(self)
         }
         // playKeyMonitor cleanup is handled by its own deinit
     }

@@ -1,0 +1,94 @@
+import AppKit
+import AppzUI
+import SwiftUI
+
+struct SearchView: View {
+    @ObservedObject var viewModel: SearchViewModel
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 20))
+                    .foregroundStyle(.secondary)
+                TextField("Tìm ứng dụng", text: $viewModel.query)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 22))
+                    .focused($isFocused)
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 56)
+
+            if !viewModel.results.isEmpty {
+                Divider()
+                VStack(spacing: 0) {
+                    ForEach(Array(viewModel.results.enumerated()), id: \.element.id) { index, entry in
+                        SearchRow(
+                            entry: entry,
+                            icon: viewModel.icon(for: entry),
+                            isSelected: index == viewModel.selectedIndex
+                        )
+                        .contentShape(Rectangle())
+                        .onTapGesture { viewModel.launch(entry) }
+                        .onHover { if $0 { viewModel.selectedIndex = index } }
+                    }
+                }
+                .padding(6)
+                Text("⏎ mở · ⌘⏎ hiện trong Finder")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.horizontal, 16)
+                    .frame(height: 28)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(MacVisualEffectView(material: .hudWindow))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .onAppear { isFocused = true }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            if note.object is SearchPanel { isFocused = true }
+        }
+    }
+}
+
+private struct SearchRow: View {
+    let entry: AppEntry
+    let icon: NSImage
+    let isSelected: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(nsImage: icon)
+                .resizable()
+                .frame(width: 28, height: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.name)
+                    .font(.system(size: 15, weight: .medium))
+                    .lineLimit(1)
+                Text(parentPath)
+                    .font(.system(size: 11))
+                    .foregroundStyle(isSelected ? Color.white.opacity(0.8) : Color.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 44)
+        .foregroundStyle(isSelected ? Color.white : Color.primary)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(isSelected ? Color.accentColor : Color.clear)
+        )
+    }
+
+    private var parentPath: String {
+        let path = entry.url.deletingLastPathComponent().path
+        let home = NSHomeDirectory()
+        if path == home { return "~" }
+        if path.hasPrefix(home + "/") { return "~" + String(path.dropFirst(home.count)) }
+        return path
+    }
+}

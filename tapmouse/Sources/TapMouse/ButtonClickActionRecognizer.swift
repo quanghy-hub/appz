@@ -130,7 +130,7 @@ final class ButtonClickActionRecognizer {
             state.pendingSingleClick?.cancel()
             states[button] = ButtonState()
             if let doubleClickAction {
-                DispatchQueue.main.async { [weak self] in
+                MainQueue.async { [weak self] in
                     self?.actionRunner.run(doubleClickAction)
                 }
             }
@@ -160,7 +160,7 @@ final class ButtonClickActionRecognizer {
         } else {
             states[button] = ButtonState()
             if let singleClickAction {
-                DispatchQueue.main.async { [weak self] in
+                MainQueue.async { [weak self] in
                     self?.actionRunner.run(singleClickAction)
                 }
             } else {

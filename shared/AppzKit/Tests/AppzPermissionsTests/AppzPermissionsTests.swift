@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 import AppKit
+import Combine
 @testable import AppzPermissions
 import AppzFoundation
 
@@ -51,6 +52,73 @@ struct AppzPermissionsTests {
     }
 
     @Test @MainActor
+    func testFasterMonitoringRequestRestartsSlowerLoop() {
+        let coordinator = makeMissingAccessibilityCoordinator().coordinator
+        coordinator.stopMonitoring()
+
+        coordinator.startMonitoring(interval: 2.0)
+        coordinator.startMonitoring(interval: 0.8)
+        #expect(coordinator.monitoringInterval == 0.8)
+
+        coordinator.startMonitoring(interval: 5.0)
+        #expect(coordinator.monitoringInterval == 0.8)
+
+        coordinator.stopMonitoring()
+        #expect(coordinator.monitoringInterval == nil)
+        #expect(!coordinator.isMonitoring)
+    }
+
+    @Test @MainActor
+    func testUnchangedCheckDoesNotPublish() {
+        let (coordinator, mock) = makeMissingAccessibilityCoordinator()
+        coordinator.stopMonitoring()
+        var changes = 0
+        let subscription = coordinator.objectWillChange.sink { changes += 1 }
+
+        coordinator.checkPermissions(notifyIfChanged: false)
+        coordinator.checkPermissions(notifyIfChanged: false)
+        #expect(changes == 0)
+
+        mock.states[.accessibility] = true
+        coordinator.checkPermissions(notifyIfChanged: false)
+        #expect(changes == 1)
+        subscription.cancel()
+    }
+
+    @MainActor
+    private func makeMissingAccessibilityCoordinator() -> (coordinator: PermissionCoordinator, mock: MockPermissionChecker) {
+        let mock = MockPermissionChecker()
+        mock.states[.accessibility] = false
+        let coordinator = PermissionCoordinator(
+            appIdentity: AppIdentity(name: "TestApp", iconSystemName: "app"),
+            items: [PermissionItem(type: .accessibility, title: "AX", description: "Test", iconSystemName: "hand.raised")],
+            checker: mock
+        )
+        return (coordinator, mock)
+    }
+
+    @Test @MainActor
+    func testClosingPermissionWindowKeepsMonitoringOnlyWhileMissing() {
+        let mock = MockPermissionChecker()
+        mock.states[.accessibility] = false
+        let coordinator = PermissionCoordinator(
+            appIdentity: AppIdentity(name: "TestApp", iconSystemName: "app"),
+            items: [PermissionItem(type: .accessibility, title: "AX", description: "Test", iconSystemName: "hand.raised")],
+            checker: mock
+        )
+        let controller = AppzPermissionWindowController(coordinator: coordinator)
+        let closing = Notification(name: NSWindow.willCloseNotification)
+
+        controller.windowWillClose(closing)
+        #expect(coordinator.isMonitoring)
+
+        mock.states[.accessibility] = true
+        coordinator.checkPermissions(notifyIfChanged: false)
+        controller.windowWillClose(closing)
+        #expect(!coordinator.isMonitoring)
+    }
+
+    @Test @MainActor
     func testRequestPermissionDelegatesToChecker() {
         let mock = MockPermissionChecker()
         let items = [
@@ -75,6 +143,13 @@ struct AppzPermissionsTests {
         #expect(MacPermissionType.screenCapture.defaultSettingsURL.absoluteString.contains("Privacy_ScreenCapture"))
         #expect(MacPermissionType.inputMonitoring.defaultSettingsURL.absoluteString.contains("Privacy_ListenEvent"))
         #expect(MacPermissionType.automation().defaultSettingsURL.absoluteString.contains("Privacy_Automation"))
+        #expect(MacPermissionType.accessibility.defaultSettingsURL == SystemSettingsURLs.accessibility)
+        #expect(MacPermissionType.inputMonitoring.defaultSettingsURL == SystemSettingsURLs.inputMonitoring)
+    }
+
+    @Test
+    func testIsGrantedMatchesSystemChecker() {
+        #expect(MacPermissionType.accessibility.isGranted == SystemPermissionChecker().isGranted(for: .accessibility))
     }
 
     @Test

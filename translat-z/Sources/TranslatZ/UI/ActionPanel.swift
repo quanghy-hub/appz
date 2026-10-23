@@ -2,27 +2,12 @@ import AppKit
 import AppzUI
 import SwiftUI
 
-public class ActionPanel: NSPanel {
+public class ActionPanel: AppzPopupPanel {
     public init(contentRect: NSRect, manager: TranslationManager, selection: CapturedSelection) {
-        super.init(
-            contentRect: contentRect,
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-
-        level = .floating
-        backgroundColor = .clear
-        hasShadow = true
-        hidesOnDeactivate = false
-        isReleasedWhenClosed = false
+        super.init(contentRect: contentRect)
 
         let hostingView = NSHostingView(rootView: ActionPanelView(manager: manager, panel: self, selection: selection))
         contentView = hostingView
-    }
-
-    override public var canBecomeKey: Bool {
-        true
     }
 
     override public func orderOut(_ sender: Any?) {

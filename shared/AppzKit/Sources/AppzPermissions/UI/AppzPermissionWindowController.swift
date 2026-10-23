@@ -1,4 +1,5 @@
 import AppKit
+import AppzUI
 import SwiftUI
 
 @MainActor
@@ -13,7 +14,12 @@ public class AppzPermissionWindowController: NSWindowController, NSWindowDelegat
         self.onClose = onClose
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 440),
+            contentRect: NSRect(
+                x: 0,
+                y: 0,
+                width: AppzPanelMetrics.permissionWindowWidth,
+                height: AppzPanelMetrics.permissionWindowHeight
+            ),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -64,7 +70,12 @@ public class AppzPermissionWindowController: NSWindowController, NSWindowDelegat
     }
 
     public func windowWillClose(_ notification: Notification) {
+        // Còn thiếu quyền thì vẫn theo dõi (thưa hơn; coordinator tự dừng khi đủ quyền), để app nhận ra quyền
+        // được cấp trong System Settings cả khi người dùng đã đóng cửa sổ này trước đó.
         coordinator.stopMonitoring()
+        if coordinator.anyMissing {
+            coordinator.startMonitoring(interval: 2.0)
+        }
         let key = ObjectIdentifier(coordinator)
         AppzPermissionWindowController.activeControllers.removeValue(forKey: key)
         onClose?()

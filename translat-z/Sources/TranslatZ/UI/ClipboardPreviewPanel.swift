@@ -42,7 +42,7 @@ private enum ClipboardPreviewContent {
     case image(NSImage, String)
 }
 
-final class ClipboardPreviewPanel: NSPanel {
+final class ClipboardPreviewPanel: AppzPopupPanel {
     private let hostingView: NSHostingView<ClipboardPreviewPanelView>
     private let outsideClickDismissalMonitor = PanelOutsideClickDismissalMonitor()
     private weak var ownerWindow: NSWindow?
@@ -52,29 +52,13 @@ final class ClipboardPreviewPanel: NSPanel {
         let rootView = ClipboardPreviewPanelView(content: .text(""), closeAction: {})
         hostingView = NSHostingView(rootView: rootView)
 
-        super.init(
-            contentRect: NSRect(x: 0, y: 0, width: 500, height: 320),
-            styleMask: [.borderless, .nonactivatingPanel, .resizable],
-            backing: .buffered,
-            defer: false
-        )
-
-        level = .floating
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 500, height: 320), resizable: true, movableByWindowBackground: true)
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        backgroundColor = .clear
-        hasShadow = true
-        hidesOnDeactivate = false
-        isMovableByWindowBackground = true
-        isReleasedWhenClosed = false
         minSize = NSSize(width: 360, height: 220)
         contentView = hostingView
         hostingView.rootView = ClipboardPreviewPanelView(content: .text(""), closeAction: { [weak self] in
             self?.orderOut(nil)
         })
-    }
-
-    override var canBecomeKey: Bool {
-        true
     }
 
     override var canBecomeMain: Bool {

@@ -1,3 +1,4 @@
+import AppzHotKey
 import Foundation
 
 struct AppHotKeyActions {
@@ -21,7 +22,7 @@ final class AppHotKeyCoordinator {
         screenRecordingSettings: ScreenRecordingSettings,
         actions: AppHotKeyActions
     ) {
-        HotKeyManager.shared.unregisterAll()
+        AppzGlobalHotKeyManager.shared.unregisterAll()
 
         let registrations = makeRegistrations(
             manager: manager,
@@ -31,13 +32,8 @@ final class AppHotKeyCoordinator {
         )
 
         for registration in registrations {
-            let registered = HotKeyManager.shared.register(
-                id: registration.id,
-                shortcut: registration.shortcut,
-                callback: registration.action
-            )
-
-            if !registered {
+            let id = AppzGlobalHotKeyManager.shared.register(shortcut: registration.shortcut, action: registration.action)
+            if id == nil {
                 print("Unable to register \(registration.name) shortcut: \(registration.shortcutText)")
             }
         }
@@ -55,7 +51,6 @@ final class AppHotKeyCoordinator {
            let shortcut = appSettings.selectionTranslateShortcut
         {
             registrations.append(.init(
-                id: 1,
                 name: "translate",
                 shortcut: shortcut,
                 shortcutText: appSettings.selectionTranslateShortcutText,
@@ -65,7 +60,6 @@ final class AppHotKeyCoordinator {
 
         if let shortcut = appSettings.searchSelectionShortcut {
             registrations.append(.init(
-                id: 6,
                 name: "search",
                 shortcut: shortcut,
                 shortcutText: appSettings.searchSelectionShortcutText,
@@ -77,7 +71,6 @@ final class AppHotKeyCoordinator {
            let shortcut = appSettings.hoverTranslateShortcut
         {
             registrations.append(.init(
-                id: 3,
                 name: "hover",
                 shortcut: shortcut,
                 shortcutText: appSettings.hoverTranslateShortcutText,
@@ -89,7 +82,6 @@ final class AppHotKeyCoordinator {
            let shortcut = appSettings.clipzShortcut
         {
             registrations.append(.init(
-                id: 4,
                 name: "Clipz",
                 shortcut: shortcut,
                 shortcutText: appSettings.clipzShortcutText,
@@ -101,7 +93,6 @@ final class AppHotKeyCoordinator {
            let shortcut = appSettings.clipzCaptureShortcut
         {
             registrations.append(.init(
-                id: 5,
                 name: "Clipz capture",
                 shortcut: shortcut,
                 shortcutText: appSettings.clipzCaptureShortcutText,
@@ -113,7 +104,6 @@ final class AppHotKeyCoordinator {
            let shortcut = appSettings.clipzWindowCaptureShortcut
         {
             registrations.append(.init(
-                id: 9,
                 name: "Clipz window capture",
                 shortcut: shortcut,
                 shortcutText: appSettings.clipzWindowCaptureShortcutText,
@@ -125,7 +115,6 @@ final class AppHotKeyCoordinator {
            let shortcut = appSettings.clipzOCRShortcut
         {
             registrations.append(.init(
-                id: 7,
                 name: "Clipz OCR",
                 shortcut: shortcut,
                 shortcutText: appSettings.clipzOCRShortcutText,
@@ -137,7 +126,6 @@ final class AppHotKeyCoordinator {
            let shortcut = appSettings.uiDebugCaptureShortcut
         {
             registrations.append(.init(
-                id: 8,
                 name: "AI UI debug",
                 shortcut: shortcut,
                 shortcutText: appSettings.uiDebugCaptureShortcutText,
@@ -149,7 +137,6 @@ final class AppHotKeyCoordinator {
            let shortcut = appSettings.uiDebugWindowCaptureShortcut
         {
             registrations.append(.init(
-                id: 10,
                 name: "AI UI debug window",
                 shortcut: shortcut,
                 shortcutText: appSettings.uiDebugWindowCaptureShortcutText,
@@ -159,7 +146,6 @@ final class AppHotKeyCoordinator {
 
         if let shortcut = screenRecordingSettings.windowShortcut {
             registrations.append(.init(
-                id: 12,
                 name: "screen recording window",
                 shortcut: shortcut,
                 shortcutText: screenRecordingSettings.windowShortcutText,
@@ -172,9 +158,8 @@ final class AppHotKeyCoordinator {
 }
 
 private struct AppHotKeyRegistration {
-    let id: UInt32
     let name: String
-    let shortcut: AppShortcut
+    let shortcut: AppzShortcut
     let shortcutText: String
     let action: () -> Void
 }

@@ -130,9 +130,3 @@ enum RawSwipeAxis {
     case horizontal
     case vertical
 }
-
-func tapMouseLog(_ message: String) {
-    NSLog("[TapMouse] %@", message)
-    fputs("[TapMouse] \(message)\n", stderr)
-    TapMouseFileLog.shared.write(message)
-}

@@ -2,12 +2,6 @@ import AppKit
 import Foundation
 import TapMouseCore
 
-private func trackpadControllerLog(_ message: String) {
-    NSLog("[TapMouse] %@", message)
-    fputs("[TapMouse] \(message)\n", stderr)
-    TapMouseFileLog.shared.write(message)
-}
-
 @MainActor
 final class TrackpadGestureController {
     private enum GestureEventSource {
@@ -69,7 +63,7 @@ final class TrackpadGestureController {
         configureRawTouchRecognizer()
         configureNativeLookUpSuppressor()
 
-        trackpadControllerLog("Trackpad gesture controller started - captureMode=\(settings.captureMode.rawValue), runtimeEnabled=\(settings.runtimeEnabled ? 1 : 0)")
+        tapMouseLog("Trackpad gesture controller started - captureMode=\(settings.captureMode.rawValue), runtimeEnabled=\(settings.runtimeEnabled ? 1 : 0)")
     }
 
     func stop() {
@@ -151,7 +145,7 @@ final class TrackpadGestureController {
         }
 
         if settings.captureMode == .privateRawTouch, !hasLoggedPublicSwipeFallback {
-            trackpadControllerLog("Private raw touch unavailable; using public swipe fallback for supported gestures")
+            tapMouseLog("Private raw touch unavailable; using public swipe fallback for supported gestures")
             hasLoggedPublicSwipeFallback = true
         }
 
@@ -185,7 +179,7 @@ final class TrackpadGestureController {
         if source == .rawTouch,
            rawTouchRecognizer.recentlyRecognizedDirectSwipe(gesture, within: 0.8)
         {
-            trackpadControllerLog("Trackpad swipe \(gesture.displayName) ignored: already recognized by raw touch")
+            tapMouseLog("Trackpad swipe \(gesture.displayName) ignored: already recognized by raw touch")
             return
         }
         execute(gesture, source: source)
@@ -195,7 +189,7 @@ final class TrackpadGestureController {
         let support = gesture.runtimeSupport(captureMode: settings.captureMode)
         guard captureModeCanExecuteGesture(source, support: support) else {
             if settings.captureMode == .publicListener {
-                trackpadControllerLog("Trackpad gesture \(gesture.displayName) blocked: not supported in publicListener mode (support=\(support.rawValue))")
+                tapMouseLog("Trackpad gesture \(gesture.displayName) blocked: not supported in publicListener mode (support=\(support.rawValue))")
             }
             return
         }
@@ -209,7 +203,7 @@ final class TrackpadGestureController {
             if let lastRawSwipeActionDate,
                now.timeIntervalSince(lastRawSwipeActionDate) < rawSwipeActionOneShotWindow
             {
-                trackpadControllerLog("Trackpad swipe \(gesture.displayName) ignored: one-shot guard")
+                tapMouseLog("Trackpad swipe \(gesture.displayName) ignored: one-shot guard")
                 return
             }
         }
@@ -219,11 +213,11 @@ final class TrackpadGestureController {
               let action = mapping.effectiveAction,
               isCooldownSatisfied(for: mapping)
         else {
-            trackpadControllerLog("Trackpad gesture \(gesture.displayName) arrived but no active mapping (enabled=\(settings.mapping(for: gesture)?.enabled == true ? 1 : 0))")
+            tapMouseLog("Trackpad gesture \(gesture.displayName) arrived but no active mapping (enabled=\(settings.mapping(for: gesture)?.enabled == true ? 1 : 0))")
             return
         }
 
-        trackpadControllerLog("Executing trackpad gesture: \(gesture.displayName)")
+        tapMouseLog("Executing trackpad gesture: \(gesture.displayName)")
         lastFireDates[gesture] = Date()
         if source == .rawTouch, isSwipeLike(gesture.kind) {
             lastRawSwipeActionDate = Date()

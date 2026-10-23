@@ -1,4 +1,5 @@
 import ApplicationServices
+import AppzPermissions
 import Combine
 import Foundation
 
@@ -56,7 +57,7 @@ public class TranslationManager: ObservableObject {
     @Published var hasAccessibilityAccess: Bool = false
 
     public func checkAccessibilityAccess() {
-        hasAccessibilityAccess = AXIsProcessTrusted()
+        hasAccessibilityAccess = MacPermissionType.accessibility.isGranted
     }
 
     public init(offlineStore: OfflineTranslationStore = .shared) {

@@ -142,6 +142,7 @@ struct MenuContentView: View {
             HStack(spacing: 8) {
                 Toggle("Start at Login", isOn: $settingsVM.autoLaunchEnabled)
                     .toggleStyle(.checkbox)
+                    .fixedSize()
                     .onChange(of: settingsVM.autoLaunchEnabled, initial: false) { oldState, newState in
                         logger.info("Toggle::StartAtLogin: oldState：\(oldState), newState: \(newState)")
                     }

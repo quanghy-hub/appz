@@ -5,8 +5,9 @@ import Foundation
 /// Đảm bảo tất cả popup window, floating panel, settings và permissions có kích thước và tỷ lệ đồng nhất.
 public enum AppzPanelMetrics {
     // MARK: - Menu Bar Utility Popup (LSUIElement = true)
-    /// Chiều rộng chuẩn của popup khi click icon trên Menu Bar (chuẩn macOS Control Center / Monitor-Z)
-    public static let standardPopupWidth: CGFloat = 360
+    /// Chiều rộng chuẩn chung cho popup khi click icon trên Menu Bar và các panel nhỏ (dịch nhanh, Clipz).
+    /// 420pt đủ cho hàng Volume Mixer của Monitor-Z (tên app + thanh trượt) và hàng nút cuối popup.
+    public static let standardPopupWidth: CGFloat = 420
     /// Chiều cao chuẩn của popup Menu Bar
     public static let standardPopupHeight: CGFloat = 480
     /// Kích thước chuẩn của popup Menu Bar
@@ -14,12 +15,12 @@ public enum AppzPanelMetrics {
 
     // MARK: - Floating Utility Panel (Quick Translate, Action Palette, Clipz)
     /// Chiều rộng floating panel gọn (HUD, Quick Translate)
-    public static let compactPanelWidth: CGFloat = 360
+    public static let compactPanelWidth: CGFloat = standardPopupWidth
     public static let compactPanelHeight: CGFloat = 240
     public static let compactPanelSize = CGSize(width: compactPanelWidth, height: compactPanelHeight)
 
     /// Chiều rộng panel tiện ích mở rộng (Clipboard History, Action Picker)
-    public static let utilityPanelWidth: CGFloat = 360
+    public static let utilityPanelWidth: CGFloat = standardPopupWidth
     public static let utilityPanelHeight: CGFloat = 480
     public static let utilityPanelSize = CGSize(width: utilityPanelWidth, height: utilityPanelHeight)
 

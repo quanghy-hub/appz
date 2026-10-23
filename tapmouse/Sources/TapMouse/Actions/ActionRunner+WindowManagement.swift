@@ -56,7 +56,7 @@ extension ActionRunner {
             log("ActionRunner AX window button action skipped: no button element for \(attribute)")
             return false
         }
-        let buttonRef = unsafeBitCast(buttonVal, to: AXUIElement.self)
+        let buttonRef = unsafeDowncast(buttonVal, to: AXUIElement.self)
 
         let errAction = AXUIElementPerformAction(buttonRef, kAXPressAction as CFString)
         if errAction == .success {
@@ -86,7 +86,7 @@ extension ActionRunner {
            let focusedValue,
            CFGetTypeID(focusedValue) == AXUIElementGetTypeID()
         {
-            return unsafeBitCast(focusedValue, to: AXUIElement.self)
+            return unsafeDowncast(focusedValue, to: AXUIElement.self)
         }
 
         var windowsValue: CFTypeRef?
@@ -117,8 +117,8 @@ extension ActionRunner {
         else {
             return nil
         }
-        let posValue = unsafeBitCast(positionValue, to: AXValue.self)
-        let szValue = unsafeBitCast(sizeValue, to: AXValue.self)
+        let posValue = unsafeDowncast(positionValue, to: AXValue.self)
+        let szValue = unsafeDowncast(sizeValue, to: AXValue.self)
         guard AXValueGetValue(posValue, .cgPoint, &position),
               AXValueGetValue(szValue, .cgSize, &size)
         else {

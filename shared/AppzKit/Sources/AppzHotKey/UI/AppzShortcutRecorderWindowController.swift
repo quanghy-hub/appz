@@ -1,4 +1,5 @@
 import AppKit
+import AppzUI
 import SwiftUI
 
 /// Window Controller hiển thị modal gán phím chuyên dụng với quyền ưu tiên cao nhất.
@@ -12,7 +13,12 @@ public final class AppzShortcutRecorderWindowController: NSWindowController {
 
     public init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 340, height: 160),
+            contentRect: NSRect(
+                x: 0,
+                y: 0,
+                width: AppzPanelMetrics.shortcutRecorderWidth,
+                height: AppzPanelMetrics.shortcutRecorderHeight
+            ),
             styleMask: [.titled, .closable, .hudWindow],
             backing: .buffered,
             defer: false

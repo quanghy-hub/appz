@@ -40,11 +40,6 @@ public final class PermissionManager: ObservableObject {
         isRequired: false
     )
 
-    public static let accessibilitySettingsURL =
-        URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
-    public static let automationSettingsURL =
-        URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!
-
     public var isAccessibilityGranted: Bool {
         coordinator.isGranted(for: Self.accessibilityItem)
     }

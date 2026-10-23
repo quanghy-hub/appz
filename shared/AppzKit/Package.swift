@@ -1,4 +1,4 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.4
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
 import PackageDescription
@@ -38,7 +38,7 @@ let package = Package(
         ),
         .target(
             name: "AppzPermissions",
-            dependencies: ["AppzFoundation"]
+            dependencies: ["AppzFoundation", "AppzUI"]
         ),
         .target(
             name: "AppzUI",
@@ -46,7 +46,7 @@ let package = Package(
         ),
         .target(
             name: "AppzHotKey",
-            dependencies: ["AppzFoundation"]
+            dependencies: ["AppzFoundation", "AppzUI"]
         ),
         .testTarget(
             name: "AppzFoundationTests",

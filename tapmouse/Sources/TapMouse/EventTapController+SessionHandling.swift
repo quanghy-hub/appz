@@ -66,7 +66,7 @@ extension EventTapController {
                 activeSessions[button] = nil
                 buttonClickRecognizer.cancel(button: button)
                 _ = mappingEngine.handle(.buttonUp(button), settings: holdComboSettings)
-                DispatchQueue.main.async { [weak self] in
+                MainQueue.async { [weak self] in
                     self?.actionRunner.run(doubleAction)
                 }
             } else {
@@ -146,7 +146,7 @@ extension EventTapController {
         activeSessions[button] = nil
         if let singleAction {
             TapMouseFileLog.shared.write("FSM single \(button.displayName) → run action")
-            DispatchQueue.main.async { [weak self] in
+            MainQueue.async { [weak self] in
                 self?.actionRunner.run(singleAction)
             }
         } else {

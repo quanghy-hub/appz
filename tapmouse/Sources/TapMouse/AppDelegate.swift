@@ -4,19 +4,12 @@ import AppzFoundation
 import AppzPermissions
 import TapMouseCore
 
-private func appLog(_ message: String) {
-    NSLog("[TapMouse] %@", message)
-    fputs("[TapMouse] \(message)\n", stderr)
-    TapMouseFileLog.shared.write(message)
-}
-
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let configStore = ConfigStore()
     private let runtimeManager = RuntimeManager()
     private lazy var menuManager = MenuManager(target: self)
     private lazy var menuBarItemManager = MenuBarItemManager(target: self)
-    private let accessibilityMonitor = AccessibilityMonitor()
     let permissionManager = PermissionManager.shared
 
     var settingsWindowController: SettingsWindowController?
@@ -27,20 +20,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ActionRunner.startTrackingFrontApp()
         logLaunchIdentity()
 
+        // Coordinator kiểm tra quyền định kỳ tới khi được cấp (cả sau khi đóng cửa sổ quyền) rồi gọi callback này.
         permissionManager.onAccessibilityGranted = { [weak self] in
             guard let self else { return }
+            tapMouseLog("Accessibility granted: starting event tap")
             runtimeManager.startEventTap(config: config)
             menuBarItemManager.updatePermissionState(isGranted: true)
         }
         permissionManager.onPermissionsChanged = { [weak self] in
             guard let self else { return }
             menuBarItemManager.updatePermissionState(isGranted: permissionManager.isAccessibilityGranted)
-        }
-
-        accessibilityMonitor.onAccessibilityTrusted = { [weak self] in
-            guard let self else { return }
-            runtimeManager.startEventTap(config: config)
-            permissionManager.checkPermissions()
         }
 
         loadConfig()
@@ -58,8 +47,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !permissionManager.isAccessibilityGranted {
             showPermissionsWindow()
         }
-
-        accessibilityMonitor.scheduleAccessibilityStatusRechecks(isPaused: runtimeManager.isPaused)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {
@@ -117,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             do {
                 try LaunchAtLoginManager.shared.setEnabled(desiredState)
             } catch {
-                appLog("Failed to sync launch at login state: \(error.localizedDescription)")
+                tapMouseLog("Failed to sync launch at login state: \(error.localizedDescription)")
             }
         }
     }
@@ -135,8 +122,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let bundleID = bundle.bundleIdentifier ?? "missing"
         let executablePath = bundle.executableURL?.path ?? "missing"
         let bundlePath = bundle.bundleURL.path
-        appLog("Launch identity: bundleIdentifier=\(bundleID), bundlePath=\(bundlePath), executablePath=\(executablePath), accessibilityTrusted=\(AXIsProcessTrusted() ? 1 : 0)")
-        appLog("Launch signing: \(Self.signingSummary(for: bundle.bundleURL))")
+        tapMouseLog("Launch identity: bundleIdentifier=\(bundleID), bundlePath=\(bundlePath), executablePath=\(executablePath), accessibilityTrusted=\(MacPermissionType.accessibility.isGranted ? 1 : 0)")
+        tapMouseLog("Launch signing: \(Self.signingSummary(for: bundle.bundleURL))")
     }
 
     private nonisolated static func signingSummary(for url: URL) -> String {
@@ -234,12 +221,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func togglePause() {
         if runtimeManager.isPaused {
             runtimeManager.resume(config: config)
-            if !AXIsProcessTrusted() {
-                accessibilityMonitor.startAccessibilityRetryTimerIfNeeded(isPaused: runtimeManager.isPaused)
+            if !MacPermissionType.accessibility.isGranted {
+                // Quyền bị thu hồi lúc tạm dừng: coordinator đã ngừng theo dõi (từng đủ quyền) nên bật lại để tự chạy
+                // event tap khi được cấp.
+                permissionManager.checkPermissions()
+                permissionManager.startMonitoring()
             }
         } else {
             runtimeManager.pause()
-            accessibilityMonitor.stopAccessibilityRetryTimer()
         }
         menuBarItemManager.updatePausedState(isPaused: runtimeManager.isPaused, pauseMenuItems: pauseMenuItems)
     }

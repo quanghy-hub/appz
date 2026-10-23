@@ -1,11 +1,6 @@
 import AppKit
+import AppzPermissions
 import TapMouseCore
-
-private func appLog(_ message: String) {
-    NSLog("[TapMouse] %@", message)
-    fputs("[TapMouse] \(message)\n", stderr)
-    TapMouseFileLog.shared.write(message)
-}
 
 @MainActor
 final class RuntimeManager {
@@ -18,12 +13,12 @@ final class RuntimeManager {
 
     func startEventTap(config: AppConfig) {
         guard !isPaused else {
-            appLog("Event tap not started: TapMouse is paused")
+            tapMouseLog("Event tap not started: TapMouse is paused")
             return
         }
 
-        guard AXIsProcessTrusted() else {
-            appLog("Event tap not started: Accessibility permission is not trusted")
+        guard MacPermissionType.accessibility.isGranted else {
+            tapMouseLog("Event tap not started: Accessibility permission is not trusted")
             return
         }
 
@@ -39,12 +34,12 @@ final class RuntimeManager {
             actionRunner: actionRunner
         )
         eventTapController?.start()
-        appLog("Event tap started")
+        tapMouseLog("Event tap started")
     }
 
     func startTrackpadGestures(config: AppConfig) {
         guard !isPaused else {
-            appLog("Trackpad gestures not started: TapMouse is paused")
+            tapMouseLog("Trackpad gestures not started: TapMouse is paused")
             return
         }
 
@@ -71,7 +66,7 @@ final class RuntimeManager {
 
     func pause() {
         isPaused = true
-        appLog("TapMouse paused")
+        tapMouseLog("TapMouse paused")
         eventTapController?.stop()
         eventTapController = nil
         trackpadGestureController?.stop()
@@ -81,7 +76,7 @@ final class RuntimeManager {
 
     func resume(config: AppConfig) {
         isPaused = false
-        appLog("TapMouse resumed")
+        tapMouseLog("TapMouse resumed")
         NativeTrackpadPreferenceGuard.sync(with: config.trackpad)
         startEventTap(config: config)
         startTrackpadGestures(config: config)

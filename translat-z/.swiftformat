@@ -1,6 +1,4 @@
---swiftversion 6.0
---indent 4
+# Tuỳ chọn chung ở ../.swiftformat.
 --wraparguments before-first
 --wrapcollections before-first
---trimwhitespace always
 --exclude .build,DerivedData

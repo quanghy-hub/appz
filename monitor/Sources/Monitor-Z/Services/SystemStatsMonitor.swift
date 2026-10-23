@@ -8,7 +8,8 @@ import IOKit.ps
 actor SystemStatsMonitor {
     // MARK: - CPU Tracking State
 
-    private var previousCPUInfo: processor_info_array_t?
+    // nonisolated(unsafe): only mutated on the actor; the nonisolated deinit reads it once after the last use.
+    private nonisolated(unsafe) var previousCPUInfo: processor_info_array_t?
     private var previousCPUInfoCount: mach_msg_type_number_t = 0
 
     // MARK: - RAM

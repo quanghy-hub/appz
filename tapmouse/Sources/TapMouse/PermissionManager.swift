@@ -7,12 +7,6 @@ import IOKit
 import TapMouseCore
 import SwiftUI
 
-private func appLog(_ message: String) {
-    NSLog("[TapMouse] %@", message)
-    fputs("[TapMouse] \(message)\n", stderr)
-    TapMouseFileLog.shared.write(message)
-}
-
 /// Centralized manager for macOS system permissions required by TapMouse.
 /// Uses the shared AppzPermissions engine under the hood.
 @MainActor
@@ -38,9 +32,6 @@ public final class PermissionManager: ObservableObject {
         iconSystemName: "keyboard.fill",
         isRequired: false
     )
-
-    public static let accessibilitySettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
-    public static let inputMonitoringSettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!
 
     public var isAccessibilityGranted: Bool {
         coordinator.isGranted(for: Self.accessibilityItem)
@@ -87,7 +78,7 @@ public final class PermissionManager: ObservableObject {
         coordinator.checkPermissions(notifyIfChanged: notifyIfChanged)
         let currAccessibility = isAccessibilityGranted
         if !prevAccessibility, currAccessibility {
-            appLog("Permission status changed: Accessibility=Granted")
+            tapMouseLog("Permission status changed: Accessibility=Granted")
         }
         return (currAccessibility, isInputMonitoringGranted)
     }

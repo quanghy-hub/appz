@@ -1,9 +1,8 @@
 //
 // Appz Root Shared Signing Configuration
-// Points to AppzKit/Config/Signing.xcconfig or provides workspace fallback.
+// Applied to every app target through the AppzApp template in xcodegen-base.yml.
+// Keep team and identity stable: macOS ties granted permissions (Accessibility...) to this signature.
 //
-
-#include? "AppzKit/Config/Signing.xcconfig"
 
 DEVELOPMENT_TEAM = KB6UUTCAGM
 CODE_SIGN_STYLE = Automatic

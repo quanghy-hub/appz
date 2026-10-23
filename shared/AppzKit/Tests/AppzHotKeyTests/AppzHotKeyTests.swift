@@ -20,6 +20,18 @@ struct AppzHotKeyTests {
     }
 
     @Test
+    func testGlobalHotKeyNeedsKeyAndCarbonModifier() {
+        #expect(AppzShortcut(modifiers: [.option], keyCode: 2, keyLabel: "D").isValidGlobalHotKey)
+        #expect(!AppzShortcut(modifiers: [], keyCode: 2, keyLabel: "D").isValidGlobalHotKey)
+        #expect(!AppzShortcut(modifiers: [.function], keyCode: 2, keyLabel: "D").isValidGlobalHotKey)
+        #expect(!AppzShortcut(modifiers: [.option], keyCode: 58, keyLabel: "").isValidGlobalHotKey)
+
+        #expect(AppzShortcut.parseGlobalHotKey("option+d")?.keyCode == 2)
+        #expect(AppzShortcut.parseGlobalHotKey("d") == nil)
+        #expect(AppzShortcut.parseGlobalHotKey("option") == nil)
+    }
+
+    @Test
     func testAppzKeyResolverSpecialKeys() {
         #expect(AppzKeyNameResolver.keyCode(for: "space") == 49)
         #expect(AppzKeyNameResolver.keyCode(for: "return") == 36)

@@ -64,7 +64,7 @@ extension EventTapController {
         // Long Hold chiếm cú bấm: chuyển vào HOLD để B1 UP không kích hoạt single/double/native
         session.transition(to: .hold)
         TapMouseFileLog.shared.write("FSM longHold fired \(button.displayName) → hold")
-        DispatchQueue.main.async { [weak self] in
+        MainQueue.async { [weak self] in
             self?.actionRunner.run(action)
         }
     }

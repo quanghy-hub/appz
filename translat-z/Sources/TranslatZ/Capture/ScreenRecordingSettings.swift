@@ -1,3 +1,4 @@
+import AppzHotKey
 import Combine
 import Foundation
 
@@ -36,8 +37,8 @@ public final class ScreenRecordingSettings: ObservableObject {
             ?? Self.defaultWindowShortcutText
     }
 
-    public var windowShortcut: AppShortcut? {
-        AppShortcut.parse(windowShortcutText)
+    public var windowShortcut: AppzShortcut? {
+        AppzShortcut.parseGlobalHotKey(windowShortcutText)
     }
 
     public func resolvedOutputDirectoryURL() -> URL {

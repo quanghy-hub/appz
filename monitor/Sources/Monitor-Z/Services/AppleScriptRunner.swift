@@ -18,8 +18,8 @@ struct OsaScriptRunner: AppleScriptRunning {
         process.standardError = error
 
         // Use asynchronous reading to avoid pipe buffer deadlock (64KB limit)
-        var outputData = Data()
-        var errorData = Data()
+        let outputData = LockedData()
+        let errorData = LockedData()
         let outputGroup = DispatchGroup()
         let errorGroup = DispatchGroup()
 
@@ -70,13 +70,13 @@ struct OsaScriptRunner: AppleScriptRunning {
         errorData.append(error.fileHandleForReading.readDataToEndOfFile())
 
         guard process.terminationStatus == 0 else {
-            let message = String(data: errorData, encoding: .utf8) ?? "osascript failed"
+            let message = String(data: errorData.value, encoding: .utf8) ?? "osascript failed"
             throw NSError(domain: "OsaScriptRunner", code: Int(process.terminationStatus), userInfo: [
                 NSLocalizedDescriptionKey: message.trimmingCharacters(in: .whitespacesAndNewlines)
             ])
         }
 
-        return String(data: outputData, encoding: .utf8) ?? ""
+        return String(data: outputData.value, encoding: .utf8) ?? ""
     }
 }
 
@@ -107,5 +107,23 @@ struct InProcessAppleScriptRunner: AppleScriptRunning {
         throw NSError(domain: "InProcessAppleScriptRunner", code: errorNumber, userInfo: [
             NSLocalizedDescriptionKey: message
         ])
+    }
+}
+
+/// Buffer for pipe output written by `readabilityHandler` (background queue) and read by the caller.
+private final class LockedData: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data = Data()
+
+    var value: Data {
+        lock.lock()
+        defer { lock.unlock() }
+        return data
+    }
+
+    func append(_ chunk: Data) {
+        lock.lock()
+        data.append(chunk)
+        lock.unlock()
     }
 }

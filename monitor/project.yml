@@ -1,17 +1,15 @@
 name: Monitor-Z
+include:
+  - ../shared/Config/xcodegen-base.yml
 options:
   bundleIdPrefix: com.elegracer
-  xcodeVersion: "16.0"
-  generateEmptyDirectories: true
-packages:
-  AppzKit:
-    path: ../shared/AppzKit
 settings:
   base:
-    SWIFT_VERSION: "5.0"
     MACOSX_DEPLOYMENT_TARGET: "14.4"
 targets:
   Monitor-Z:
+    templates:
+      - AppzApp
     type: application
     platform: macOS
     deploymentTarget: "14.4"
@@ -28,17 +26,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.elegracer.monitor-z
         PRODUCT_MODULE_NAME: NetSpeedMonitor
-        DEVELOPMENT_TEAM: KB6UUTCAGM
-        CODE_SIGN_IDENTITY: "Apple Development"
-        CODE_SIGN_STYLE: Automatic
-        ENABLE_HARDENED_RUNTIME: "YES"
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
-        SWIFT_VERSION: "5.0"
-        LD_RUNPATH_SEARCH_PATHS:
-          - $(inherited)
-          - "@executable_path/../Frameworks"
     dependencies:
       - package: AppzKit
         product: AppzPermissions
@@ -59,5 +48,4 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.elegracer.Monitor-ZTests
-        SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: "YES"

@@ -5,8 +5,9 @@ final class NativeLookUpSuppressor {
     private static let pressureEventType: CGEventType = .init(rawValue: TapMouseConstants.pressureEventTypeRawValue) ?? .otherMouseDown
 
     private static let pendingLock = NSLock()
-    private static var _pendingSuppressClick = false
-    private static var _pendingSuppressTimestamp: TimeInterval = 0
+    // Guarded by pendingLock: every read/write happens while holding it.
+    private nonisolated(unsafe) static var _pendingSuppressClick = false
+    private nonisolated(unsafe) static var _pendingSuppressTimestamp: TimeInterval = 0
     private static var pendingSuppressClick: Bool {
         get { pendingLock.lock(); defer { pendingLock.unlock() }; return _pendingSuppressClick }
         set { pendingLock.lock(); defer { pendingLock.unlock() }; _pendingSuppressClick = newValue }
@@ -38,7 +39,7 @@ final class NativeLookUpSuppressor {
             callback: nativeLookUpSuppressCallback,
             userInfo: nil
         ) else {
-            NSLog("[TapMouse] Native Look Up suppressor could not start")
+            tapMouseLog("Native Look Up suppressor could not start")
             return
         }
 
@@ -48,7 +49,7 @@ final class NativeLookUpSuppressor {
             CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
         }
         CGEvent.tapEnable(tap: tap, enable: true)
-        NSLog("[TapMouse] Native Look Up suppressor started")
+        tapMouseLog("Native Look Up suppressor started")
     }
 
     func stop() {

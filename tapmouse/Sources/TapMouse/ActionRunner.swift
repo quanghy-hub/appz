@@ -1,12 +1,13 @@
 import AppKit
+import AppzFoundation
 import Foundation
 import TapMouseCore
 
 class ActionRunner: ActionContext {
     private static let stateLock = NSLock()
-    private static var _lastExternalApp: NSRunningApplication?
-    private static var _lastLoggedExternalAppKey: String?
-    private static var _workspaceObserver: Any?
+    // Guarded by stateLock (only accessed through the accessors below).
+    private nonisolated(unsafe) static var _lastExternalApp: NSRunningApplication?
+    private nonisolated(unsafe) static var _lastLoggedExternalAppKey: String?
 
     private static var lastExternalApp: NSRunningApplication? {
         get { stateLock.lock(); defer { stateLock.unlock() }; return _lastExternalApp }
@@ -18,10 +19,7 @@ class ActionRunner: ActionContext {
         set { stateLock.lock(); defer { stateLock.unlock() }; _lastLoggedExternalAppKey = newValue }
     }
 
-    private static var workspaceObserver: Any? {
-        get { stateLock.lock(); defer { stateLock.unlock() }; return _workspaceObserver }
-        set { stateLock.lock(); defer { stateLock.unlock() }; _workspaceObserver = newValue }
-    }
+    private static let frontAppTracker = AppzFrontmostAppTracker()
 
     private static let eventSourceTagValue = TapMouseConstants.eventSourceTag
 
@@ -35,33 +33,18 @@ class ActionRunner: ActionContext {
         storedMouseScrollSettings
     }
 
+    @MainActor
     static func startTrackingFrontApp() {
-        // Guard against double-registration: if the observer already exists, remove it first
-        // so that calling this method more than once (e.g. after a config reload) does not
-        // silently accumulate duplicate observers.
-        if let existing = workspaceObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(existing)
-            workspaceObserver = nil
-        }
-
-        workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { notification in
-            if let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-               app.bundleIdentifier != Bundle.main.bundleIdentifier
-            {
-                lastExternalApp = app
-                logRememberedFrontAppIfChanged(app)
-            }
-        }
-
-        if let frontmost = NSWorkspace.shared.frontmostApplication,
-           frontmost.bundleIdentifier != Bundle.main.bundleIdentifier
-        {
+        // start() gỡ observer cũ trước nên gọi lại (ví dụ sau khi reload config) không đăng ký trùng.
+        frontAppTracker.onChange = nil
+        frontAppTracker.start()
+        if let frontmost = frontAppTracker.lastExternalApp {
             lastExternalApp = frontmost
             logRememberedFrontAppIfChanged(frontmost, prefix: "ActionRunner initial front app")
+        }
+        frontAppTracker.onChange = { app in
+            lastExternalApp = app
+            logRememberedFrontAppIfChanged(app)
         }
     }
 
@@ -72,9 +55,7 @@ class ActionRunner: ActionContext {
         }
         lastLoggedExternalAppKey = key
         let message = "\(prefix): \(describe(app))"
-        NSLog("[TapMouse] %@", message)
-        fputs("[TapMouse] \(message)\n", stderr)
-        TapMouseFileLog.shared.write(message)
+        tapMouseLog(message)
     }
 
     func updateMouseScrollSettings(_ settings: MouseScrollSettings) {
@@ -97,9 +78,7 @@ class ActionRunner: ActionContext {
     }
 
     func log(_ message: String) {
-        NSLog("[TapMouse] %@", message)
-        fputs("[TapMouse] \(message)\n", stderr)
-        TapMouseFileLog.shared.write(message)
+        tapMouseLog(message)
     }
 
     @discardableResult

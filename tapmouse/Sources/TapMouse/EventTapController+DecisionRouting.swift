@@ -62,7 +62,7 @@ extension EventTapController {
 
             if case let .executeAction(action, _) = decision {
                 buttonClickRecognizer.cancelAllTimers()
-                DispatchQueue.main.async { [weak self] in
+                MainQueue.async { [weak self] in
                     self?.actionRunner.run(action)
                 }
                 if action.alwaysBlocksOriginalScrollInput {
@@ -91,7 +91,7 @@ extension EventTapController {
 
             if isHoldComboPrimary {
                 guard let downCopy = event.copy() else {
-                    fputs("[TapMouse] EventTapController: failed to copy down event\n", stderr)
+                    tapMouseLog("EventTapController: failed to copy down event")
                     return Unmanaged.passUnretained(event)
                 }
                 let session = PrimaryPressSession(button: button, downEvent: downCopy)

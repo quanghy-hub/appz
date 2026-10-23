@@ -1,3 +1,4 @@
+import AppzHotKey
 import AppzUI
 import SwiftUI
 
@@ -33,7 +34,7 @@ struct HotkeyToggleSettingRow: View {
     var icon: String?
     @Binding var isOn: Bool
     @Binding var text: String
-    let shortcut: AppShortcut?
+    let shortcut: AppzShortcut?
 
     var body: some View {
         AppzSettingsRow(title: title, subtitle: subtitle, icon: icon) {
@@ -57,7 +58,7 @@ struct ShortcutSettingRow: View {
     var subtitle: String?
     var icon: String?
     @Binding var text: String
-    let shortcut: AppShortcut?
+    let shortcut: AppzShortcut?
 
     var body: some View {
         AppzSettingsRow(title: title, subtitle: subtitle, icon: icon) {

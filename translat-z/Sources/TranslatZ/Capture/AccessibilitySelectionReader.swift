@@ -1,9 +1,10 @@
 import AppKit
 import ApplicationServices
+import AppzPermissions
 
 enum AccessibilitySelectionReader {
     static func captureSelectedText(requireSelectedRange: Bool = false) -> AccessibilityTextSelection? {
-        guard AXIsProcessTrusted(),
+        guard MacPermissionType.accessibility.isGranted,
               let frontmostApp = NSWorkspace.shared.frontmostApplication
         else {
             return nil

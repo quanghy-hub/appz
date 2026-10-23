@@ -31,23 +31,44 @@ struct AudioMixerSectionView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 8)
             } else {
-                VStack(spacing: 12) {
-                    ForEach(audioMixerVM.audioMixerItems) { item in
-                        AudioMixerRow(item: item)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 12)
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color(nsColor: .controlBackgroundColor).opacity(0.72))
-                )
+                mixerRows
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.72))
+                    )
             }
         }
     }
+
+    /// Quá `maxVisibleRows` app thì cuộn trong khung cố định để popup không dài quá màn hình.
+    @ViewBuilder
+    private var mixerRows: some View {
+        let rows = VStack(spacing: AudioMixerRow.spacing) {
+            ForEach(audioMixerVM.audioMixerItems) { item in
+                AudioMixerRow(item: item)
+            }
+        }
+        if audioMixerVM.audioMixerItems.count > Self.maxVisibleRows {
+            ScrollView {
+                rows
+            }
+            .frame(height: Self.scrollHeight)
+        } else {
+            rows
+        }
+    }
+
+    private static let maxVisibleRows = 5
+    private static let scrollHeight = CGFloat(maxVisibleRows) * (AudioMixerRow.height + AudioMixerRow.spacing)
+        - AudioMixerRow.spacing
 }
 
 private struct AudioMixerRow: View {
+    static let height: CGFloat = 28
+    static let spacing: CGFloat = 12
+
     @EnvironmentObject var audioMixerVM: AudioMixerViewModel
     let item: AudioMixerItem
 
@@ -59,7 +80,8 @@ private struct AudioMixerRow: View {
                 .font(.system(size: 15, weight: .semibold, design: .rounded))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
-                .frame(width: 80, alignment: .leading)
+                .frame(width: 120, alignment: .leading)
+                .help(item.displayTitle)
 
             VolumeTrack(
                 value: Binding(
@@ -93,7 +115,7 @@ private struct AudioMixerRow: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 16)
         }
-        .frame(height: 28)
+        .frame(height: Self.height)
     }
 }
 

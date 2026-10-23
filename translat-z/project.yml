@@ -1,17 +1,12 @@
 name: TranslatZ
+include:
+  - ../shared/Config/xcodegen-base.yml
 options:
   bundleIdPrefix: com.best
-  xcodeVersion: "16.0"
-  generateEmptyDirectories: true
-packages:
-  AppzKit:
-    path: ../shared/AppzKit
-settings:
-  base:
-    SWIFT_VERSION: "6.0"
-    MACOSX_DEPLOYMENT_TARGET: "14.0"
 targets:
   TranslatZ:
+    templates:
+      - AppzApp
     type: application
     platform: macOS
     deploymentTarget: "14.0"
@@ -25,18 +20,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.best.translatz
-        DEVELOPMENT_TEAM: KB6UUTCAGM
-        CODE_SIGN_IDENTITY: "Apple Development"
-        CODE_SIGN_STYLE: Automatic
-        ENABLE_HARDENED_RUNTIME: "YES"
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         MARKETING_VERSION: "1.1"
         CURRENT_PROJECT_VERSION: "2"
-        SWIFT_VERSION: "6.0"
         SWIFT_EMIT_LOC_STRINGS: "YES"
-        LD_RUNPATH_SEARCH_PATHS:
-          - $(inherited)
-          - "@executable_path/../Frameworks"
     dependencies:
       - package: AppzKit
         product: AppzPermissions
@@ -59,5 +45,4 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.best.TranslatZTests
-        SWIFT_VERSION: "6.0"
         GENERATE_INFOPLIST_FILE: "YES"

@@ -1,3 +1,4 @@
+import AppzHotKey
 import Combine
 import Foundation
 
@@ -105,39 +106,39 @@ public class AppSettings: ObservableObject {
         }
     }
 
-    public var selectionTranslateShortcut: AppShortcut? {
-        AppShortcut.parse(selectionTranslateShortcutText)
+    public var selectionTranslateShortcut: AppzShortcut? {
+        AppzShortcut.parseGlobalHotKey(selectionTranslateShortcutText)
     }
 
-    public var searchSelectionShortcut: AppShortcut? {
-        AppShortcut.parse(searchSelectionShortcutText)
+    public var searchSelectionShortcut: AppzShortcut? {
+        AppzShortcut.parseGlobalHotKey(searchSelectionShortcutText)
     }
 
-    public var hoverTranslateShortcut: AppShortcut? {
-        AppShortcut.parse(hoverTranslateShortcutText)
+    public var hoverTranslateShortcut: AppzShortcut? {
+        AppzShortcut.parseGlobalHotKey(hoverTranslateShortcutText)
     }
 
-    public var clipzShortcut: AppShortcut? {
-        AppShortcut.parse(clipzShortcutText)
+    public var clipzShortcut: AppzShortcut? {
+        AppzShortcut.parseGlobalHotKey(clipzShortcutText)
     }
 
-    public var clipzCaptureShortcut: AppShortcut? {
-        AppShortcut.parse(clipzCaptureShortcutText)
+    public var clipzCaptureShortcut: AppzShortcut? {
+        AppzShortcut.parseGlobalHotKey(clipzCaptureShortcutText)
     }
 
-    public var clipzWindowCaptureShortcut: AppShortcut? {
-        AppShortcut.parse(clipzWindowCaptureShortcutText)
+    public var clipzWindowCaptureShortcut: AppzShortcut? {
+        AppzShortcut.parseGlobalHotKey(clipzWindowCaptureShortcutText)
     }
 
-    public var clipzOCRShortcut: AppShortcut? {
-        AppShortcut.parse(clipzOCRShortcutText)
+    public var clipzOCRShortcut: AppzShortcut? {
+        AppzShortcut.parseGlobalHotKey(clipzOCRShortcutText)
     }
 
-    public var uiDebugCaptureShortcut: AppShortcut? {
-        AppShortcut.parse(uiDebugCaptureShortcutText)
+    public var uiDebugCaptureShortcut: AppzShortcut? {
+        AppzShortcut.parseGlobalHotKey(uiDebugCaptureShortcutText)
     }
 
-    public var uiDebugWindowCaptureShortcut: AppShortcut? {
-        AppShortcut.parse(uiDebugWindowCaptureShortcutText)
+    public var uiDebugWindowCaptureShortcut: AppzShortcut? {
+        AppzShortcut.parseGlobalHotKey(uiDebugWindowCaptureShortcutText)
     }
 }

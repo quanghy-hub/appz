@@ -1,12 +1,13 @@
 import AppKit
 import ApplicationServices
+import AppzPermissions
 import Foundation
 import TapMouseCore
 
 extension ActionRunner {
     func postHorizontalScroll(direction: Int32, label: String) {
         let frontmostAfterActivation = activateLastExternalAppIfTapMouseIsFrontmost(reason: "before posting horizontal scroll")
-        let accessibilityTrusted = AXIsProcessTrusted()
+        let accessibilityTrusted = MacPermissionType.accessibility.isGranted
         let eventLocation = currentMouseEventLocation()
         let delta = horizontalScrollDelta(direction: direction)
         log("ActionRunner posting horizontal scroll: \(label), deltaX=\(delta.value), horizontalMode=\(mouseScrollSettings.horizontalScrollMode.rawValue), location=\(eventLocation), target=\(describeApplication(frontmostAfterActivation)), accessibilityTrusted=\(accessibilityTrusted ? 1 : 0)")

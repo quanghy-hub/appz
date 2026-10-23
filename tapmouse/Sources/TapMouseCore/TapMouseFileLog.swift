@@ -5,73 +5,114 @@ public final class TapMouseFileLog: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "tapmouse.file-log", qos: .utility)
     private let formatter: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
     }()
 
     private let fileURL: URL
-    private let maxFileSize = TapMouseConstants.logMaxFileSize
-    private let maxBackupCount = TapMouseConstants.logMaxBackupCount
+    private let maxFileSize: UInt64
+    private let maxBackupCount: Int
+    private let pathCheckInterval: TimeInterval
 
-    private init() {
+    // Chỉ dùng trên `queue`: giữ file mở và tự đếm kích thước để không phải mở/stat/đóng file cho mỗi dòng log.
+    private var handle: FileHandle?
+    private var currentSize: UInt64 = 0
+    private var lastPathCheck = Date.distantPast
+
+    private convenience init() {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser
-        fileURL = appSupport
-            .appendingPathComponent("TapMouse", isDirectory: true)
-            .appendingPathComponent("tapmouse.log")
+        self.init(
+            fileURL: appSupport
+                .appendingPathComponent("TapMouse", isDirectory: true)
+                .appendingPathComponent("tapmouse.log"),
+            maxFileSize: TapMouseConstants.logMaxFileSize,
+            maxBackupCount: TapMouseConstants.logMaxBackupCount
+        )
+    }
+
+    init(fileURL: URL, maxFileSize: UInt64, maxBackupCount: Int, pathCheckInterval: TimeInterval = 10) {
+        self.fileURL = fileURL
+        self.maxFileSize = maxFileSize
+        self.maxBackupCount = maxBackupCount
+        self.pathCheckInterval = pathCheckInterval
     }
 
     public func write(_ message: String) {
         let date = Date()
         queue.async { [self] in
             let line = "\(formatter.string(from: date)) [TapMouse] \(message)\n"
+            guard let data = line.data(using: .utf8) else { return }
             do {
-                try FileManager.default.createDirectory(
-                    at: fileURL.deletingLastPathComponent(),
-                    withIntermediateDirectories: true
-                )
-                try rotateIfNeeded()
-                if FileManager.default.fileExists(atPath: fileURL.path),
-                   let handle = try? FileHandle(forWritingTo: fileURL)
-                {
-                    defer { try? handle.close() }
-                    try handle.seekToEnd()
-                    if let data = line.data(using: .utf8) {
-                        try handle.write(contentsOf: data)
-                    }
-                } else {
-                    try line.write(to: fileURL, atomically: true, encoding: .utf8)
+                try openedHandle(now: date).write(contentsOf: data)
+                currentSize += UInt64(data.count)
+                if currentSize > maxFileSize {
+                    rotate()
                 }
             } catch {
+                closeHandle()
                 fputs("[TapMouse] Could not write log: \(error)\n", stderr)
             }
         }
     }
 
-    private func rotateIfNeeded() throws {
-        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
-              let fileSize = attributes[.size] as? UInt64,
-              fileSize > maxFileSize
-        else { return }
-        let directory = fileURL.deletingLastPathComponent()
-        for index in stride(from: maxBackupCount - 1, through: 1, by: -1) {
-            let from = directory.appendingPathComponent("tapmouse.log.\(index)")
-            let to = directory.appendingPathComponent("tapmouse.log.\(index + 1)")
-            if FileManager.default.fileExists(atPath: from.path) {
-                try? FileManager.default.moveItem(at: from, to: to)
+    /// Chờ các dòng log đang xếp hàng ghi xong (dùng trong test).
+    func flush() {
+        queue.sync {}
+    }
+
+    private func openedHandle(now: Date) throws -> FileHandle {
+        // File bị xoá hoặc đổi tên từ bên ngoài thì mở lại ở đường dẫn gốc; kiểm tra thưa để không stat mỗi dòng.
+        if handle != nil, now.timeIntervalSince(lastPathCheck) >= pathCheckInterval {
+            lastPathCheck = now
+            if !FileManager.default.fileExists(atPath: fileURL.path) {
+                closeHandle()
             }
         }
-        let firstBackup = directory.appendingPathComponent("tapmouse.log.1")
+        if let handle {
+            return handle
+        }
+
+        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: fileURL.path) {
+            FileManager.default.createFile(atPath: fileURL.path, contents: nil)
+        }
+        let opened = try FileHandle(forWritingTo: fileURL)
+        currentSize = try opened.seekToEnd()
+        handle = opened
+        lastPathCheck = now
+        return opened
+    }
+
+    private func closeHandle() {
+        try? handle?.close()
+        handle = nil
+        currentSize = 0
+    }
+
+    /// tapmouse.log -> .1 -> .2 -> ... -> .maxBackupCount. Xoá bản cũ nhất trước, vì moveItem không ghi đè file đích.
+    private func rotate() {
+        closeHandle()
+        let directory = fileURL.deletingLastPathComponent()
+        let name = fileURL.lastPathComponent
+        func backup(_ index: Int) -> URL {
+            directory.appendingPathComponent("\(name).\(index)")
+        }
+
+        try? FileManager.default.removeItem(at: backup(maxBackupCount))
+        for index in stride(from: maxBackupCount - 1, through: 1, by: -1)
+            where FileManager.default.fileExists(atPath: backup(index).path)
+        {
+            try? FileManager.default.moveItem(at: backup(index), to: backup(index + 1))
+        }
         do {
-            try FileManager.default.moveItem(at: fileURL, to: firstBackup)
+            try FileManager.default.moveItem(at: fileURL, to: backup(1))
         } catch {
             fputs("[TapMouse] Could not rotate log: \(error)\n", stderr)
         }
         for index in (maxBackupCount + 1) ... (maxBackupCount + 2) {
-            let extra = directory.appendingPathComponent("tapmouse.log.\(index)")
-            try? FileManager.default.removeItem(at: extra)
+            try? FileManager.default.removeItem(at: backup(index))
         }
     }
 }

@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import AppzPermissions
 import TapMouseCore
 
 extension ActionRunner {
@@ -25,7 +26,7 @@ extension ActionRunner {
         keyUp.setIntegerValueField(.eventSourceUserData, value: eventSourceTag)
         keyDown.flags = flags
         keyUp.flags = flags
-        let accessibilityTrusted = AXIsProcessTrusted()
+        let accessibilityTrusted = MacPermissionType.accessibility.isGranted
         log("ActionRunner posting shortcut: \(shortcut.displayString), accessibilityTrusted=\(accessibilityTrusted ? 1 : 0)")
         post(keyDown: keyDown, keyUp: keyUp, shortcut: shortcut, tap: .cgSessionEventTap)
 
@@ -66,7 +67,7 @@ extension ActionRunner {
         modifierDown.flags = flags
         modifierUp.flags = []
 
-        let accessibilityTrusted = AXIsProcessTrusted()
+        let accessibilityTrusted = MacPermissionType.accessibility.isGranted
         log("ActionRunner posting modifier-only shortcut: \(shortcut.displayString), accessibilityTrusted=\(accessibilityTrusted ? 1 : 0)")
         modifierDown.post(tap: .cgSessionEventTap)
         usleep(12000)

@@ -18,8 +18,6 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
-	<key>NSAudioCaptureUsageDescription</key>
-	<string>Monitor Z cần quyền thu âm hệ thống để mixer volume theo từng ứng dụng hoạt động.</string>
 	<key>LSUIElement</key>
 	<true/>
 </dict>

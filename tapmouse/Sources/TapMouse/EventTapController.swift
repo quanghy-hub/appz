@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import AppzPermissions
 import Foundation
 import TapMouseCore
 
@@ -172,7 +173,7 @@ final class EventTapController {
             callback: eventTapCallback,
             userInfo: userInfo
         ) else {
-            fputs("[TapMouse] EventTapController: CGEvent.tapCreate failed - check Accessibility permission\n", stderr)
+            tapMouseLog("EventTapController: CGEvent.tapCreate failed - check Accessibility permission")
             TapMouseFileLog.shared.write("EventTapController: CGEvent.tapCreate failed")
             return
         }
@@ -242,7 +243,7 @@ final class EventTapController {
             return Unmanaged.passUnretained(event)
         }
 
-        guard AXIsProcessTrusted() else {
+        guard MacPermissionType.accessibility.isGranted else {
             if !activeSessions.isEmpty {
                 resetInputState()
             }

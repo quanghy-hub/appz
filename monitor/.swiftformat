@@ -1,9 +1,6 @@
-# SwiftFormat Configuration for Monitor-Z
---swiftversion 5.9
---indent 4
+# SwiftFormat Configuration for Monitor-Z (tuỳ chọn chung ở ../.swiftformat)
 --tab-width 4
 --max-width 120
---trim-whitespace always
 --wrap-arguments preserve
 --wrap-collections preserve
 --trailing-commas never

@@ -205,7 +205,7 @@ extension EventTapController {
         // releaseSuppressedButtons không thấy được, không track sẽ thành DOWN
         // mồ côi nếu process chết trước 40ms → drag dính, chỉ Esc mới hủy.
         pendingReplayUps.append(up)
-        DispatchQueue.main.asyncAfter(deadline: .now() + TapMouseConstants.nativeClickUpSplitDelay) { [weak self] in
+        MainQueue.asyncAfter(TapMouseConstants.nativeClickUpSplitDelay) { [weak self] in
             up.post(tap: .cgSessionEventTap)
             self?.pendingReplayUps.removeAll(where: { $0 === up })
         }

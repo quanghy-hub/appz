@@ -1,0 +1,49 @@
+name: Seek
+include:
+  - ../shared/Config/xcodegen-base.yml
+options:
+  bundleIdPrefix: com.best
+targets:
+  Seek:
+    templates:
+      - AppzApp
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Sources/Seek
+        name: Seek
+    info:
+      path: Sources/Seek/Info.plist
+      properties:
+        LSUIElement: true
+        CFBundleDisplayName: Seek
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.best.seek
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_EMIT_LOC_STRINGS: "YES"
+    dependencies:
+      - package: AppzKit
+        product: AppzFoundation
+      - package: AppzKit
+        product: AppzUI
+      - package: AppzKit
+        product: AppzHotKey
+      - package: AppzKit
+        product: AppzPermissions
+
+  SeekTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Tests/SeekTests
+        name: SeekTests
+    dependencies:
+      - target: Seek
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.best.SeekTests
+        GENERATE_INFOPLIST_FILE: "YES"

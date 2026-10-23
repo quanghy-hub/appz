@@ -1,0 +1,29 @@
+# Appz shared XcodeGen spec. project.yml của app dùng qua:
+#   include:
+#     - ../shared/Config/xcodegen-base.yml
+# rồi gắn `templates: [AppzApp]` cho target app. Đường dẫn trong file này tính theo thư mục shared/Config.
+options:
+  xcodeVersion: "27.0"
+  generateEmptyDirectories: true
+
+packages:
+  AppzKit:
+    path: ../AppzKit
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+
+targetTemplates:
+  # Target app menu bar: ký bằng Signing.xcconfig (team, identity, hardened runtime) và cấu hình runtime chung.
+  AppzApp:
+    configFiles:
+      Debug: Signing.xcconfig
+      Release: Signing.xcconfig
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        LD_RUNPATH_SEARCH_PATHS:
+          - $(inherited)
+          - "@executable_path/../Frameworks"

@@ -1,4 +1,6 @@
 import AppKit
+import AppzFoundation
+import AppzHotKey
 import Combine
 
 @MainActor
@@ -13,6 +15,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var clipboardManager = ClipboardManager()
     var clipboardHistoryStore: ClipboardHistoryStore!
     private let hotKeyCoordinator = AppHotKeyCoordinator()
+    private let frontAppTracker = AppzFrontmostAppTracker()
     private var actionCoordinator: AppActionCoordinator!
 
     /// Window manager handles panel setup and display
@@ -56,29 +59,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func setupWorkspaceObservers() {
-        rememberPasteTarget(NSWorkspace.shared.frontmostApplication)
-        NSWorkspace.shared.notificationCenter.addObserver(
-            self,
-            selector: #selector(handleWorkspaceAppActivated(_:)),
-            name: NSWorkspace.didActivateApplicationNotification,
-            object: nil
-        )
-    }
-
-    @objc private func handleWorkspaceAppActivated(_ notification: Notification) {
-        let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-        rememberPasteTarget(app)
-    }
-
-    private func rememberPasteTarget(_ app: NSRunningApplication?) {
-        guard let app,
-              app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
-              app.bundleIdentifier != Bundle.main.bundleIdentifier
-        else {
-            return
+        // Nhớ app ngoài gần nhất để Clipz dán vào đúng app đó.
+        frontAppTracker.onChange = { [weak self] app in
+            self?.clipzPasteTargetProcessIdentifier = app.processIdentifier
         }
-
-        clipzPasteTargetProcessIdentifier = app.processIdentifier
+        frontAppTracker.start()
     }
 
     private func setupStatusItem() {
@@ -281,9 +266,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             UserDefaults.standard.set(Double(clipboardPanel.frame.height), forKey: "clipboardPanelHeight")
         }
         windowManager.cancelAllAutoHideTasks()
-        HotKeyManager.shared.unregisterAll()
+        AppzGlobalHotKeyManager.shared.unregisterAll()
         NotificationCenter.default.removeObserver(self)
-        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        frontAppTracker.stop()
         NSApp.terminate(nil)
     }
 

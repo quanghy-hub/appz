@@ -10,7 +10,10 @@ public final class PermissionCoordinator: ObservableObject {
 
     @Published public private(set) var grantedStates: [String: Bool] = [:]
     @Published public private(set) var isMonitoring: Bool = false
-    @Published public private(set) var lastCheckTime: Date = .distantPast
+    /// Không @Published: đổi ở mỗi nhịp kiểm tra, publish sẽ bắt mọi view theo dõi vẽ lại dù quyền không đổi.
+    public private(set) var lastCheckTime: Date = .distantPast
+    /// Chu kỳ của vòng theo dõi đang chạy (nil khi không theo dõi).
+    private(set) var monitoringInterval: TimeInterval?
 
     public var onAllRequiredGranted: (() -> Void)?
     public var onPermissionsChanged: (() -> Void)?
@@ -78,7 +81,9 @@ public final class PermissionCoordinator: ObservableObject {
             }
         }
 
-        grantedStates = newStates
+        if newStates != grantedStates {
+            grantedStates = newStates
+        }
         lastCheckTime = Date()
 
         if changed, notifyIfChanged {
@@ -100,7 +105,12 @@ public final class PermissionCoordinator: ObservableObject {
     }
 
     public func startMonitoring(interval: TimeInterval = 1.0) {
-        guard monitoringTask == nil else { return }
+        if monitoringTask != nil {
+            // Đang theo dõi chậm hơn mức được yêu cầu (ví dụ vòng 2s sau khi đóng cửa sổ quyền) thì chạy lại nhanh hơn.
+            guard let current = monitoringInterval, interval < current else { return }
+            stopMonitoring()
+        }
+        monitoringInterval = interval
         isMonitoring = true
         let monitoringID = UUID()
         self.monitoringID = monitoringID
@@ -119,6 +129,7 @@ public final class PermissionCoordinator: ObservableObject {
             self.isMonitoring = false
             self.monitoringTask = nil
             self.monitoringID = nil
+            self.monitoringInterval = nil
         }
     }
 
@@ -126,6 +137,7 @@ public final class PermissionCoordinator: ObservableObject {
         monitoringTask?.cancel()
         monitoringTask = nil
         monitoringID = nil
+        monitoringInterval = nil
         isMonitoring = false
     }
 

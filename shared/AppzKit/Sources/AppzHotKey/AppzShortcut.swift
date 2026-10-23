@@ -53,6 +53,17 @@ public struct AppzShortcut: Codable, Hashable, Sendable, CustomStringConvertible
         modifiers.reduce(0) { $0 | $1.carbonFlag }
     }
 
+    /// Đăng ký được làm global hotkey mà không chiếm phím gõ thường: có phím thường và ít nhất một modifier
+    /// Carbon nhận (fn không tính vì RegisterEventHotKey bỏ qua nó).
+    public var isValidGlobalHotKey: Bool {
+        !keyLabel.isEmpty && modifiers.contains { $0 != .function }
+    }
+
+    /// Đọc chuỗi phím tắt đã lưu thành global hotkey; nil nếu không parse được hoặc không `isValidGlobalHotKey`.
+    public static func parseGlobalHotKey(_ rawValue: String) -> AppzShortcut? {
+        parse(rawValue).flatMap { $0.isValidGlobalHotKey ? $0 : nil }
+    }
+
     /// Phân tích cú pháp chuỗi phím tắt thành `AppzShortcut`
     public static func parse(_ rawValue: String) -> AppzShortcut? {
         let cleaned = rawValue

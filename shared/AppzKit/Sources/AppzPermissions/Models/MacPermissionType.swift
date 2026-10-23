@@ -1,3 +1,4 @@
+import AppzFoundation
 import Foundation
 
 public enum MacPermissionType: Hashable, Sendable {
@@ -9,13 +10,19 @@ public enum MacPermissionType: Hashable, Sendable {
     public var defaultSettingsURL: URL {
         switch self {
         case .accessibility:
-            return URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+            return SystemSettingsURLs.accessibility
         case .screenCapture:
-            return URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!
+            return SystemSettingsURLs.screenCapture
         case .inputMonitoring:
-            return URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!
+            return SystemSettingsURLs.inputMonitoring
         case .automation:
-            return URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!
+            return SystemSettingsURLs.automation
         }
+    }
+
+    /// Trạng thái hiện tại, đọc trực tiếp từ hệ thống qua `SystemPermissionChecker` (không cache).
+    /// Gọi được từ mọi luồng, kể cả event tap callback; UI nên dùng `PermissionCoordinator`.
+    public var isGranted: Bool {
+        SystemPermissionChecker().isGranted(for: self)
     }
 }

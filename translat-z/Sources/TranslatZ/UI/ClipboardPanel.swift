@@ -2,7 +2,7 @@ import AppKit
 import AppzUI
 import SwiftUI
 
-public final class ClipboardPanel: NSPanel {
+public final class ClipboardPanel: AppzPopupPanel {
     private let outsideClickDismissalMonitor = PanelOutsideClickDismissalMonitor()
     private let store: ClipboardHistoryStore
     private let clipboardManager: ClipboardManager
@@ -26,26 +26,10 @@ public final class ClipboardPanel: NSPanel {
         self.appSettings = appSettings
         self.pasteTargetProcessIdentifier = pasteTargetProcessIdentifier
 
-        super.init(
-            contentRect: contentRect,
-            styleMask: [.borderless, .nonactivatingPanel, .resizable],
-            backing: .buffered,
-            defer: false
-        )
-
-        level = .floating
-        isMovableByWindowBackground = true
-        backgroundColor = .clear
-        hasShadow = true
-        hidesOnDeactivate = false
-        isReleasedWhenClosed = false
+        super.init(contentRect: contentRect, resizable: true, movableByWindowBackground: true)
         minSize = NSSize(width: 360, height: 320)
 
         installContentView()
-    }
-
-    override public var canBecomeKey: Bool {
-        true
     }
 
     func updatePasteTargetProcessIdentifier(_ processIdentifier: pid_t?) {
