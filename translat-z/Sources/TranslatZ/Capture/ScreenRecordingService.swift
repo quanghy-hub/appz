@@ -54,12 +54,7 @@ public final class ScreenRecordingService {
             return .failed
         }
 
-        guard status == 0 else {
-            removeRecordingFile(at: outputURL)
-            return .cancelled
-        }
-
-        guard fileIsNonEmpty(outputURL) else {
+        guard status == 0, fileIsNonEmpty(outputURL) else {
             removeRecordingFile(at: outputURL)
             return .cancelled
         }

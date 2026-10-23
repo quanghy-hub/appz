@@ -122,7 +122,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let bundleID = bundle.bundleIdentifier ?? "missing"
         let executablePath = bundle.executableURL?.path ?? "missing"
         let bundlePath = bundle.bundleURL.path
-        tapMouseLog("Launch identity: bundleIdentifier=\(bundleID), bundlePath=\(bundlePath), executablePath=\(executablePath), accessibilityTrusted=\(MacPermissionType.accessibility.isGranted ? 1 : 0)")
+        tapMouseLog(
+            "Launch identity: bundleIdentifier=\(bundleID), bundlePath=\(bundlePath), executablePath=\(executablePath), accessibilityTrusted=\(MacPermissionType.accessibility.isGranted ? 1 : 0)"
+        )
         tapMouseLog("Launch signing: \(Self.signingSummary(for: bundle.bundleURL))")
     }
 

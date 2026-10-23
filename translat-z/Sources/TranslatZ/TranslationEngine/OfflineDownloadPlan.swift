@@ -33,7 +33,7 @@ enum OfflineDownloadPlan {
                 gz: false,
                 sha256: nil,
                 isText: false
-            ),
+            )
         ]
         // Model files for en-vi (mirrors PAIRS in gesture)
         list.append(Item(

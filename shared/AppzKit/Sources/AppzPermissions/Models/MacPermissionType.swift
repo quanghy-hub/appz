@@ -10,13 +10,13 @@ public enum MacPermissionType: Hashable, Sendable {
     public var defaultSettingsURL: URL {
         switch self {
         case .accessibility:
-            return SystemSettingsURLs.accessibility
+            SystemSettingsURLs.accessibility
         case .screenCapture:
-            return SystemSettingsURLs.screenCapture
+            SystemSettingsURLs.screenCapture
         case .inputMonitoring:
-            return SystemSettingsURLs.inputMonitoring
+            SystemSettingsURLs.inputMonitoring
         case .automation:
-            return SystemSettingsURLs.automation
+            SystemSettingsURLs.automation
         }
     }
 

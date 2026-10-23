@@ -1,6 +1,6 @@
 import AppzUI
-import TapMouseCore
 import SwiftUI
+import TapMouseCore
 
 struct SettingsMouseView: View {
     @ObservedObject var viewModel: SettingsViewModel
@@ -83,19 +83,30 @@ struct SettingsMouseView: View {
             AppzSettingsCard(title: "Button Click Actions", icon: "cursorarrow.click.2") {
                 VStack(spacing: 8) {
                     ForEach(ButtonTrigger.allCases, id: \.self) { trigger in
-                        let mapping = viewModel.config.buttonActions.mapping(button: button, trigger: trigger) ?? ButtonActionMapping(trigger: trigger)
+                        let mapping = viewModel.config.buttonActions
+                            .mapping(button: button, trigger: trigger) ?? ButtonActionMapping(trigger: trigger)
                         ButtonActionRowView(
                             trigger: trigger,
                             mapping: mapping,
                             toggleAction: { enabled in
                                 var newConfig = viewModel.config
-                                newConfig.buttonActions.upsertMapping(button: button, trigger: trigger, enabled: enabled, action: mapping.effectiveAction)
+                                newConfig.buttonActions.upsertMapping(
+                                    button: button,
+                                    trigger: trigger,
+                                    enabled: enabled,
+                                    action: mapping.effectiveAction
+                                )
                                 viewModel.config = newConfig
                             },
                             recordAction: {
                                 viewModel.showActionPicker { action in
                                     var newConfig = viewModel.config
-                                    newConfig.buttonActions.upsertMapping(button: button, trigger: trigger, enabled: action?.isExecutable == true, action: action)
+                                    newConfig.buttonActions.upsertMapping(
+                                        button: button,
+                                        trigger: trigger,
+                                        enabled: action?.isExecutable == true,
+                                        action: action
+                                    )
                                     viewModel.config = newConfig
                                 }
                             },
@@ -143,7 +154,12 @@ struct SettingsMouseView: View {
             recordAction: {
                 viewModel.showActionPicker { action in
                     var newConfig = viewModel.config
-                    newConfig.holdCombo.upsertMapping(primaryButton: primaryButton, secondary: input, enabled: action?.isExecutable == true, action: action)
+                    newConfig.holdCombo.upsertMapping(
+                        primaryButton: primaryButton,
+                        secondary: input,
+                        enabled: action?.isExecutable == true,
+                        action: action
+                    )
                     viewModel.config = newConfig
                 }
             },

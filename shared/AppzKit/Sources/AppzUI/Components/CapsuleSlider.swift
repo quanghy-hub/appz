@@ -15,7 +15,7 @@ public struct CapsuleSlider: View {
         step: Double = 1.0,
         accentColor: Color = .accentColor
     ) {
-        self._value = value
+        _value = value
         self.range = range
         self.step = step
         self.accentColor = accentColor

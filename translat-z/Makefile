@@ -1,6 +1,7 @@
 # TranslatZ Makefile: target chung (format, lint, build, run, generate, clean, hooks) ở ../shared/make/app.mk.
 
 APP := TranslatZ
+LINT_FORMAT_CHECK := 1
 
 include ../shared/make/app.mk
 

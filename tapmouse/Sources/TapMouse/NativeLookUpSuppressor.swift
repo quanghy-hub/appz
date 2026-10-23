@@ -93,10 +93,8 @@ final class NativeLookUpSuppressor {
         }
         pendingLock.unlock()
 
-        if isSuppressing {
-            if type == .leftMouseDown || type == .leftMouseDragged || type == .leftMouseUp {
-                return nil
-            }
+        if isSuppressing, type == .leftMouseDown || type == .leftMouseDragged || type == .leftMouseUp {
+            return nil
         }
 
         let fingerCount = max(

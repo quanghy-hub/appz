@@ -77,7 +77,7 @@ struct TranslationPanelSizer {
             options: [.usesLineFragmentOrigin, .usesFontLeading],
             attributes: [
                 .font: font,
-                .paragraphStyle: paragraphStyle,
+                .paragraphStyle: paragraphStyle
             ]
         )
         return ceil(bounds.height)

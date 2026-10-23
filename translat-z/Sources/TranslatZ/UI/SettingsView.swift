@@ -18,7 +18,7 @@ struct SettingsView: View {
                         String(localized: "settings.tab.translatz"),
                         String(localized: "settings.tab.clipz"),
                         String(localized: "settings.tab.api"),
-                        String(localized: "settings.tab.offline"),
+                        String(localized: "settings.tab.offline")
                     ],
                     icons: ["character.book.closed.fill", "doc.on.clipboard", "key", "wifi.slash"]
                 )

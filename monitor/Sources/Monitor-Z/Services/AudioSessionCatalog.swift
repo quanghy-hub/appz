@@ -84,9 +84,13 @@ actor AudioSessionCatalog {
             let ownerPID = ResponsibleAudioProcessResolver.ownerPID(for: pid)
 
             // NSRunningApplication must be accessed on MainActor
-            let appInfo: (bundleID: String?, name: String, isRegular: Bool)? = await MainActor.run {
+            let appInfo: RunningAppInfo? = await MainActor.run {
                 guard let app = NSRunningApplication(processIdentifier: ownerPID) else { return nil }
-                return (app.bundleIdentifier, app.localizedName ?? "PID \(ownerPID)", app.activationPolicy == .regular)
+                return RunningAppInfo(
+                    bundleID: app.bundleIdentifier,
+                    name: app.localizedName ?? "PID \(ownerPID)",
+                    isRegular: app.activationPolicy == .regular
+                )
             }
             guard let appInfo, appInfo.isRegular else {
                 continue
@@ -251,3 +255,10 @@ protocol AudioSessionProviding: Sendable {
 }
 
 extension AudioSessionCatalog: AudioSessionProviding {}
+
+/// Owner app details for an audio process, read on the MainActor.
+private struct RunningAppInfo: Sendable {
+    let bundleID: String?
+    let name: String
+    let isRegular: Bool
+}

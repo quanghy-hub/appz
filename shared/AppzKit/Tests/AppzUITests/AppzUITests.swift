@@ -1,12 +1,12 @@
-import Testing
 import AppKit
-@testable import AppzUI
 import AppzFoundation
+@testable import AppzUI
+import Testing
 
 @Suite("AppzUI Tests")
 struct AppzUITests {
     @Test
-    func testPanelFrameClampingCalculation() {
+    func panelFrameClampingCalculation() {
         let frame = PanelFrameClamping.clampedFrame(
             size: NSSize(width: 200, height: 100),
             near: NSPoint(x: 500, y: 500)
@@ -16,7 +16,7 @@ struct AppzUITests {
     }
 
     @Test @MainActor
-    func testPopupPanelConfiguration() {
+    func popupPanelConfiguration() {
         let rect = NSRect(x: 0, y: 0, width: 200, height: 100)
         let plain = AppzPopupPanel(contentRect: rect)
         #expect(plain.styleMask.contains(.nonactivatingPanel))
@@ -33,7 +33,7 @@ struct AppzUITests {
     }
 
     @Test
-    func testPanelMetricsDefaults() {
+    func panelMetricsDefaults() {
         #expect(AppzPanelMetrics.standardPopupWidth == 420)
         #expect(AppzPanelMetrics.compactPanelWidth == AppzPanelMetrics.standardPopupWidth)
         #expect(AppzPanelMetrics.utilityPanelWidth == AppzPanelMetrics.standardPopupWidth)
@@ -45,25 +45,25 @@ struct AppzUITests {
     // MARK: - AppzPanelMetrics consistency
 
     @Test
-    func testPanelMetricsStandardPopupSizeConsistency() {
+    func panelMetricsStandardPopupSizeConsistency() {
         #expect(AppzPanelMetrics.standardPopupSize.width == AppzPanelMetrics.standardPopupWidth)
         #expect(AppzPanelMetrics.standardPopupSize.height == AppzPanelMetrics.standardPopupHeight)
     }
 
     @Test
-    func testPanelMetricsCompactPanelSizeConsistency() {
+    func panelMetricsCompactPanelSizeConsistency() {
         #expect(AppzPanelMetrics.compactPanelSize.width == AppzPanelMetrics.compactPanelWidth)
         #expect(AppzPanelMetrics.compactPanelSize.height == AppzPanelMetrics.compactPanelHeight)
     }
 
     @Test
-    func testPanelMetricsUtilityPanelSizeConsistency() {
+    func panelMetricsUtilityPanelSizeConsistency() {
         #expect(AppzPanelMetrics.utilityPanelSize.width == AppzPanelMetrics.utilityPanelWidth)
         #expect(AppzPanelMetrics.utilityPanelSize.height == AppzPanelMetrics.utilityPanelHeight)
     }
 
     @Test
-    func testPanelMetricsAllPositive() {
+    func panelMetricsAllPositive() {
         #expect(AppzPanelMetrics.standardPopupWidth > 0)
         #expect(AppzPanelMetrics.standardPopupHeight > 0)
         #expect(AppzPanelMetrics.compactPanelWidth > 0)
@@ -81,26 +81,26 @@ struct AppzUITests {
     }
 
     @Test
-    func testPanelMetricsMinNotExceedFull() {
+    func panelMetricsMinNotExceedFull() {
         // Min sizes must not exceed their full counterparts
         #expect(AppzPanelMetrics.standardSettingsMinWidth <= AppzPanelMetrics.standardSettingsWidth)
         #expect(AppzPanelMetrics.standardSettingsMinHeight <= AppzPanelMetrics.standardSettingsHeight)
     }
 
     @Test
-    func testPanelMetricsPermissionWindowValues() {
+    func panelMetricsPermissionWindowValues() {
         #expect(AppzPanelMetrics.permissionWindowWidth == 520)
         #expect(AppzPanelMetrics.permissionWindowHeight == 440)
     }
 
     @Test
-    func testPanelMetricsShortcutRecorderValues() {
+    func panelMetricsShortcutRecorderValues() {
         #expect(AppzPanelMetrics.shortcutRecorderWidth == 360)
         #expect(AppzPanelMetrics.shortcutRecorderHeight == 160)
     }
 
     @Test
-    func testPanelMetricsActionSlotValues() {
+    func panelMetricsActionSlotValues() {
         #expect(AppzPanelMetrics.actionSlotWidth == 270)
         #expect(AppzPanelMetrics.actionSlotHeight == 28)
     }
@@ -108,7 +108,7 @@ struct AppzUITests {
     // MARK: - PanelFrameClamping pure logic (clampedFrameForPanel)
 
     @Test
-    func testClampedFrameForPanelPreservesSize() {
+    func clampedFrameForPanelPreservesSize() {
         // When the resulting frame fits within a large visible area it should keep the requested size
         let visibleArea = NSRect(x: 0, y: 0, width: 2560, height: 1440)
         let current = NSRect(x: 100, y: 100, width: 200, height: 100)
@@ -122,17 +122,25 @@ struct AppzUITests {
             width: proposed.width,
             height: proposed.height
         )
-        if next.maxX > visibleArea.maxX { next.origin.x = visibleArea.maxX - next.width }
-        if next.minX < visibleArea.minX { next.origin.x = visibleArea.minX }
-        if next.minY < visibleArea.minY { next.origin.y = visibleArea.minY }
-        if next.maxY > visibleArea.maxY { next.origin.y = visibleArea.maxY - next.height }
+        if next.maxX > visibleArea.maxX {
+            next.origin.x = visibleArea.maxX - next.width
+        }
+        if next.minX < visibleArea.minX {
+            next.origin.x = visibleArea.minX
+        }
+        if next.minY < visibleArea.minY {
+            next.origin.y = visibleArea.minY
+        }
+        if next.maxY > visibleArea.maxY {
+            next.origin.y = visibleArea.maxY - next.height
+        }
 
         #expect(next.width == proposed.width)
         #expect(next.height == proposed.height)
     }
 
     @Test
-    func testClampedFrameForPanelClampedToLeft() {
+    func clampedFrameForPanelClampedToLeft() {
         // A panel near the right edge should be clamped
         let visibleArea = NSRect(x: 0, y: 0, width: 1000, height: 800)
         let panelWidth: CGFloat = 300
@@ -140,36 +148,46 @@ struct AppzUITests {
         var next = NSRect(x: 800, y: 400, width: panelWidth, height: panelHeight)
 
         // Apply clamping logic
-        if next.maxX > visibleArea.maxX { next.origin.x = visibleArea.maxX - next.width }
-        if next.minX < visibleArea.minX { next.origin.x = visibleArea.minX }
+        if next.maxX > visibleArea.maxX {
+            next.origin.x = visibleArea.maxX - next.width
+        }
+        if next.minX < visibleArea.minX {
+            next.origin.x = visibleArea.minX
+        }
 
         #expect(next.maxX <= visibleArea.maxX)
         #expect(next.minX >= visibleArea.minX)
     }
 
     @Test
-    func testClampedFrameForPanelClampedToBottom() {
+    func clampedFrameForPanelClampedToBottom() {
         // Panel below screen should be pushed up
         let visibleArea = NSRect(x: 0, y: 0, width: 1000, height: 800)
         let panelWidth: CGFloat = 300
         let panelHeight: CGFloat = 200
         var next = NSRect(x: 100, y: -50, width: panelWidth, height: panelHeight)
 
-        if next.minY < visibleArea.minY { next.origin.y = visibleArea.minY }
-        if next.maxY > visibleArea.maxY { next.origin.y = visibleArea.maxY - next.height }
+        if next.minY < visibleArea.minY {
+            next.origin.y = visibleArea.minY
+        }
+        if next.maxY > visibleArea.maxY {
+            next.origin.y = visibleArea.maxY - next.height
+        }
 
         #expect(next.minY >= visibleArea.minY)
     }
 
     @Test
-    func testClampedFrameForPanelClampedToTop() {
+    func clampedFrameForPanelClampedToTop() {
         // Panel above screen should be pushed down
         let visibleArea = NSRect(x: 0, y: 0, width: 1000, height: 800)
         let panelWidth: CGFloat = 300
         let panelHeight: CGFloat = 200
         var next = NSRect(x: 100, y: 750, width: panelWidth, height: panelHeight)
 
-        if next.maxY > visibleArea.maxY { next.origin.y = visibleArea.maxY - next.height }
+        if next.maxY > visibleArea.maxY {
+            next.origin.y = visibleArea.maxY - next.height
+        }
 
         #expect(next.maxY <= visibleArea.maxY)
     }
@@ -177,7 +195,7 @@ struct AppzUITests {
     // MARK: - PanelFrameClamping.clampedFrame pure math
 
     @Test
-    func testClampedFrameNoClamping() {
+    func clampedFrameNoClamping() {
         // A small panel requested near the center of a large visible area should remain at its computed position
         let size = NSSize(width: 200, height: 100)
         let visible = NSRect(x: 0, y: 0, width: 2560, height: 1440)
@@ -198,7 +216,7 @@ struct AppzUITests {
     }
 
     @Test
-    func testClampedFrameCenteredNearTopLeftEdge() {
+    func clampedFrameCenteredNearTopLeftEdge() {
         // Point near (0,0) — panel should be pushed to stay inside visible area
         let size = NSSize(width: 300, height: 200)
         let visible = NSRect(x: 0, y: 0, width: 1000, height: 800)
@@ -216,7 +234,7 @@ struct AppzUITests {
     }
 
     @Test
-    func testClampedFrameCenteredNearBottomRightEdge() {
+    func clampedFrameCenteredNearBottomRightEdge() {
         // Point near bottom-right corner — panel should clamp within visible area
         let size = NSSize(width: 300, height: 200)
         let visible = NSRect(x: 0, y: 0, width: 1000, height: 800)
@@ -234,7 +252,7 @@ struct AppzUITests {
     }
 
     @Test
-    func testClampedFrameWithOwnerFramePreferRightOfOwner() {
+    func clampedFrameWithOwnerFramePreferRightOfOwner() {
         // When ownerFrame is provided and there's space to the right, panel should be placed right of owner
         let size = NSSize(width: 200, height: 100)
         let childOffset: CGFloat = 4
@@ -252,13 +270,13 @@ struct AppzUITests {
         origin.y = min(max(origin.y, visible.minY), visible.maxY - size.height)
 
         let result = NSRect(origin: origin, size: size)
-        #expect(result.minX >= owner.maxX + childOffset - 1)  // should be to the right of owner
+        #expect(result.minX >= owner.maxX + childOffset - 1) // should be to the right of owner
         #expect(result.minX >= visible.minX)
         #expect(result.maxX <= visible.maxX)
     }
 
     @Test
-    func testClampedFrameWithOwnerFrameNearRightEdge() {
+    func clampedFrameWithOwnerFrameNearRightEdge() {
         // Owner is near the right edge; panel flips to the left
         let size = NSSize(width: 300, height: 200)
         let childOffset: CGFloat = 4
@@ -281,7 +299,7 @@ struct AppzUITests {
     // MARK: - PanelFrameClamping.clampedFrame actual API (needs NSScreen)
 
     @Test
-    func testClampedFrameOutputSize() {
+    func clampedFrameOutputSize() {
         // The returned frame always has the requested size
         let size = NSSize(width: 200, height: 100)
         let point = NSPoint(x: 500, y: 500)
@@ -291,7 +309,7 @@ struct AppzUITests {
     }
 
     @Test
-    func testClampedFrameWithOwnerOutputSize() {
+    func clampedFrameWithOwnerOutputSize() {
         let size = NSSize(width: 300, height: 200)
         let point = NSPoint(x: 500, y: 500)
         let owner = NSRect(x: 400, y: 400, width: 100, height: 100)

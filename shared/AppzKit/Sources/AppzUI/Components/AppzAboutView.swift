@@ -36,12 +36,12 @@ public struct AppzAboutView: View {
             if let image = NSImage(named: appIconName) {
                 Image(nsImage: image)
                     .resizable()
-                    .aspectRatio(contentMode: .fit)
+                    .scaledToFit()
                     .frame(width: 80, height: 80)
             } else {
                 Image(systemName: "app.dashed")
                     .resizable()
-                    .aspectRatio(contentMode: .fit)
+                    .scaledToFit()
                     .frame(width: 80, height: 80)
                     .foregroundColor(.secondary)
             }

@@ -51,7 +51,7 @@ final class ConfigStoreTests: XCTestCase {
         try FileManager.default.createDirectory(at: tempURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try badData.write(to: tempURL)
         XCTAssertThrowsError(try store.load()) { error in
-            guard let storeError = error as? ConfigStoreError else { return XCTFail() }
+            guard let storeError = error as? ConfigStoreError else { return XCTFail("Expected ConfigStoreError, got \(error)") }
             if case let .decodeFailed(_, backupURL) = storeError {
                 // backup should exist if write succeeded
                 if let url = backupURL {
@@ -67,11 +67,11 @@ final class ConfigStoreTests: XCTestCase {
         let backupDir = tempURL.deletingLastPathComponent().appendingPathComponent("Backups", isDirectory: true)
         // create 45 fake backups
         try FileManager.default.createDirectory(at: backupDir, withIntermediateDirectories: true)
-        for i in 0 ..< 45 {
-            let url = backupDir.appendingPathComponent("config-test\(i).json")
+        for index in 0 ..< 45 {
+            let url = backupDir.appendingPathComponent("config-test\(index).json")
             try Data("{}".utf8).write(to: url)
             // stagger modification dates
-            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: Double(-i * 60))], ofItemAtPath: url.path)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: Double(-index * 60))], ofItemAtPath: url.path)
         }
         var modified = AppConfig.default
         modified.general.launchAtLogin = true

@@ -29,13 +29,15 @@ final class SeekSettings: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        self.shortcut = Self.loadShortcut(from: defaults)
-        self.smartPasteEnabled = defaults.object(forKey: Self.smartPasteKey) as? Bool ?? true
+        shortcut = Self.loadShortcut(from: defaults)
+        smartPasteEnabled = defaults.object(forKey: Self.smartPasteKey) as? Bool ?? true
     }
 
     private static func loadShortcut(from defaults: UserDefaults) -> AppzShortcut? {
         guard let data = defaults.data(forKey: shortcutKey) else { return defaultShortcut }
-        if data.isEmpty { return nil }
+        if data.isEmpty {
+            return nil
+        }
         return (try? JSONDecoder().decode(AppzShortcut.self, from: data)) ?? defaultShortcut
     }
 

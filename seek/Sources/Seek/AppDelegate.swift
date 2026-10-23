@@ -19,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         permissionCoordinator: permissionManager.coordinator
     )
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    func applicationDidFinishLaunching(_: Notification) {
         setUpStatusItem()
         viewModel.refreshIndex()
 

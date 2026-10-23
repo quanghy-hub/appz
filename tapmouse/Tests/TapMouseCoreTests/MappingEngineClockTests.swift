@@ -42,7 +42,8 @@ final class MappingEngineClockTests: XCTestCase {
         // second scroll: steps=2 threshold met, timePassed large (since last .distantPast) => execute
         // We'll assert at least one execute
         let decision = engine.handle(.scroll(.up), settings: settings)
-        XCTAssertTrue(decision == .executeAction(.catalogAction(actionId: "copy"), blockOriginalInput: true) || decision == .consumeButtonAction(blockOriginalInput: true))
+        XCTAssertTrue(decision == .executeAction(.catalogAction(actionId: "copy"), blockOriginalInput: true) || decision ==
+            .consumeButtonAction(blockOriginalInput: true))
     }
 
     func testSecondaryResolutionUsesClock() {

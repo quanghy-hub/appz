@@ -1,5 +1,5 @@
-import TapMouseCore
 import SwiftUI
+import TapMouseCore
 
 struct SettingsEdgeView: View {
     @ObservedObject var viewModel: SettingsViewModel
@@ -116,7 +116,8 @@ struct SettingsEdgeView: View {
             canRun: canRun,
             toggleAction: { shouldEnable in
                 let current = viewModel.config.trackpad.mapping(for: gesture)
-                let action = current?.effectiveAction?.isExecutable == true ? current?.effectiveAction : TrackpadGestureCatalog.defaultAction(for: gesture)
+                let action = current?.effectiveAction?.isExecutable == true ? current?.effectiveAction : TrackpadGestureCatalog
+                    .defaultAction(for: gesture)
 
                 if shouldEnable, !canRun {
                     viewModel.showInlineError("\(gesture.displayName) is saved in the profile, but the selected capture mode cannot run it yet.")
@@ -125,7 +126,7 @@ struct SettingsEdgeView: View {
                 if shouldEnable, canRun, action?.isExecutable != true {
                     // No action yet: open picker so user can set it up instead of blocking.
                     viewModel.showActionPicker { chosenAction in
-                        guard let chosenAction = chosenAction, chosenAction.isExecutable else { return }
+                        guard let chosenAction, chosenAction.isExecutable else { return }
                         var updatedConfig = viewModel.config
                         updatedConfig.trackpad.upsertMapping(
                             gesture: gesture,
@@ -147,7 +148,7 @@ struct SettingsEdgeView: View {
             },
             recordAction: {
                 viewModel.showActionPicker { action in
-                    guard let action = action, action.isExecutable else { return }
+                    guard let action, action.isExecutable else { return }
                     var newConfig = viewModel.config
                     newConfig.trackpad.upsertMapping(
                         gesture: gesture,
@@ -157,7 +158,10 @@ struct SettingsEdgeView: View {
                     viewModel.config = newConfig
 
                     if !canRun {
-                        viewModel.showInlineError("\(gesture.displayName) now shows the selected action, but it stays disabled because the selected capture mode cannot run it yet.")
+                        viewModel
+                            .showInlineError(
+                                "\(gesture.displayName) now shows the selected action, but it stays disabled because the selected capture mode cannot run it yet."
+                            )
                     }
                 }
             },

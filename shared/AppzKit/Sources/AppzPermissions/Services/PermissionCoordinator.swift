@@ -118,18 +118,17 @@ public final class PermissionCoordinator: ObservableObject {
         monitoringTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
-                guard !Task.isCancelled else { break }
-                guard let self = self else { break }
-                self.checkPermissions(notifyIfChanged: true)
-                if self.allRequiredGranted {
+                guard !Task.isCancelled, let self else { break }
+                checkPermissions(notifyIfChanged: true)
+                if allRequiredGranted {
                     break
                 }
             }
             guard let self, self.monitoringID == monitoringID else { return }
-            self.isMonitoring = false
-            self.monitoringTask = nil
+            isMonitoring = false
+            monitoringTask = nil
             self.monitoringID = nil
-            self.monitoringInterval = nil
+            monitoringInterval = nil
         }
     }
 

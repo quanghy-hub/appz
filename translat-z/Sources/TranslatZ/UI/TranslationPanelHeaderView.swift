@@ -51,10 +51,10 @@ struct TranslationPanelHeaderView: View {
     private var engineMenu: some View {
         Menu {
             ForEach(manager.availableEngines, id: \.self) { engine in
-                Button(action: {
+                Button {
                     manager.activeEngineName = engine
                     onEngineChange()
-                }) {
+                } label: {
                     HStack {
                         Text(engine)
                         if manager.activeEngineName == engine {

@@ -16,7 +16,7 @@ open class AppzFloatingPanel: NSPanel {
             width: AppzPanelMetrics.standardPopupWidth,
             height: AppzPanelMetrics.standardPopupHeight
         ),
-        enableOutsideClickDismiss: Bool = true
+        enableOutsideClickDismiss _: Bool = true
     ) {
         super.init(
             contentRect: contentRect,

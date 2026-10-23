@@ -1,9 +1,9 @@
-import Testing
-import Foundation
 import AppKit
-import Combine
-@testable import AppzPermissions
 import AppzFoundation
+@testable import AppzPermissions
+import Combine
+import Foundation
+import Testing
 
 final class MockPermissionChecker: PermissionChecking, @unchecked Sendable {
     var states: [MacPermissionType: Bool] = [:]
@@ -21,14 +21,20 @@ final class MockPermissionChecker: PermissionChecking, @unchecked Sendable {
 @Suite("AppzPermissions Tests")
 struct AppzPermissionsTests {
     @Test @MainActor
-    func testCoordinatorInitialStateAndGrantedLogic() {
+    func coordinatorInitialStateAndGrantedLogic() {
         let mock = MockPermissionChecker()
         mock.states[.accessibility] = true
         mock.states[.screenCapture] = false
 
         let items = [
             PermissionItem(type: .accessibility, title: "Accessibility", description: "Test", iconSystemName: "hand.raised", isRequired: true),
-            PermissionItem(type: .screenCapture, title: "Screen Recording", description: "Test", iconSystemName: "rectangle.dashed.badge.record", isRequired: true)
+            PermissionItem(
+                type: .screenCapture,
+                title: "Screen Recording",
+                description: "Test",
+                iconSystemName: "rectangle.dashed.badge.record",
+                isRequired: true
+            )
         ]
 
         let coordinator = PermissionCoordinator(
@@ -52,7 +58,7 @@ struct AppzPermissionsTests {
     }
 
     @Test @MainActor
-    func testFasterMonitoringRequestRestartsSlowerLoop() {
+    func fasterMonitoringRequestRestartsSlowerLoop() {
         let coordinator = makeMissingAccessibilityCoordinator().coordinator
         coordinator.stopMonitoring()
 
@@ -69,7 +75,7 @@ struct AppzPermissionsTests {
     }
 
     @Test @MainActor
-    func testUnchangedCheckDoesNotPublish() {
+    func unchangedCheckDoesNotPublish() {
         let (coordinator, mock) = makeMissingAccessibilityCoordinator()
         coordinator.stopMonitoring()
         var changes = 0
@@ -98,7 +104,7 @@ struct AppzPermissionsTests {
     }
 
     @Test @MainActor
-    func testClosingPermissionWindowKeepsMonitoringOnlyWhileMissing() {
+    func closingPermissionWindowKeepsMonitoringOnlyWhileMissing() {
         let mock = MockPermissionChecker()
         mock.states[.accessibility] = false
         let coordinator = PermissionCoordinator(
@@ -119,7 +125,7 @@ struct AppzPermissionsTests {
     }
 
     @Test @MainActor
-    func testRequestPermissionDelegatesToChecker() {
+    func requestPermissionDelegatesToChecker() {
         let mock = MockPermissionChecker()
         let items = [
             PermissionItem(type: .accessibility, title: "Accessibility", description: "Test", iconSystemName: "hand.raised")
@@ -138,7 +144,7 @@ struct AppzPermissionsTests {
     // MARK: - MacPermissionType defaultSettingsURL
 
     @Test
-    func testMacPermissionTypeSettingsURLs() {
+    func macPermissionTypeSettingsURLs() {
         #expect(MacPermissionType.accessibility.defaultSettingsURL.absoluteString.contains("Privacy_Accessibility"))
         #expect(MacPermissionType.screenCapture.defaultSettingsURL.absoluteString.contains("Privacy_ScreenCapture"))
         #expect(MacPermissionType.inputMonitoring.defaultSettingsURL.absoluteString.contains("Privacy_ListenEvent"))
@@ -148,12 +154,12 @@ struct AppzPermissionsTests {
     }
 
     @Test
-    func testIsGrantedMatchesSystemChecker() {
+    func isGrantedMatchesSystemChecker() {
         #expect(MacPermissionType.accessibility.isGranted == SystemPermissionChecker().isGranted(for: .accessibility))
     }
 
     @Test
-    func testMacPermissionTypeHashEquality() {
+    func macPermissionTypeHashEquality() {
         #expect(MacPermissionType.accessibility == MacPermissionType.accessibility)
         #expect(MacPermissionType.screenCapture == MacPermissionType.screenCapture)
         #expect(MacPermissionType.inputMonitoring == MacPermissionType.inputMonitoring)
@@ -162,14 +168,14 @@ struct AppzPermissionsTests {
     }
 
     @Test
-    func testMacPermissionTypeHashInequality() {
+    func macPermissionTypeHashInequality() {
         #expect(MacPermissionType.accessibility != MacPermissionType.screenCapture)
         #expect(MacPermissionType.inputMonitoring != MacPermissionType.accessibility)
         #expect(MacPermissionType.automation(bundleIdentifier: "com.a") != MacPermissionType.automation(bundleIdentifier: "com.b"))
     }
 
     @Test
-    func testMacPermissionTypeUsableAsHashKey() {
+    func macPermissionTypeUsableAsHashKey() {
         var dict: [MacPermissionType: String] = [:]
         dict[.accessibility] = "a"
         dict[.screenCapture] = "b"
@@ -184,7 +190,7 @@ struct AppzPermissionsTests {
     // MARK: - PermissionItem
 
     @Test
-    func testPermissionItemDefaultID() {
+    func permissionItemDefaultID() {
         let item = PermissionItem(type: .accessibility, title: "A", description: "B", iconSystemName: "icon")
         #expect(!item.id.isEmpty)
         // Default id is String(describing: type)
@@ -192,37 +198,39 @@ struct AppzPermissionsTests {
     }
 
     @Test
-    func testPermissionItemCustomID() {
+    func permissionItemCustomID() {
         let item = PermissionItem(id: "my-custom-id", type: .screenCapture, title: "Screen", description: "Desc", iconSystemName: "icon")
         #expect(item.id == "my-custom-id")
     }
 
     @Test
-    func testPermissionItemDefaultIsRequired() {
+    func permissionItemDefaultIsRequired() {
         // isRequired defaults to true
         let item = PermissionItem(type: .accessibility, title: "A", description: "B", iconSystemName: "icon")
         #expect(item.isRequired == true)
     }
 
     @Test
-    func testPermissionItemOptional() {
+    func permissionItemOptional() {
         let item = PermissionItem(type: .screenCapture, title: "Screen", description: "Optional", iconSystemName: "icon", isRequired: false)
         #expect(item.isRequired == false)
     }
 
     @Test
-    func testPermissionItemProperties() {
+    func permissionItemProperties() {
         let item = PermissionItem(type: .inputMonitoring, title: "Input", description: "Monitor keys", iconSystemName: "keyboard")
         #expect(item.type == .inputMonitoring)
         #expect(item.title == "Input")
         #expect(item.description == "Monitor keys")
         #expect(item.iconSystemName == "keyboard")
     }
+}
 
+extension AppzPermissionsTests {
     // MARK: - PermissionCoordinator - allRequiredGranted with optional items
 
     @Test @MainActor
-    func testCoordinatorOptionalItemDoesNotBlockAllRequired() {
+    func coordinatorOptionalItemDoesNotBlockAllRequired() {
         let mock = MockPermissionChecker()
         mock.states[.accessibility] = true
         mock.states[.screenCapture] = false
@@ -244,7 +252,7 @@ struct AppzPermissionsTests {
     }
 
     @Test @MainActor
-    func testCoordinatorAllRequiredGrantedWithNoItems() {
+    func coordinatorAllRequiredGrantedWithNoItems() {
         let mock = MockPermissionChecker()
         let coordinator = PermissionCoordinator(
             appIdentity: AppIdentity(name: "TestApp", iconSystemName: "app"),
@@ -257,7 +265,7 @@ struct AppzPermissionsTests {
     }
 
     @Test @MainActor
-    func testCoordinatorGrantedStatesArePopulated() {
+    func coordinatorGrantedStatesArePopulated() {
         let mock = MockPermissionChecker()
         mock.states[.accessibility] = true
         mock.states[.screenCapture] = false
@@ -279,7 +287,7 @@ struct AppzPermissionsTests {
     }
 
     @Test @MainActor
-    func testCoordinatorCheckPermissionsUpdatesGrantedStates() {
+    func coordinatorCheckPermissionsUpdatesGrantedStates() {
         let mock = MockPermissionChecker()
         mock.states[.accessibility] = false
 
@@ -302,7 +310,7 @@ struct AppzPermissionsTests {
     }
 
     @Test @MainActor
-    func testCoordinatorOnPermissionsChangedCallback() {
+    func coordinatorOnPermissionsChangedCallback() {
         let mock = MockPermissionChecker()
         mock.states[.accessibility] = false
 
@@ -327,7 +335,7 @@ struct AppzPermissionsTests {
     }
 
     @Test @MainActor
-    func testCoordinatorOnAllRequiredGrantedCallback() {
+    func coordinatorOnAllRequiredGrantedCallback() {
         let mock = MockPermissionChecker()
         mock.states[.accessibility] = false
 
@@ -351,7 +359,7 @@ struct AppzPermissionsTests {
     }
 
     @Test @MainActor
-    func testCoordinatorOnAllRequiredGrantedNotFiredWhenStillMissing() {
+    func coordinatorOnAllRequiredGrantedNotFiredWhenStillMissing() {
         let mock = MockPermissionChecker()
         mock.states[.accessibility] = false
         mock.states[.screenCapture] = false
@@ -378,7 +386,7 @@ struct AppzPermissionsTests {
     }
 
     @Test @MainActor
-    func testCoordinatorIsGrantedForTypePassesThroughToChecker() {
+    func coordinatorIsGrantedForTypePassesThroughToChecker() {
         let mock = MockPermissionChecker()
         mock.states[.accessibility] = true
         mock.states[.screenCapture] = false
@@ -394,7 +402,7 @@ struct AppzPermissionsTests {
     }
 
     @Test @MainActor
-    func testCoordinatorRequestMultipleTypes() {
+    func coordinatorRequestMultipleTypes() {
         let mock = MockPermissionChecker()
         let items = [
             PermissionItem(type: .accessibility, title: "A", description: "", iconSystemName: "a"),
@@ -417,7 +425,7 @@ struct AppzPermissionsTests {
     // MARK: - AppIdentity
 
     @Test
-    func testAppIdentityDefaultSubtitle() {
+    func appIdentityDefaultSubtitle() {
         let identity = AppIdentity(name: "TestApp", iconSystemName: "app")
         #expect(identity.name == "TestApp")
         #expect(!identity.subtitle.isEmpty)
@@ -425,7 +433,7 @@ struct AppzPermissionsTests {
     }
 
     @Test
-    func testAppIdentityCustomSubtitle() {
+    func appIdentityCustomSubtitle() {
         let identity = AppIdentity(name: "TestApp", subtitle: "Custom subtitle", iconSystemName: "app")
         #expect(identity.subtitle == "Custom subtitle")
     }

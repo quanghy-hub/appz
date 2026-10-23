@@ -41,7 +41,7 @@ public final class AppzGlobalHotKeyManager {
         nextHotKeyID += 1
 
         let eventHotKeyID = EventHotKeyID(
-            signature: OSType(0x41505A4B), // 'APZK'
+            signature: OSType(0x4150_5A4B), // 'APZK'
             id: hotKeyID
         )
 
@@ -123,7 +123,7 @@ public final class AppzGlobalHotKeyManager {
         eventHandlerInstalled = true
     }
 
-    fileprivate func dispatchHotKey(id: UInt32) {
+    private func dispatchHotKey(id: UInt32) {
         if let item = registeredHotKeys[id] {
             item.action()
         }

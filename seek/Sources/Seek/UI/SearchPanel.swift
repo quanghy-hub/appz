@@ -11,12 +11,18 @@ final class SearchPanel: AppzFloatingPanel {
         isReleasedWhenClosed = false
     }
 
-    override var canBecomeKey: Bool { true }
+    override var canBecomeKey: Bool {
+        true
+    }
 
-    override var canBecomeMain: Bool { false }
+    override var canBecomeMain: Bool {
+        false
+    }
 
     override func resignKey() {
         super.resignKey()
-        if isVisible { dismiss() }
+        if isVisible {
+            dismiss()
+        }
     }
 }

@@ -19,9 +19,9 @@ struct AccessibilityPermissionBanner: View {
 
             Spacer()
 
-            Button(action: {
+            Button {
                 PermissionWindowController.shared.show()
-            }) {
+            } label: {
                 Text("Cấp quyền")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundColor(.accentColor)

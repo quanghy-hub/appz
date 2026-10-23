@@ -130,7 +130,13 @@ public let defaultSystemControlActions: [any ActionExecutable] = [
         detail: "Switch between macOS Light and Dark appearance.",
         script: "tell application \"System Events\" to tell appearance preferences to set dark mode to not dark mode"
     ),
-    AppleScriptAction(id: "empty_trash", name: "Empty Trash", category: .system, detail: "Empty the macOS Finder Trash.", script: "tell application \"Finder\" to empty trash"),
+    AppleScriptAction(
+        id: "empty_trash",
+        name: "Empty Trash",
+        category: .system,
+        detail: "Empty the macOS Finder Trash.",
+        script: "tell application \"Finder\" to empty trash"
+    ),
     AppleScriptAction(
         id: "show_notification_center",
         name: "Show Notification Center",
@@ -167,7 +173,13 @@ public let defaultSystemControlActions: [any ActionExecutable] = [
         end tell
         """
     ),
-    AppleScriptAction(id: "sleep_mac", name: "Sleep Mac", category: .system, detail: "Put your Mac to sleep immediately.", script: "tell application \"Finder\" to sleep"),
+    AppleScriptAction(
+        id: "sleep_mac",
+        name: "Sleep Mac",
+        category: .system,
+        detail: "Put your Mac to sleep immediately.",
+        script: "tell application \"Finder\" to sleep"
+    ),
     AppleScriptAction(
         id: "start_screen_saver",
         name: "Start Screen Saver",
@@ -192,8 +204,20 @@ public let defaultSystemControlActions: [any ActionExecutable] = [
         appPath: "/System/Applications/Utilities/Screenshot.app"
     ),
     OpenSystemAppAction(id: "launchpad", name: "Launchpad", category: .macOSGestures, appPath: "/System/Applications/Launchpad.app"),
-    OpenSystemAppAction(id: "siri", name: "Siri", category: .system, detail: "Activate Siri voice assistant.", appPath: "/System/Applications/Siri.app"),
+    OpenSystemAppAction(
+        id: "siri",
+        name: "Siri",
+        category: .system,
+        detail: "Activate Siri voice assistant.",
+        appPath: "/System/Applications/Siri.app"
+    ),
 
     // Shell script Actions
-    ShellScriptAction(id: "turn_off_display", name: "Turn Off Display", category: .system, detail: "Turn off the display immediately without sleeping the Mac.", command: "pmset displaysleepnow")
+    ShellScriptAction(
+        id: "turn_off_display",
+        name: "Turn Off Display",
+        category: .system,
+        detail: "Turn off the display immediately without sleeping the Mac.",
+        command: "pmset displaysleepnow"
+    )
 ]

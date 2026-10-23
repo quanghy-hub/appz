@@ -25,7 +25,8 @@ final class MouseScrollSettingsTests: XCTestCase {
     }
 
     func testLegacyHorizontalActionPixelsDecode() throws {
-        let json = #"{"invertWheelDirection":false,"verticalScrollMode":"macOSAccelerated","verticalScrollLines":3,"verticalScrollPixels":48,"horizontalActionPixels":77}"#
+        let json = #"{"invertWheelDirection":false,"verticalScrollMode":"macOSAccelerated","#
+            + #""verticalScrollLines":3,"verticalScrollPixels":48,"horizontalActionPixels":77}"#
         let decoded = try JSONDecoder().decode(MouseScrollSettings.self, from: Data(json.utf8))
         XCTAssertEqual(decoded.horizontalScrollPixels, 77)
     }

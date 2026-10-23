@@ -1,7 +1,7 @@
 import AppKit
 import AppzUI
-import TapMouseCore
 import SwiftUI
+import TapMouseCore
 
 enum SettingsSection: Int {
     case mouse

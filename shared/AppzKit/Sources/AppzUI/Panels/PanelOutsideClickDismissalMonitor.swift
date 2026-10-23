@@ -41,5 +41,4 @@ public final class PanelOutsideClickDismissalMonitor {
             self.globalMonitor = nil
         }
     }
-
 }

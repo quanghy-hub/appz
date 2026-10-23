@@ -18,7 +18,9 @@ enum AppMatcher {
 
         return scored
             .sorted { lhs, rhs in
-                if lhs.score != rhs.score { return lhs.score > rhs.score }
+                if lhs.score != rhs.score {
+                    return lhs.score > rhs.score
+                }
                 if lhs.entry.name.count != rhs.entry.name.count {
                     return lhs.entry.name.count < rhs.entry.name.count
                 }
@@ -35,14 +37,24 @@ enum AppMatcher {
     }
 
     private static func score(_ needle: String, _ text: String) -> Int {
-        if text == needle { return 1000 }
-        if text.hasPrefix(needle) { return 800 }
+        if text == needle {
+            return 1000
+        }
+        if text.hasPrefix(needle) {
+            return 800
+        }
 
         let words = text.split { $0 == " " || $0 == "-" || $0 == "_" || $0 == "." }
-        let initials = String(words.compactMap { $0.first })
-        if initials.hasPrefix(needle) { return 600 }
-        if words.contains(where: { $0.hasPrefix(needle) }) { return 500 }
-        if text.contains(needle) { return 300 }
+        let initials = String(words.compactMap(\.first))
+        if initials.hasPrefix(needle) {
+            return 600
+        }
+        if words.contains(where: { $0.hasPrefix(needle) }) {
+            return 500
+        }
+        if text.contains(needle) {
+            return 300
+        }
         return isSubsequence(needle, of: text) ? 100 : 0
     }
 

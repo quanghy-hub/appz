@@ -13,44 +13,44 @@ public enum AppzKeyModifier: String, CaseIterable, Codable, Hashable, Sendable {
     /// Ký hiệu chuẩn macOS (⌘, ⌥, ⌃, ⇧, 🌐)
     public var symbol: String {
         switch self {
-        case .command: return "⌘"
-        case .option: return "⌥"
-        case .control: return "⌃"
-        case .shift: return "⇧"
-        case .function: return "fn"
+        case .command: "⌘"
+        case .option: "⌥"
+        case .control: "⌃"
+        case .shift: "⇧"
+        case .function: "fn"
         }
     }
 
     /// Tên hiển thị người dùng
     public var displayName: String {
         switch self {
-        case .command: return "Command"
-        case .option: return "Option"
-        case .control: return "Control"
-        case .shift: return "Shift"
-        case .function: return "Function"
+        case .command: "Command"
+        case .option: "Option"
+        case .control: "Control"
+        case .shift: "Shift"
+        case .function: "Function"
         }
     }
 
     /// Carbon modifier flag tương ứng
     public var carbonFlag: UInt32 {
         switch self {
-        case .command: return UInt32(cmdKey)
-        case .option: return UInt32(optionKey)
-        case .control: return UInt32(controlKey)
-        case .shift: return UInt32(shiftKey)
-        case .function: return 0
+        case .command: UInt32(cmdKey)
+        case .option: UInt32(optionKey)
+        case .control: UInt32(controlKey)
+        case .shift: UInt32(shiftKey)
+        case .function: 0
         }
     }
 
     /// NSEvent.ModifierFlags tương ứng
     public var nsEventFlag: NSEvent.ModifierFlags {
         switch self {
-        case .command: return .command
-        case .option: return .option
-        case .control: return .control
-        case .shift: return .shift
-        case .function: return .function
+        case .command: .command
+        case .option: .option
+        case .control: .control
+        case .shift: .shift
+        case .function: .function
         }
     }
 }

@@ -212,9 +212,14 @@ final class EventTapController {
             NSWorkspace.screensDidSleepNotification,
             NSWorkspace.screensDidWakeNotification
         ]
+        // Observer chạy trên main queue, cùng luồng với mọi truy cập khác của EventTapController (như MainQueue).
+        let reset: () -> Void = { [weak self] in
+            self?.resetInputState()
+        }
+        nonisolated(unsafe) let resetOnMain = reset
         for name in notifications {
-            let obs = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                self?.resetInputState()
+            let obs = center.addObserver(forName: name, object: nil, queue: .main) { _ in
+                resetOnMain()
             }
             workspaceObservers.append(obs)
         }
@@ -251,61 +256,14 @@ final class EventTapController {
         }
 
         if type == .leftMouseDragged || type == .rightMouseDragged || type == .otherMouseDragged {
-            let button: MouseButton
-            switch type {
-            case .leftMouseDragged:
-                button = .left
-            case .rightMouseDragged:
-                button = .right
-            default:
-                let buttonNumber = event.getIntegerValueField(.mouseEventButtonNumber)
-                button = MouseButton(rawValue: Int(buttonNumber)) ?? .middle
-            }
-            if let session = activeSessions[button] {
-                guard !PressGestureExclusion.blocks(
-                    incoming: .drag,
-                    dragForwarded: session.dragForwarded,
-                    comboConsumed: session.state == .consumedByCombo,
-                    longHoldFired: session.longHoldFired
-                ) else {
-                    // Combo/Long Hold đã chiếm cú bấm → drag này thuộc về app, nuốt
-                    return nil
-                }
-                if session.dragForwarded {
-                    session.lastActivity = Date()
-                    return Unmanaged.passUnretained(event)
-                }
-                // Chưa công nhận drag: chỉ post native down khi di chuyển THẬT
-                // vượt ngưỡng. Rung tay nhỏ khi giữ B1 (khi nghiêng wheel) không
-                // được mở menu sớm → mỗi cú chỉ ra một kết quả (drag→menu, B2→combo).
-                let downLocation = session.nativeDownEvent.location
-                let distance = hypot(event.location.x - downLocation.x, event.location.y - downLocation.y)
-                guard distance >= TapMouseConstants.dragActivationDistance else {
-                    return nil
-                }
-                session.didDrag = true
-                session.dragForwarded = true
-                session.lastActivity = Date()
-                postNativeDown(session.nativeDownEvent)
-                return Unmanaged.passUnretained(event)
-            }
-            if mappingEngine.activePrimaryButton == button || activeSessions[button] != nil
-                || mappingEngine.isConsumedSecondary(button)
-            {
-                // DOWN của nút này đã bị combo nuốt → dragged cũng phải nuốt (I1).
-                // Nếu lọt dragged mà nuốt UP, app kẹt drag mồ côi chỉ Esc mới hủy.
-                return nil
-            }
-            return Unmanaged.passUnretained(event)
+            return handleDragged(type: type, event: event)
         }
 
-        if type == .scrollWheel {
-            if event.isDiscreteMouseWheelScroll {
-                if mouseScrollSettings.invertWheelDirection {
-                    event.reverseMouseWheelVerticalDirection()
-                }
-                event.applyVerticalScrollSettings(mouseScrollSettings)
+        if type == .scrollWheel, event.isDiscreteMouseWheelScroll {
+            if mouseScrollSettings.invertWheelDirection {
+                event.reverseMouseWheelVerticalDirection()
             }
+            event.applyVerticalScrollSettings(mouseScrollSettings)
         }
 
         guard let mappingEvent = MappingEvent(cgEventType: type, event: event) else {
@@ -317,6 +275,56 @@ final class EventTapController {
         }
 
         return process(mappingEvent, event: event)
+    }
+
+    /// Sự kiện kéo chuột: thuộc về session của nút (nuốt, chuyển tiếp, hoặc mở drag native khi vượt ngưỡng).
+    private func handleDragged(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        let button: MouseButton
+        switch type {
+        case .leftMouseDragged:
+            button = .left
+        case .rightMouseDragged:
+            button = .right
+        default:
+            let buttonNumber = event.getIntegerValueField(.mouseEventButtonNumber)
+            button = MouseButton(rawValue: Int(buttonNumber)) ?? .middle
+        }
+        if let session = activeSessions[button] {
+            guard !PressGestureExclusion.blocks(
+                incoming: .drag,
+                dragForwarded: session.dragForwarded,
+                comboConsumed: session.state == .consumedByCombo,
+                longHoldFired: session.longHoldFired
+            ) else {
+                // Combo/Long Hold đã chiếm cú bấm → drag này thuộc về app, nuốt
+                return nil
+            }
+            if session.dragForwarded {
+                session.lastActivity = Date()
+                return Unmanaged.passUnretained(event)
+            }
+            // Chưa công nhận drag: chỉ post native down khi di chuyển THẬT
+            // vượt ngưỡng. Rung tay nhỏ khi giữ B1 (khi nghiêng wheel) không
+            // được mở menu sớm → mỗi cú chỉ ra một kết quả (drag→menu, B2→combo).
+            let downLocation = session.nativeDownEvent.location
+            let distance = hypot(event.location.x - downLocation.x, event.location.y - downLocation.y)
+            guard distance >= TapMouseConstants.dragActivationDistance else {
+                return nil
+            }
+            session.didDrag = true
+            session.dragForwarded = true
+            session.lastActivity = Date()
+            postNativeDown(session.nativeDownEvent)
+            return Unmanaged.passUnretained(event)
+        }
+        if mappingEngine.activePrimaryButton == button || activeSessions[button] != nil
+            || mappingEngine.isConsumedSecondary(button)
+        {
+            // DOWN của nút này đã bị combo nuốt → dragged cũng phải nuốt (I1).
+            // Nếu lọt dragged mà nuốt UP, app kẹt drag mồ côi chỉ Esc mới hủy.
+            return nil
+        }
+        return Unmanaged.passUnretained(event)
     }
 
     func process(_ mappingEvent: MappingEvent, event: CGEvent) -> Unmanaged<CGEvent>? {

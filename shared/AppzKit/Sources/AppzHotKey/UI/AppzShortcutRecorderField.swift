@@ -8,22 +8,22 @@ public struct AppzShortcutRecorderField: View {
     private let placeholder: String
 
     public init(shortcut: Binding<AppzShortcut?>, placeholder: String = "Nhấn để gán phím...") {
-        self._shortcut = shortcut
+        _shortcut = shortcut
         self.placeholder = placeholder
     }
 
     public var body: some View {
-        Button(action: {
+        Button {
             if recorder.isRecording {
                 recorder.stopRecording(notify: false)
             } else {
                 recorder.startRecording { newShortcut in
                     if let newShortcut {
-                        self.shortcut = newShortcut
+                        shortcut = newShortcut
                     }
                 }
             }
-        }) {
+        } label: {
             HStack(spacing: 6) {
                 if recorder.isRecording {
                     Circle()

@@ -11,7 +11,13 @@ final class MockTranslationEngine: TranslationEngine {
 
     init(name: String = "Mock", stubResult: TranslationResult? = nil) {
         self.name = name
-        self.stubResult = stubResult ?? TranslationResult(text: "mock translated", sourceText: "hello", sourceLanguage: .english, targetLanguage: .vietnamese, engineName: name)
+        self.stubResult = stubResult ?? TranslationResult(
+            text: "mock translated",
+            sourceText: "hello",
+            sourceLanguage: .english,
+            targetLanguage: .vietnamese,
+            engineName: name
+        )
     }
 
     func translate(text: String, from: Language, to: Language) async throws -> TranslationResult {

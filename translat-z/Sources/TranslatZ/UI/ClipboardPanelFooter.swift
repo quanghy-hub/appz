@@ -8,7 +8,7 @@ struct ClipboardPanelFooter: View {
         VStack(spacing: 0) {
             Divider()
             HStack {
-                Button(action: { store.clearUnpinned() }) {
+                Button { store.clearUnpinned() } label: {
                     Image(systemName: "trash")
                         .font(.system(size: 12))
                 }

@@ -54,10 +54,8 @@ public final class OfflineTranslator: TranslationEngine {
 
     private func performLocalTranslation(text: String, from: Language, to: Language) async throws -> String? {
         // 1. Try Apple Translation framework on macOS 15+ if language pack available (best quality, truly offline)
-        if #available(macOS 15, *) {
-            if let apple = try? await translateWithApple(text: text, from: from, to: to) {
-                return apple
-            }
+        if #available(macOS 15, *), let apple = try? await translateWithApple(text: text, from: from, to: to) {
+            return apple
         }
         // 2. Try bundled phrasebook (instant, deterministic)
         if let phrase = OfflinePhrasebook.translate(text) {
@@ -91,8 +89,11 @@ extension OfflineTranslator {
         if let phrase = OfflinePhrasebook.translate(text) {
             return TranslationResult(text: phrase, sourceText: text, sourceLanguage: from, targetLanguage: to, engineName: name + " (phrasebook)")
         }
-        guard await store.isReady(), store.isPairSupported(source: from, target: to) else { return nil }
-        guard let str = try? await tryTranslateWithBudget(text: text, from: from, to: to), !str.isEmpty else { return nil }
+        guard await store.isReady(), store.isPairSupported(source: from, target: to), let str = try? await tryTranslateWithBudget(
+            text: text,
+            from: from,
+            to: to
+        ), !str.isEmpty else { return nil }
         return TranslationResult(text: str, sourceText: text, sourceLanguage: from, targetLanguage: to, engineName: name)
     }
 }

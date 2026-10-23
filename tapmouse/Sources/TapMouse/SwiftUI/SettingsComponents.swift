@@ -1,6 +1,6 @@
 import AppzUI
-import TapMouseCore
 import SwiftUI
+import TapMouseCore
 
 // MARK: - ActionCardView
 
@@ -239,7 +239,7 @@ struct RowActionSlotView: View {
 struct MappingRowView: View {
     let secondary: SecondaryInput
     let mapping: SecondaryMapping
-    let toggleAction: (Bool) -> Void
+    let toggleAction: @MainActor (Bool) -> Void
     let recordAction: () -> Void
     let clearAction: () -> Void
 
@@ -270,7 +270,7 @@ struct MappingRowView: View {
 struct ButtonActionRowView: View {
     let trigger: ButtonTrigger
     let mapping: ButtonActionMapping
-    let toggleAction: (Bool) -> Void
+    let toggleAction: @MainActor (Bool) -> Void
     let recordAction: () -> Void
     let clearAction: () -> Void
 
@@ -303,7 +303,7 @@ struct TrackpadGestureRowView: View {
     let mapping: TrackpadGestureMapping
     let captureMode: TrackpadCaptureMode
     let canRun: Bool
-    let toggleAction: (Bool) -> Void
+    let toggleAction: @MainActor (Bool) -> Void
     let recordAction: () -> Void
     let clearAction: () -> Void
 
@@ -325,7 +325,7 @@ struct TrackpadGestureRowView: View {
 
             Spacer()
 
-            if mapping.enabled && !canRun {
+            if mapping.enabled, !canRun {
                 Text("Needs Private Raw Touch")
                     .font(.system(size: 11))
                     .foregroundColor(.orange)

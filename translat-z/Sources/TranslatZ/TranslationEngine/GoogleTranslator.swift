@@ -25,7 +25,7 @@ public class GoogleTranslator: TranslationEngine {
             URLQueryItem(name: "sl", value: from.googleCode),
             URLQueryItem(name: "tl", value: to.googleCode),
             URLQueryItem(name: "dt", value: "t"),
-            URLQueryItem(name: "q", value: text),
+            URLQueryItem(name: "q", value: text)
         ]
 
         guard let url = components.url else {

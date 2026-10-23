@@ -463,9 +463,12 @@ func checkDefaultTrackpadGesturesExistWithMacOSPresets() {
         }
     }
 
-    precondition(settings.mapping(for: TrackpadGestureID(fingerCount: .three, kind: .swipeUp))?.effectiveAction == .catalogAction(actionId: "mission_control"))
-    precondition(settings.mapping(for: TrackpadGestureID(fingerCount: .three, kind: .swipeLeft))?.effectiveAction == .catalogAction(actionId: "switch_space_left"))
-    precondition(settings.mapping(for: TrackpadGestureID(fingerCount: .one, kind: .forceClick))?.effectiveAction == .catalogAction(actionId: "lookup"))
+    precondition(settings.mapping(for: TrackpadGestureID(fingerCount: .three, kind: .swipeUp))?
+        .effectiveAction == .catalogAction(actionId: "mission_control"))
+    precondition(settings.mapping(for: TrackpadGestureID(fingerCount: .three, kind: .swipeLeft))?
+        .effectiveAction == .catalogAction(actionId: "switch_space_left"))
+    precondition(settings.mapping(for: TrackpadGestureID(fingerCount: .one, kind: .forceClick))?
+        .effectiveAction == .catalogAction(actionId: "lookup"))
     precondition(TrackpadGestureID(fingerCount: .one, kind: .tap).nativeDefault?.displayName == "macOS Tap to Click")
     precondition(TrackpadGestureID(fingerCount: .two, kind: .tap).nativeDefault?.displayName == "macOS Secondary Click")
     precondition(TrackpadGestureID(fingerCount: .four, kind: .swipeUp).nativeDefault?.action == .catalogAction(actionId: "mission_control"))

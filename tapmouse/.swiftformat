@@ -2,7 +2,7 @@
 --linebreaks lf
 --semicolons inline-only
 --header strip
---trailing-commas never
+--max-width 150
 --wrap-arguments preserve
 --wrap-collections preserve
 

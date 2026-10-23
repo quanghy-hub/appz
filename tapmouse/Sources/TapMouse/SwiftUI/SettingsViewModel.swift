@@ -1,6 +1,6 @@
 import AppKit
-import TapMouseCore
 import SwiftUI
+import TapMouseCore
 
 @MainActor
 final class SettingsViewModel: ObservableObject {
@@ -25,7 +25,12 @@ final class SettingsViewModel: ObservableObject {
 
     private var isCommittingLocalChange = false
 
-    init(config: AppConfig, actionRunner: ActionRunner, trackpadGestureController: TrackpadGestureController?, onChange: @escaping (AppConfig) -> Void) {
+    init(
+        config: AppConfig,
+        actionRunner: ActionRunner,
+        trackpadGestureController: TrackpadGestureController?,
+        onChange: @escaping (AppConfig) -> Void
+    ) {
         self.config = config
         self.actionRunner = actionRunner
         self.trackpadGestureController = trackpadGestureController

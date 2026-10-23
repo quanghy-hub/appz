@@ -4,10 +4,10 @@ import Testing
 
 @Suite("MenuBarIconGenerator Tests")
 struct MenuBarIconGeneratorTests {
-    @Test("Generate icon returns non nil image")
-    func generateIconReturnsNonNil() {
+    @Test("Generate icon returns a non-empty image")
+    func generateIconReturnsNonEmptyImage() {
         let image = MenuBarIconGenerator.generateIcon(text: "Test")
-        #expect(image != nil)
+        #expect(image.size.width > 0 && image.size.height > 0)
     }
 
     @Test("Generate icon is template")

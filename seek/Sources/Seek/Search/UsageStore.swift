@@ -9,7 +9,7 @@ final class UsageStore {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        self.counts = defaults.dictionary(forKey: Self.key) as? [String: Int] ?? [:]
+        counts = defaults.dictionary(forKey: Self.key) as? [String: Int] ?? [:]
     }
 
     func recordLaunch(_ entry: AppEntry) {

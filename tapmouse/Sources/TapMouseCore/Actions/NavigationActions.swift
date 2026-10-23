@@ -33,8 +33,22 @@ public let defaultNavigationActions: [any ActionExecutable] = [
     PredefinedShortcutAction(id: "page_down", name: "Page Down", category: .navigation, modifiers: [], keyCode: 121, keyLabel: "Page Down"),
     PredefinedShortcutAction(id: "home", name: "Home", category: .navigation, modifiers: [], keyCode: 115, keyLabel: "Home"),
     PredefinedShortcutAction(id: "end", name: "End", category: .navigation, modifiers: [], keyCode: 119, keyLabel: "End"),
-    PredefinedShortcutAction(id: "scroll_top", name: "Scroll to Top", category: .navigation, modifiers: [.command, .function], keyCode: 126, keyLabel: "Up"),
-    PredefinedShortcutAction(id: "scroll_bottom", name: "Scroll to Bottom", category: .navigation, modifiers: [.command, .function], keyCode: 125, keyLabel: "Down"),
+    PredefinedShortcutAction(
+        id: "scroll_top",
+        name: "Scroll to Top",
+        category: .navigation,
+        modifiers: [.command, .function],
+        keyCode: 126,
+        keyLabel: "Up"
+    ),
+    PredefinedShortcutAction(
+        id: "scroll_bottom",
+        name: "Scroll to Bottom",
+        category: .navigation,
+        modifiers: [.command, .function],
+        keyCode: 125,
+        keyLabel: "Down"
+    ),
     ScrollAction(id: "scroll_left", name: "Scroll Left", detail: "Post a horizontal scroll event to the active app.", direction: -1),
     ScrollAction(id: "scroll_right", name: "Scroll Right", detail: "Post a horizontal scroll event to the active app.", direction: 1)
 ]

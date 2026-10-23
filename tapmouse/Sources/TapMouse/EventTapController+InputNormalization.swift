@@ -1,6 +1,6 @@
 import AppKit
-import CoreGraphics
 import ApplicationServices
+import CoreGraphics
 import Darwin
 import Foundation
 import TapMouseCore

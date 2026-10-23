@@ -51,7 +51,7 @@ enum OfflinePhrasebook {
         "welcome": "chào mừng",
         "today": "hôm nay",
         "tomorrow": "ngày mai",
-        "yesterday": "hôm qua",
+        "yesterday": "hôm qua"
     ]
 
     static func translate(_ text: String) -> String? {

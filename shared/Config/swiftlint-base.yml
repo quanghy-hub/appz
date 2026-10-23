@@ -47,3 +47,4 @@ cyclomatic_complexity:
 
 disabled_rules:
   - todo
+  - opening_brace # Handled by SwiftFormat (braces after multiline conditions)

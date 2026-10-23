@@ -1,6 +1,6 @@
 import AppzFoundation
-import TapMouseCore
 import SwiftUI
+import TapMouseCore
 
 struct SettingsTuningView: View {
     @ObservedObject var viewModel: SettingsViewModel
@@ -52,9 +52,9 @@ struct SettingsTuningView: View {
     }
 
     private func tuningSummaryCard(title: String, value: String, hint: String, group: SettingsDetailGroup) -> some View {
-        Button(action: {
+        Button {
             viewModel.selectedSettingsDetailGroup = group
-        }) {
+        } label: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.system(size: 14, weight: .bold))
@@ -390,7 +390,7 @@ struct DebouncedIntField: View {
     @Binding var value: Int
     let range: ClosedRange<Int>
     var step: Int = 1
-    var suffix: String? = nil
+    var suffix: String?
 
     @State private var text: String = ""
     @FocusState private var isFocused: Bool
@@ -408,12 +408,12 @@ struct DebouncedIntField: View {
                 .onSubmit {
                     commitValue()
                 }
-                .onChange(of: isFocused) { focused in
+                .onChange(of: isFocused) { _, focused in
                     if !focused {
                         commitValue()
                     }
                 }
-                .onChange(of: text) { _ in
+                .onChange(of: text) {
                     guard isFocused else { return }
                     debounceWorkItem?.cancel()
                     let item = DispatchWorkItem {
@@ -441,7 +441,7 @@ struct DebouncedIntField: View {
         .onAppear {
             text = "\(value)"
         }
-        .onChange(of: value) { newValue in
+        .onChange(of: value) { _, newValue in
             if !isFocused {
                 text = "\(newValue)"
             }
@@ -450,7 +450,7 @@ struct DebouncedIntField: View {
 
     private func commitValue() {
         debounceWorkItem?.cancel()
-        if let num = Int(text.filter { $0.isNumber }) {
+        if let num = Int(text.filter(\.isNumber)) {
             let clamped = min(max(num, range.lowerBound), range.upperBound)
             if value != clamped {
                 value = clamped

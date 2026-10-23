@@ -9,6 +9,7 @@ final class SearchViewModel: ObservableObject {
     @Published var query: String = "" {
         didSet { updateResults() }
     }
+
     @Published private(set) var results: [AppEntry] = []
     @Published var selectedIndex: Int = 0
     var onLaunched: (() -> Void)?

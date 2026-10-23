@@ -42,7 +42,8 @@ public class YoudaoTranslator: TranslationEngine {
                 let google = GoogleTranslator()
                 let googleResult = try await google.translate(text: text, from: from, to: to)
 
-                let notice = "\n\n(Free Youdao does not support English-Vietnamese, so Google was used automatically. Add an App ID & Key in Settings to use Youdao.)"
+                let notice = "\n\n(Free Youdao does not support English-Vietnamese, so Google was used automatically. "
+                    + "Add an App ID & Key in Settings to use Youdao.)"
 
                 return TranslationResult(
                     id: googleResult.id,
@@ -89,7 +90,7 @@ public class YoudaoTranslator: TranslationEngine {
             URLQueryItem(name: "salt", value: salt),
             URLQueryItem(name: "sign", value: sign),
             URLQueryItem(name: "signType", value: "v3"),
-            URLQueryItem(name: "curtime", value: curtime),
+            URLQueryItem(name: "curtime", value: curtime)
         ]
 
         request.httpBody = components.percentEncodedQuery?.data(using: .utf8)
@@ -129,7 +130,7 @@ public class YoudaoTranslator: TranslationEngine {
         components.queryItems = [
             URLQueryItem(name: "q", value: text),
             URLQueryItem(name: "num", value: "1"),
-            URLQueryItem(name: "doctype", value: "json"),
+            URLQueryItem(name: "doctype", value: "json")
         ]
 
         guard let url = components.url else {

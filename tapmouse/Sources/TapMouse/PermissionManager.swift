@@ -4,8 +4,8 @@ import AppzPermissions
 import Combine
 import Foundation
 import IOKit
-import TapMouseCore
 import SwiftUI
+import TapMouseCore
 
 /// Centralized manager for macOS system permissions required by TapMouse.
 /// Uses the shared AppzPermissions engine under the hood.

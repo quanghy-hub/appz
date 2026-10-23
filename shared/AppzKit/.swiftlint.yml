@@ -1,0 +1,9 @@
+# Luật chung ở ../Config/swiftlint-base.yml; ở đây chỉ khai báo đường dẫn của package.
+parent_config: ../Config/swiftlint-base.yml
+
+included:
+  - Sources
+  - Tests
+
+excluded:
+  - .build

@@ -10,7 +10,9 @@ extension ActionRunner {
         let accessibilityTrusted = MacPermissionType.accessibility.isGranted
         let eventLocation = currentMouseEventLocation()
         let delta = horizontalScrollDelta(direction: direction)
-        log("ActionRunner posting horizontal scroll: \(label), deltaX=\(delta.value), horizontalMode=\(mouseScrollSettings.horizontalScrollMode.rawValue), location=\(eventLocation), target=\(describeApplication(frontmostAfterActivation)), accessibilityTrusted=\(accessibilityTrusted ? 1 : 0)")
+        log(
+            "ActionRunner posting horizontal scroll: \(label), deltaX=\(delta.value), horizontalMode=\(mouseScrollSettings.horizontalScrollMode.rawValue), location=\(eventLocation), target=\(describeApplication(frontmostAfterActivation)), accessibilityTrusted=\(accessibilityTrusted ? 1 : 0)"
+        )
 
         guard let event = makeHorizontalScrollEvent(delta: delta, location: eventLocation, label: label) else {
             return

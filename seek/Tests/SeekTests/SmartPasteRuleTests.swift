@@ -1,6 +1,6 @@
 import AppKit
-import Testing
 @testable import Seek
+import Testing
 
 @Suite("SmartPasteRule")
 struct SmartPasteRuleTests {

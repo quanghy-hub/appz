@@ -20,7 +20,7 @@ public class MyMemoryTranslator: TranslationEngine {
         var components = URLComponents(string: "https://api.mymemory.translated.net/get")
         components?.queryItems = [
             URLQueryItem(name: "q", value: text),
-            URLQueryItem(name: "langpair", value: "\(from.myMemoryCode)|\(to.myMemoryCode)"),
+            URLQueryItem(name: "langpair", value: "\(from.myMemoryCode)|\(to.myMemoryCode)")
         ]
 
         guard let url = components?.url else {

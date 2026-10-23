@@ -24,7 +24,12 @@ final class MenuBarItemManager {
 
         let menu = NSMenu()
         menu.addItem(configuredMenuItem(title: "Settings...", action: #selector(AppDelegate.showSettings), keyEquivalent: ",", target: target))
-        let permissionItem = configuredMenuItem(title: "Permissions Setup...", action: #selector(AppDelegate.showPermissionsWindow), keyEquivalent: "", target: target)
+        let permissionItem = configuredMenuItem(
+            title: "Permissions Setup...",
+            action: #selector(AppDelegate.showPermissionsWindow),
+            keyEquivalent: "",
+            target: target
+        )
         menu.addItem(permissionItem)
         self.permissionMenuItem = permissionItem
         let pauseItem = NSMenuItem(title: "Pause", action: #selector(AppDelegate.togglePause), keyEquivalent: "p")

@@ -25,11 +25,11 @@ public enum PressGestureExclusion {
     ) -> Bool {
         switch incoming {
         case .drag:
-            return comboConsumed || longHoldFired
+            comboConsumed || longHoldFired
         case .combo:
-            return dragForwarded || longHoldFired
+            dragForwarded || longHoldFired
         case .longHold:
-            return dragForwarded || comboConsumed
+            dragForwarded || comboConsumed
         }
     }
 

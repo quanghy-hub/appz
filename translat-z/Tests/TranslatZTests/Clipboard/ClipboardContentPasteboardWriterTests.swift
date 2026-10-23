@@ -23,7 +23,7 @@ final class ClipboardContentPasteboardWriterTests: XCTestCase {
         let didWrite = ClipboardContentPasteboardWriter.write(
             [
                 .fileURL(first, isDirectory: false),
-                .fileURL(second, isDirectory: false),
+                .fileURL(second, isDirectory: false)
             ],
             to: pasteboard
         )
@@ -41,7 +41,7 @@ final class ClipboardContentPasteboardWriterTests: XCTestCase {
         let didWrite = ClipboardContentPasteboardWriter.write(
             [
                 .image(first, first.pngDataForTest),
-                .image(second, second.pngDataForTest),
+                .image(second, second.pngDataForTest)
             ],
             to: pasteboard
         )
@@ -71,7 +71,7 @@ final class ClipboardContentPasteboardWriterTests: XCTestCase {
         let contents: [ClipboardContent] = [
             .text("Line 1"),
             .text("Line 2"),
-            .text("Line 3"),
+            .text("Line 3")
         ]
         let pasteboard = NSPasteboard.withUniqueName()
         let success = ClipboardContentPasteboardWriter.write(contents, to: pasteboard)

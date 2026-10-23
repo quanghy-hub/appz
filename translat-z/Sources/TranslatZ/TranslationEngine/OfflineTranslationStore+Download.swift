@@ -1,10 +1,10 @@
 import Foundation
 
 @MainActor
-extension OfflineTranslationStore {
+public extension OfflineTranslationStore {
     // MARK: - Download
 
-    public func startDownload() {
+    func startDownload() {
         guard downloadTask == nil else { return }
         // Prevent starting if already ready
         if status.state == .downloading {
@@ -16,13 +16,13 @@ extension OfflineTranslationStore {
         }
     }
 
-    public func cancelDownload() {
+    func cancelDownload() {
         downloadTask?.cancel()
         downloadTask = nil
         setStatus { $0.state = .idle; $0.label = ""; $0.error = "" }
     }
 
-    func performDownload() async {
+    internal func performDownload() async {
         setStatus { $0.state = .downloading; $0.step = 0; $0.totalSteps = OfflineDownloadPlan.totalSteps; $0.label = ""; $0.error = "" }
         readyCache = nil
 
@@ -101,7 +101,7 @@ extension OfflineTranslationStore {
         downloadTask = nil
     }
 
-    public func removeModel() async {
+    func removeModel() async {
         downloadTask?.cancel()
         downloadTask = nil
         for key in OfflineDownloadPlan.requiredKeys {

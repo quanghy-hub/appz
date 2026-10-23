@@ -79,7 +79,9 @@ extension RawTouchTrackpadRecognizer {
             movementExceededTapSlop = true
             pendingLongPressTask?.cancel()
             pendingLongPressTask = nil
-            tapMouseLog("Raw touch left tap zone: centroidMovement=\(String(format: "%.3f", movement)), fingerMovement=\(String(format: "%.3f", maxFingerDisplacement)), threshold=\(String(format: "%.3f", tapMovementThreshold)), peak=\(peakFingerCount)")
+            tapMouseLog(
+                "Raw touch left tap zone: centroidMovement=\(String(format: "%.3f", movement)), fingerMovement=\(String(format: "%.3f", maxFingerDisplacement)), threshold=\(String(format: "%.3f", tapMovementThreshold)), peak=\(peakFingerCount)"
+            )
         }
 
         fireSpecialPositionSwipeIfNeeded(contacts: frame.contacts)

@@ -202,8 +202,7 @@ public final class PanelWindowManager {
         translationPanelAutoHideGeneration += 1
         let generation = translationPanelAutoHideGeneration
         let seconds = appSettings.translationPanelAutoHideSeconds
-        guard seconds > 0 else { return }
-        guard !isTranslationPanelHovered else { return }
+        guard seconds > 0, !isTranslationPanelHovered else { return }
 
         translationPanelAutoHideTask = Task { [weak self] in
             do {
@@ -215,8 +214,7 @@ public final class PanelWindowManager {
             guard !Task.isCancelled else { return }
 
             await MainActor.run {
-                guard self?.translationPanelAutoHideGeneration == generation else { return }
-                guard self?.isTranslationPanelHovered != true else { return }
+                guard self?.translationPanelAutoHideGeneration == generation, self?.isTranslationPanelHovered != true else { return }
                 self?.isTranslationPanelHovered = false
                 self?.panel?.orderOut(nil)
             }

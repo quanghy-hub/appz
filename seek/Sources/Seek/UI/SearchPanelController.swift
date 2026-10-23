@@ -18,7 +18,9 @@ final class SearchPanelController {
     private var panelWidth: CGFloat = 680
     private var topY: CGFloat = 0
 
-    var isVisible: Bool { panel.isVisible }
+    var isVisible: Bool {
+        panel.isVisible
+    }
 
     init(viewModel: SearchViewModel) {
         self.viewModel = viewModel

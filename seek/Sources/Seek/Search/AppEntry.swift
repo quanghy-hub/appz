@@ -12,6 +12,6 @@ struct AppEntry: Identifiable, Hashable, Sendable {
         self.fileName = fileName
         self.url = url
         self.bundleID = bundleID
-        self.id = bundleID ?? url.path
+        id = bundleID ?? url.path
     }
 }

@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 public struct AppzSettingsRow<Control: View>: View {
     public var title: String
@@ -21,7 +21,7 @@ public struct AppzSettingsRow<Control: View>: View {
 
     public var body: some View {
         HStack(spacing: 12) {
-            if let icon = icon, !icon.isEmpty {
+            if let icon, !icon.isEmpty {
                 Image(systemName: icon)
                     .font(.system(size: 13))
                     .foregroundColor(.secondary)
@@ -32,7 +32,7 @@ public struct AppzSettingsRow<Control: View>: View {
                 Text(title)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.primary)
-                if let subtitle = subtitle, !subtitle.isEmpty {
+                if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
                         .font(.system(size: 10))
                         .foregroundColor(.secondary)

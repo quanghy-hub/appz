@@ -1,7 +1,7 @@
 import AppzHotKey
 import Foundation
-import Testing
 @testable import Seek
+import Testing
 
 @MainActor
 @Suite("SeekSettings")
@@ -10,7 +10,7 @@ struct SeekSettingsTests {
 
     private func makeDefaults() throws -> (name: String, defaults: UserDefaults) {
         let name = "seek.tests.\(UUID().uuidString)"
-        return (name, try #require(UserDefaults(suiteName: name)))
+        return try (name, #require(UserDefaults(suiteName: name)))
     }
 
     @Test func freshDefaultsUseDefaultShortcut() throws {

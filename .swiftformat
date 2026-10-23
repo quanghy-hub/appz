@@ -3,3 +3,4 @@
 --swiftversion 6.0
 --indent 4
 --trim-whitespace always
+--trailing-commas never

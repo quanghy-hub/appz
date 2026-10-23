@@ -32,8 +32,8 @@ enum ResponsibleAudioProcessResolver {
         // Use MAXCOMLEN (16) for short name, but allow larger buffer for full name
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         if proc_name(pid, &buffer, UInt32(buffer.count)) > 0 {
-            let name = String(cString: buffer)
-            if !name.isEmpty {
+            let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+            if let name = String(bytes: bytes, encoding: .utf8), !name.isEmpty {
                 return name
             }
         }

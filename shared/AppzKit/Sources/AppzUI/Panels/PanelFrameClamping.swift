@@ -54,10 +54,18 @@ public enum PanelFrameClamping: Sendable {
             width: proposedSize.width,
             height: proposedSize.height
         )
-        if next.maxX > visible.maxX { next.origin.x = visible.maxX - next.width }
-        if next.minX < visible.minX { next.origin.x = visible.minX }
-        if next.minY < visible.minY { next.origin.y = visible.minY }
-        if next.maxY > visible.maxY { next.origin.y = visible.maxY - next.height }
+        if next.maxX > visible.maxX {
+            next.origin.x = visible.maxX - next.width
+        }
+        if next.minX < visible.minX {
+            next.origin.x = visible.minX
+        }
+        if next.minY < visible.minY {
+            next.origin.y = visible.minY
+        }
+        if next.maxY > visible.maxY {
+            next.origin.y = visible.maxY - next.height
+        }
         return next
     }
 
@@ -72,9 +80,13 @@ public enum PanelFrameClamping: Sendable {
         let width = min(size.width, visible.width)
         let height = min(size.height, visible.height)
         var x = mouseLocation.x + xOffset
-        if x + width > visible.maxX { x = mouseLocation.x - width - xOffset }
+        if x + width > visible.maxX {
+            x = mouseLocation.x - width - xOffset
+        }
         var y = mouseLocation.y - height - yOffset
-        if y < visible.minY { y = mouseLocation.y + yOffset }
+        if y < visible.minY {
+            y = mouseLocation.y + yOffset
+        }
         x = min(max(x, visible.minX), visible.maxX - width)
         y = min(max(y, visible.minY), visible.maxY - height)
         return NSRect(x: x, y: y, width: width, height: height)

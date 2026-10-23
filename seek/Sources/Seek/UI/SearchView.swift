@@ -31,7 +31,11 @@ struct SearchView: View {
                         )
                         .contentShape(Rectangle())
                         .onTapGesture { viewModel.launch(entry) }
-                        .onHover { if $0 { viewModel.selectedIndex = index } }
+                        .onHover {
+                            if $0 {
+                                viewModel.selectedIndex = index
+                            }
+                        }
                     }
                 }
                 .padding(6)
@@ -48,7 +52,9 @@ struct SearchView: View {
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .onAppear { isFocused = true }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
-            if note.object is SearchPanel { isFocused = true }
+            if note.object is SearchPanel {
+                isFocused = true
+            }
         }
     }
 }
@@ -87,8 +93,12 @@ private struct SearchRow: View {
     private var parentPath: String {
         let path = entry.url.deletingLastPathComponent().path
         let home = NSHomeDirectory()
-        if path == home { return "~" }
-        if path.hasPrefix(home + "/") { return "~" + String(path.dropFirst(home.count)) }
+        if path == home {
+            return "~"
+        }
+        if path.hasPrefix(home + "/") {
+            return "~" + String(path.dropFirst(home.count))
+        }
         return path
     }
 }

@@ -115,13 +115,7 @@ final class ButtonClickActionRecognizer {
         let doubleClickAction = activeAction(button: button, trigger: .doubleClick)
         let singleClickAction = activeAction(button: button, trigger: .singleClick)
 
-        let isDrag: Bool
-        if let downLoc = state.downLocation {
-            let dist = hypot(event.location.x - downLoc.x, event.location.y - downLoc.y)
-            isDrag = dist > maximumBounceDistance
-        } else {
-            isDrag = false
-        }
+        let isDrag = isDragRelease(state, at: event.location)
 
         if !isDrag,
            let firstClickUpDate = state.firstClickUpDate,
@@ -140,23 +134,18 @@ final class ButtonClickActionRecognizer {
         state.firstClickUpDate = isDrag ? nil : now
         state.firstClickUpLocation = isDrag ? nil : event.location
         if !isDrag, doubleClickAction != nil {
-            if let singleClickAction {
-                let workItem = DispatchWorkItem { [weak self] in
+            // Chờ hết cửa sổ double-click: chạy single nếu có gán, không thì phát lại click gốc.
+            let workItem = DispatchWorkItem { [weak self] in
+                if let singleClickAction {
                     self?.fireSingleClick(button: button, action: singleClickAction)
-                }
-                state.pendingSingleClick?.cancel()
-                state.pendingSingleClick = workItem
-                states[button] = state
-                DispatchQueue.main.asyncAfter(deadline: .now() + doubleClickWindow, execute: workItem)
-            } else {
-                let workItem = DispatchWorkItem { [weak self] in
+                } else {
                     self?.replayNativeSingleClickIfStillPending(button)
                 }
-                state.pendingSingleClick?.cancel()
-                state.pendingSingleClick = workItem
-                states[button] = state
-                DispatchQueue.main.asyncAfter(deadline: .now() + doubleClickWindow, execute: workItem)
             }
+            state.pendingSingleClick?.cancel()
+            state.pendingSingleClick = workItem
+            states[button] = state
+            DispatchQueue.main.asyncAfter(deadline: .now() + doubleClickWindow, execute: workItem)
         } else {
             states[button] = ButtonState()
             if let singleClickAction {
@@ -169,6 +158,12 @@ final class ButtonClickActionRecognizer {
         }
 
         return true
+    }
+
+    /// UP cách vị trí DOWN xa hơn ngưỡng chống rung thì coi là thả sau khi kéo, không tính là click.
+    private func isDragRelease(_ state: ButtonState, at location: CGPoint) -> Bool {
+        guard let downLocation = state.downLocation else { return false }
+        return hypot(location.x - downLocation.x, location.y - downLocation.y) > maximumBounceDistance
     }
 
     func cancel(button: MouseButton) {

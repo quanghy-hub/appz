@@ -46,7 +46,7 @@ struct ClipboardPanelHeader: View {
     }
 
     private func screenToolButton(_ tool: ClipboardScreenTool) -> some View {
-        Button(action: { runScreenTool(tool) }) {
+        Button { runScreenTool(tool) } label: {
             ZStack {
                 Image(systemName: tool.systemImage)
                     .font(.system(size: 13, weight: .semibold))

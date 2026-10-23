@@ -82,7 +82,7 @@ struct UIDebugCaptureView: View {
     }
 
     private func captureButton(_ source: UIDebugCaptureSource) -> some View {
-        Button(action: { captureUI(from: source) }) {
+        Button { captureUI(from: source) } label: {
             Label(source.toolbarTitle, systemImage: source.systemImage)
         }
         .disabled(isCapturing)

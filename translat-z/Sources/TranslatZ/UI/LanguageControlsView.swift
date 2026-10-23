@@ -12,11 +12,11 @@ struct LanguageControlsView: View {
                 Toggle("Auto detect", isOn: $manager.autoDetectLanguage)
                 Divider()
                 ForEach(Language.allCases, id: \.self) { language in
-                    Button(action: {
+                    Button {
                         manager.autoDetectLanguage = false
                         manager.sourceLanguage = language
                         onLanguageChange()
-                    }) {
+                    } label: {
                         HStack {
                             Text(language.name)
                             if currentSourceLanguage == language {
@@ -32,10 +32,10 @@ struct LanguageControlsView: View {
             }
             .menuStyle(.borderlessButton)
 
-            Button(action: {
+            Button {
                 manager.swapLanguages()
                 onLanguageChange()
-            }) {
+            } label: {
                 Image(systemName: "arrow.left.arrow.right")
                     .font(.system(size: 9, weight: .bold))
             }
@@ -45,11 +45,11 @@ struct LanguageControlsView: View {
 
             Menu {
                 ForEach(Language.allCases, id: \.self) { language in
-                    Button(action: {
+                    Button {
                         manager.autoDetectLanguage = false
                         manager.targetLanguage = language
                         onLanguageChange()
-                    }) {
+                    } label: {
                         HStack {
                             Text(language.name)
                             if currentTargetLanguage == language {

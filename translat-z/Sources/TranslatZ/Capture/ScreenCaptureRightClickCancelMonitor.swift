@@ -9,7 +9,7 @@ import CoreGraphics
 /// `CGEventSource.buttonState` on a tight timer, which reads the physical HID
 /// state directly and is not affected by any event tap.
 @MainActor
-final class ScreenCaptureRightClickCancellationMonitor {
+final class ScreenCaptureRightClickCancelMonitor {
     private var timer: Timer?
     private let cancelCapture: () -> Void
 
@@ -22,8 +22,7 @@ final class ScreenCaptureRightClickCancellationMonitor {
 
         // Poll every 50 ms — fast enough to feel instant, cheap enough to be safe.
         timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            guard CGEventSource.buttonState(.hidSystemState, button: .right) else { return }
+            guard let self, CGEventSource.buttonState(.hidSystemState, button: .right) else { return }
             Task { @MainActor [weak self] in
                 self?.cancelCapture()
                 self?.stop()

@@ -1,14 +1,27 @@
 import SwiftUI
 
 public struct CustomSegmentedPicker<Selection: Hashable>: View {
+    /// Một lựa chọn trong picker.
+    public struct Item {
+        public let tag: Selection
+        public let title: String
+        public let icon: String?
+
+        public init(tag: Selection, title: String, icon: String? = nil) {
+            self.tag = tag
+            self.title = title
+            self.icon = icon
+        }
+    }
+
     @Binding var selection: Selection
-    public let items: [(tag: Selection, title: String, icon: String?)]
+    public let items: [Item]
 
     public init(
         selection: Binding<Selection>,
-        items: [(tag: Selection, title: String, icon: String?)]
+        items: [Item]
     ) {
-        self._selection = selection
+        _selection = selection
         self.items = items
     }
 
@@ -57,9 +70,8 @@ public extension CustomSegmentedPicker where Selection == Int {
         items: [String],
         icons: [String] = []
     ) {
-        let mapped = items.indices.map { index -> (tag: Int, title: String, icon: String?) in
-            let icon = index < icons.count ? icons[index] : nil
-            return (tag: index, title: items[index], icon: icon)
+        let mapped = items.indices.map { index in
+            Item(tag: index, title: items[index], icon: index < icons.count ? icons[index] : nil)
         }
         self.init(selection: selection, items: mapped)
     }

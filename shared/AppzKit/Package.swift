@@ -28,7 +28,7 @@ let package = Package(
             name: "AppzHotKey",
             type: .static,
             targets: ["AppzHotKey"]
-        ),
+        )
     ],
     dependencies: [],
     targets: [
@@ -63,7 +63,7 @@ let package = Package(
         .testTarget(
             name: "AppzHotKeyTests",
             dependencies: ["AppzHotKey", "AppzFoundation"]
-        ),
+        )
     ],
     swiftLanguageModes: [.v6]
 )

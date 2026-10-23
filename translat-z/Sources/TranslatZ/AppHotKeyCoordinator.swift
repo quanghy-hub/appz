@@ -45,116 +45,111 @@ final class AppHotKeyCoordinator {
         screenRecordingSettings: ScreenRecordingSettings,
         actions: AppHotKeyActions
     ) -> [AppHotKeyRegistration] {
-        var registrations: [AppHotKeyRegistration] = []
+        // Giữ đúng thứ tự đăng ký: phím tắt trùng nhau thì phím đăng ký trước được giữ.
+        let screenRecording = AppHotKeyCandidate(
+            isEnabled: true,
+            name: "screen recording window",
+            shortcut: screenRecordingSettings.windowShortcut,
+            shortcutText: screenRecordingSettings.windowShortcutText,
+            action: actions.screenRecordWindow
+        )
+        let candidates = translationCandidates(appSettings: appSettings, actions: actions)
+            + clipzCandidates(appSettings: appSettings, actions: actions)
+            + [screenRecording]
 
-        if appSettings.enableSelectionTranslateHotkey,
-           let shortcut = appSettings.selectionTranslateShortcut
-        {
-            registrations.append(.init(
-                name: "translate",
+        return candidates.compactMap { candidate in
+            guard candidate.isEnabled, let shortcut = candidate.shortcut else { return nil }
+            return AppHotKeyRegistration(
+                name: candidate.name,
                 shortcut: shortcut,
+                shortcutText: candidate.shortcutText,
+                action: candidate.action
+            )
+        }
+    }
+
+    private func translationCandidates(appSettings: AppSettings, actions: AppHotKeyActions) -> [AppHotKeyCandidate] {
+        [
+            .init(
+                isEnabled: appSettings.enableSelectionTranslateHotkey,
+                name: "translate",
+                shortcut: appSettings.selectionTranslateShortcut,
                 shortcutText: appSettings.selectionTranslateShortcutText,
                 action: actions.selectionTranslate
-            ))
-        }
-
-        if let shortcut = appSettings.searchSelectionShortcut {
-            registrations.append(.init(
+            ),
+            .init(
+                isEnabled: true,
                 name: "search",
-                shortcut: shortcut,
+                shortcut: appSettings.searchSelectionShortcut,
                 shortcutText: appSettings.searchSelectionShortcutText,
                 action: actions.searchSelection
-            ))
-        }
-
-        if appSettings.enableHoverTranslateHotkey,
-           let shortcut = appSettings.hoverTranslateShortcut
-        {
-            registrations.append(.init(
+            ),
+            .init(
+                isEnabled: appSettings.enableHoverTranslateHotkey,
                 name: "hover",
-                shortcut: shortcut,
+                shortcut: appSettings.hoverTranslateShortcut,
                 shortcutText: appSettings.hoverTranslateShortcutText,
                 action: actions.hoverTranslate
-            ))
-        }
+            )
+        ]
+    }
 
-        if appSettings.enableClipboardHistory,
-           let shortcut = appSettings.clipzShortcut
-        {
-            registrations.append(.init(
+    private func clipzCandidates(appSettings: AppSettings, actions: AppHotKeyActions) -> [AppHotKeyCandidate] {
+        let clipz = appSettings.enableClipboardHistory
+        return [
+            .init(
+                isEnabled: clipz,
                 name: "Clipz",
-                shortcut: shortcut,
+                shortcut: appSettings.clipzShortcut,
                 shortcutText: appSettings.clipzShortcutText,
                 action: actions.showClipz
-            ))
-        }
-
-        if appSettings.enableClipboardHistory,
-           let shortcut = appSettings.clipzCaptureShortcut
-        {
-            registrations.append(.init(
+            ),
+            .init(
+                isEnabled: clipz,
                 name: "Clipz capture",
-                shortcut: shortcut,
+                shortcut: appSettings.clipzCaptureShortcut,
                 shortcutText: appSettings.clipzCaptureShortcutText,
                 action: actions.clipzCapture
-            ))
-        }
-
-        if appSettings.enableClipboardHistory,
-           let shortcut = appSettings.clipzWindowCaptureShortcut
-        {
-            registrations.append(.init(
+            ),
+            .init(
+                isEnabled: clipz,
                 name: "Clipz window capture",
-                shortcut: shortcut,
+                shortcut: appSettings.clipzWindowCaptureShortcut,
                 shortcutText: appSettings.clipzWindowCaptureShortcutText,
                 action: actions.clipzWindowCapture
-            ))
-        }
-
-        if appSettings.enableClipboardHistory,
-           let shortcut = appSettings.clipzOCRShortcut
-        {
-            registrations.append(.init(
+            ),
+            .init(
+                isEnabled: clipz,
                 name: "Clipz OCR",
-                shortcut: shortcut,
+                shortcut: appSettings.clipzOCRShortcut,
                 shortcutText: appSettings.clipzOCRShortcutText,
                 action: actions.clipzOCR
-            ))
-        }
-
-        if appSettings.enableClipboardHistory,
-           let shortcut = appSettings.uiDebugCaptureShortcut
-        {
-            registrations.append(.init(
+            ),
+            .init(
+                isEnabled: clipz,
                 name: "AI UI debug",
-                shortcut: shortcut,
+                shortcut: appSettings.uiDebugCaptureShortcut,
                 shortcutText: appSettings.uiDebugCaptureShortcutText,
                 action: actions.uiDebugCapture
-            ))
-        }
-
-        if appSettings.enableClipboardHistory,
-           let shortcut = appSettings.uiDebugWindowCaptureShortcut
-        {
-            registrations.append(.init(
+            ),
+            .init(
+                isEnabled: clipz,
                 name: "AI UI debug window",
-                shortcut: shortcut,
+                shortcut: appSettings.uiDebugWindowCaptureShortcut,
                 shortcutText: appSettings.uiDebugWindowCaptureShortcutText,
                 action: actions.uiDebugWindowCapture
-            ))
-        }
-
-        if let shortcut = screenRecordingSettings.windowShortcut {
-            registrations.append(.init(
-                name: "screen recording window",
-                shortcut: shortcut,
-                shortcutText: screenRecordingSettings.windowShortcutText,
-                action: actions.screenRecordWindow
-            ))
-        }
-
-        return registrations
+            )
+        ]
     }
+}
+
+/// Một phím tắt có thể đăng ký: chỉ đăng ký khi `isEnabled` và chuỗi đã lưu parse được.
+private struct AppHotKeyCandidate {
+    let isEnabled: Bool
+    let name: String
+    let shortcut: AppzShortcut?
+    let shortcutText: String
+    let action: () -> Void
 }
 
 private struct AppHotKeyRegistration {

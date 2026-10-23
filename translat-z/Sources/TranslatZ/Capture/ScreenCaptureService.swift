@@ -68,7 +68,7 @@ public final class ScreenCaptureService {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
         process.arguments = arguments
-        let cancellationMonitor = ScreenCaptureRightClickCancellationMonitor {
+        let cancellationMonitor = ScreenCaptureRightClickCancelMonitor {
             if process.isRunning {
                 process.terminate()
             }

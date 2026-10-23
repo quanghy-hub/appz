@@ -16,7 +16,7 @@ public struct MacVisualEffectView: NSViewRepresentable {
         self.state = state
     }
 
-    public func makeNSView(context: Context) -> NSVisualEffectView {
+    public func makeNSView(context _: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
         view.material = material
         view.blendingMode = blendingMode
@@ -24,7 +24,7 @@ public struct MacVisualEffectView: NSViewRepresentable {
         return view
     }
 
-    public func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+    public func updateNSView(_ nsView: NSVisualEffectView, context _: Context) {
         nsView.material = material
         nsView.blendingMode = blendingMode
         nsView.state = state

@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
-import ServiceManagement
 import os
+import ServiceManagement
 
 public enum LaunchAtLoginError: LocalizedError, Sendable {
     case registrationFailed(String)
@@ -9,10 +9,10 @@ public enum LaunchAtLoginError: LocalizedError, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .registrationFailed(let message):
-            return "Failed to enable launch at login: \(message)"
-        case .unregistrationFailed(let message):
-            return "Failed to disable launch at login: \(message)"
+        case let .registrationFailed(message):
+            "Failed to enable launch at login: \(message)"
+        case let .unregistrationFailed(message):
+            "Failed to disable launch at login: \(message)"
         }
     }
 }

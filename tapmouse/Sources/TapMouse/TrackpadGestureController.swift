@@ -63,7 +63,9 @@ final class TrackpadGestureController {
         configureRawTouchRecognizer()
         configureNativeLookUpSuppressor()
 
-        tapMouseLog("Trackpad gesture controller started - captureMode=\(settings.captureMode.rawValue), runtimeEnabled=\(settings.runtimeEnabled ? 1 : 0)")
+        tapMouseLog(
+            "Trackpad gesture controller started - captureMode=\(settings.captureMode.rawValue), runtimeEnabled=\(settings.runtimeEnabled ? 1 : 0)"
+        )
     }
 
     func stop() {
@@ -213,7 +215,9 @@ final class TrackpadGestureController {
               let action = mapping.effectiveAction,
               isCooldownSatisfied(for: mapping)
         else {
-            tapMouseLog("Trackpad gesture \(gesture.displayName) arrived but no active mapping (enabled=\(settings.mapping(for: gesture)?.enabled == true ? 1 : 0))")
+            tapMouseLog(
+                "Trackpad gesture \(gesture.displayName) arrived but no active mapping (enabled=\(settings.mapping(for: gesture)?.enabled == true ? 1 : 0))"
+            )
             return
         }
 

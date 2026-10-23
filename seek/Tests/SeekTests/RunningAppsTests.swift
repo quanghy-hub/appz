@@ -1,6 +1,6 @@
 import Foundation
-import Testing
 @testable import Seek
+import Testing
 
 @MainActor
 @Suite("RunningApps")

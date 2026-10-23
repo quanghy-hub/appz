@@ -39,52 +39,70 @@ extension EventTapController {
         decision: MappingDecision,
         activePrimaryBeforeDecision: MouseButton?
     ) -> Unmanaged<CGEvent>? {
-        let comboExecuted = decision.consumesButtonAction || decision.shouldBlockOriginalInput
+        if decision.consumesButtonAction || decision.shouldBlockOriginalInput {
+            return processComboDecision(
+                mappingEvent,
+                event: event,
+                decision: decision,
+                activePrimaryBeforeDecision: activePrimaryBeforeDecision
+            )
+        }
+        return routeButtonEvent(mappingEvent, event: event)
+    }
 
-        if comboExecuted {
-            let primary = activePrimaryBeforeDecision ?? mappingEngine.activePrimaryButton
-            if let primary, let session = activeSessions[primary] {
-                if PressGestureExclusion.blocks(
-                    incoming: .combo,
-                    dragForwarded: session.dragForwarded,
-                    comboConsumed: session.state == .consumedByCombo,
-                    longHoldFired: session.longHoldFired
-                ) {
-                    // Một cơ chế khác đã chiếm cú bấm → KHÔNG chạy combo,
-                    // event chạy native (vd. cuộn menu đang mở). Một cú = một kết quả.
-                    TapMouseFileLog.shared.write("FSM combo suppressed — gesture already claimed (drag=\(session.dragForwarded) longHold=\(session.longHoldFired))")
-                    return Unmanaged.passUnretained(event)
-                }
-                session.cancelAllTimers()
-                session.transition(to: .consumedByCombo)
-                buttonClickRecognizer.suppressAllActionsForCurrentPress(button: primary)
+    /// Combo đã khớp (chiếm action của nút hoặc chặn input gốc).
+    private func processComboDecision(
+        _ mappingEvent: MappingEvent,
+        event: CGEvent,
+        decision: MappingDecision,
+        activePrimaryBeforeDecision: MouseButton?
+    ) -> Unmanaged<CGEvent>? {
+        let primary = activePrimaryBeforeDecision ?? mappingEngine.activePrimaryButton
+        if let primary, let session = activeSessions[primary] {
+            if PressGestureExclusion.blocks(
+                incoming: .combo,
+                dragForwarded: session.dragForwarded,
+                comboConsumed: session.state == .consumedByCombo,
+                longHoldFired: session.longHoldFired
+            ) {
+                // Một cơ chế khác đã chiếm cú bấm → KHÔNG chạy combo,
+                // event chạy native (vd. cuộn menu đang mở). Một cú = một kết quả.
+                TapMouseFileLog.shared
+                    .write("FSM combo suppressed — gesture already claimed (drag=\(session.dragForwarded) longHold=\(session.longHoldFired))")
+                return Unmanaged.passUnretained(event)
             }
-
-            if case let .executeAction(action, _) = decision {
-                buttonClickRecognizer.cancelAllTimers()
-                MainQueue.async { [weak self] in
-                    self?.actionRunner.run(action)
-                }
-                if action.alwaysBlocksOriginalScrollInput {
-                    return nil
-                }
-            }
-
-            switch mappingEvent {
-            case let .buttonDown(button), let .buttonUp(button):
-                if activeSessions[button] == nil {
-                    buttonClickRecognizer.suppressAllActionsForCurrentPress(button: button)
-                    // Để lại dấu vết: DOWN/UP nút phụ bị combo nuốt (kèm dragged
-                    // cũng bị nuốt ở nhánh dragged). Không log sẽ không bao giờ
-                    // thấy được cú bấm này khi soi dính drag.
-                    TapMouseFileLog.shared.write("FSM combo consumed \(button.displayName) (\(mappingEvent)) — swallowed")
-                }
-            default: break
-            }
-
-            return decision.shouldBlockOriginalInput ? nil : Unmanaged.passUnretained(event)
+            session.cancelAllTimers()
+            session.transition(to: .consumedByCombo)
+            buttonClickRecognizer.suppressAllActionsForCurrentPress(button: primary)
         }
 
+        if case let .executeAction(action, _) = decision {
+            buttonClickRecognizer.cancelAllTimers()
+            MainQueue.async { [weak self] in
+                self?.actionRunner.run(action)
+            }
+            if action.alwaysBlocksOriginalScrollInput {
+                return nil
+            }
+        }
+
+        switch mappingEvent {
+        case let .buttonDown(button), let .buttonUp(button):
+            if activeSessions[button] == nil {
+                buttonClickRecognizer.suppressAllActionsForCurrentPress(button: button)
+                // Để lại dấu vết: DOWN/UP nút phụ bị combo nuốt (kèm dragged
+                // cũng bị nuốt ở nhánh dragged). Không log sẽ không bao giờ
+                // thấy được cú bấm này khi soi dính drag.
+                TapMouseFileLog.shared.write("FSM combo consumed \(button.displayName) (\(mappingEvent)) — swallowed")
+            }
+        default: break
+        }
+
+        return decision.shouldBlockOriginalInput ? nil : Unmanaged.passUnretained(event)
+    }
+
+    /// Không có combo: DOWN/UP đi vào session của nút primary hoặc bộ nhận diện click.
+    private func routeButtonEvent(_ mappingEvent: MappingEvent, event: CGEvent) -> Unmanaged<CGEvent>? {
         switch mappingEvent {
         case let .buttonDown(button):
             let isHoldComboPrimary = holdComboSettings.layer(for: button)?.enabled == true && button.canBeHoldComboPrimary

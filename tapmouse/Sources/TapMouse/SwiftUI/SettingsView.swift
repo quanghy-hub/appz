@@ -27,10 +27,10 @@ struct SettingsView: View {
                 CustomSegmentedPicker(
                     selection: $viewModel.selectedSection,
                     items: [
-                        (tag: .mouse, title: "Mouse", icon: "computermouse.fill"),
-                        (tag: .trackpad, title: "Trackpad", icon: "hand.point.up.left.fill"),
-                        (tag: .edge, title: "Edge Zones", icon: "square.split.diagonal.2x2"),
-                        (tag: .tuning, title: "Tuning", icon: "slider.horizontal.3")
+                        .init(tag: .mouse, title: "Mouse", icon: "computermouse.fill"),
+                        .init(tag: .trackpad, title: "Trackpad", icon: "hand.point.up.left.fill"),
+                        .init(tag: .edge, title: "Edge Zones", icon: "square.split.diagonal.2x2"),
+                        .init(tag: .tuning, title: "Tuning", icon: "slider.horizontal.3")
                     ]
                 )
                 .accessibilityLabel("Settings section")

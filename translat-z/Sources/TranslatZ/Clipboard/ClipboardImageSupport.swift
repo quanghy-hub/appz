@@ -12,7 +12,7 @@ enum ClipboardImageThumbnailLoader {
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCache: false,
-            kCGImageSourceThumbnailMaxPixelSize: max(1, Int(maxPixelSize)),
+            kCGImageSourceThumbnailMaxPixelSize: max(1, Int(maxPixelSize))
         ] as CFDictionary
 
         guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions) else {

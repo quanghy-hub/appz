@@ -1,6 +1,6 @@
 import Foundation
 #if canImport(AppKit)
-import AppKit
+    import AppKit
 #endif
 
 public enum SystemSettingsURLs {
@@ -13,7 +13,7 @@ public enum SystemSettingsURLs {
     @MainActor
     public static func open(_ url: URL) {
         #if canImport(AppKit)
-        NSWorkspace.shared.open(url)
+            NSWorkspace.shared.open(url)
         #endif
     }
 }

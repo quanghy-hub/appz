@@ -62,7 +62,15 @@ public final class OfflineTranslationStore: ObservableObject {
             }
             status = s
         } else {
-            status = OfflineStatus(state: .idle, step: 0, totalSteps: OfflineDownloadPlan.totalSteps, label: "", error: "", installed: false, host: Self.currentHost)
+            status = OfflineStatus(
+                state: .idle,
+                step: 0,
+                totalSteps: OfflineDownloadPlan.totalSteps,
+                label: "",
+                error: "",
+                installed: false,
+                host: Self.currentHost
+            )
         }
         createDirectoriesIfNeeded()
         // Clean up any zero-byte / corrupt partials from previous crash
@@ -162,7 +170,15 @@ public final class OfflineTranslationStore: ObservableObject {
         var label: String
         var error: String
         func toStatus() -> OfflineStatus {
-            OfflineStatus(state: OfflineTranslationState(rawValue: stateRaw) ?? .idle, step: step, totalSteps: totalSteps, label: label, error: error, installed: false, host: OfflineTranslationStore.currentHost)
+            OfflineStatus(
+                state: OfflineTranslationState(rawValue: stateRaw) ?? .idle,
+                step: step,
+                totalSteps: totalSteps,
+                label: label,
+                error: error,
+                installed: false,
+                host: OfflineTranslationStore.currentHost
+            )
         }
 
         init(from s: OfflineStatus) {

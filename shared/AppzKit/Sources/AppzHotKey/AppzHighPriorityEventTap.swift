@@ -29,7 +29,7 @@ public final class AppzHighPriorityEventTap: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
 
-        guard eventTap == nil && localMonitor == nil else { return }
+        guard eventTap == nil, localMonitor == nil else { return }
 
         let eventMask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue) | (1 << CGEventType.flagsChanged.rawValue)
         let userInfo = UnsafeMutableRawPointer(Unmanaged.passUnretained(self).toOpaque())
@@ -101,7 +101,7 @@ public final class AppzHighPriorityEventTap: @unchecked Sendable {
         // 3. Dự phòng 2: Local Event Monitor
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            self.localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { event in
+            localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { event in
                 let consumed = self.onEvent(
                     event.type,
                     event.keyCode,

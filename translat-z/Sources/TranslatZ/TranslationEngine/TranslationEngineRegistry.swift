@@ -9,7 +9,7 @@ final class TranslationEngineRegistry {
             "Google Translate": GoogleTranslator(),
             "MyMemory Translate": MyMemoryTranslator(),
             "Youdao Translate": YoudaoTranslator(appId: youdaoAppId, appKey: youdaoAppKey),
-            "Offline (en→vi)": OfflineTranslator(store: offlineStore),
+            "Offline (en→vi)": OfflineTranslator(store: offlineStore)
         ]
     }
 

@@ -295,5 +295,4 @@ final class RawTouchTrackpadRecognizer {
         }
         return Date().timeIntervalSince(lastDirectSwipeDate) <= interval
     }
-
 }

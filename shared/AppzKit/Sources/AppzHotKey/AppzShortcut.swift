@@ -32,7 +32,7 @@ public struct AppzShortcut: Codable, Hashable, Sendable, CustomStringConvertible
     /// Ký hiệu phím hiển thị trên UI (Ví dụ: "⌘⌥P", "⌃Space", "⌘Return")
     public var displayString: String {
         var str = modifiers.map(\.symbol).joined()
-        if !str.isEmpty && !keyLabel.isEmpty {
+        if !str.isEmpty, !keyLabel.isEmpty {
             str += " "
         }
         str += keyLabel
@@ -97,117 +97,127 @@ public struct AppzShortcut: Codable, Hashable, Sendable, CustomStringConvertible
 
 /// Tiện ích phân giải KeyCode và nhãn phím trên macOS
 public enum AppzKeyNameResolver {
+    /// Nhãn của các phím không in ra ký tự (Return, mũi tên, F1...).
+    private static let specialKeyLabels: [UInt16: String] = [
+        36: "Return",
+        48: "Tab",
+        49: "Space",
+        51: "Delete",
+        53: "Esc",
+        115: "Home",
+        116: "PageUp",
+        117: "FwdDelete",
+        119: "End",
+        121: "PageDown",
+        122: "F1",
+        120: "F2",
+        99: "F3",
+        118: "F4",
+        96: "F5",
+        97: "F6",
+        98: "F7",
+        100: "F8",
+        101: "F9",
+        109: "F10",
+        103: "F11",
+        111: "F12",
+        123: "←",
+        124: "→",
+        125: "↓",
+        126: "↑"
+    ]
+
     public static func label(for keyCode: UInt16, charactersIgnoringModifiers: String?) -> String {
-        switch keyCode {
-        case 36: return "Return"
-        case 48: return "Tab"
-        case 49: return "Space"
-        case 51: return "Delete"
-        case 53: return "Esc"
-        case 115: return "Home"
-        case 116: return "PageUp"
-        case 117: return "FwdDelete"
-        case 119: return "End"
-        case 121: return "PageDown"
-        case 122: return "F1"
-        case 120: return "F2"
-        case 99: return "F3"
-        case 118: return "F4"
-        case 96: return "F5"
-        case 97: return "F6"
-        case 98: return "F7"
-        case 100: return "F8"
-        case 101: return "F9"
-        case 109: return "F10"
-        case 103: return "F11"
-        case 111: return "F12"
-        case 123: return "←"
-        case 124: return "→"
-        case 125: return "↓"
-        case 126: return "↑"
-        default:
-            if let characters = charactersIgnoringModifiers, !characters.isEmpty {
-                return characters.uppercased()
-            }
-            return "Key(\(keyCode))"
+        if let label = specialKeyLabels[keyCode] {
+            return label
         }
+        if let characters = charactersIgnoringModifiers, !characters.isEmpty {
+            return characters.uppercased()
+        }
+        return "Key(\(keyCode))"
     }
 
+    /// Tên phím (chữ thường) -> keyCode, gồm cả tên gọi khác ("enter", "esc", "←"...).
+    private static let keyCodesByToken: [String: UInt16] = [
+        "return": 36,
+        "enter": 36,
+        "tab": 48,
+        "space": 49,
+        "delete": 51,
+        "backspace": 51,
+        "escape": 53,
+        "esc": 53,
+        "left": 123,
+        "←": 123,
+        "right": 124,
+        "→": 124,
+        "down": 125,
+        "↓": 125,
+        "up": 126,
+        "↑": 126,
+        "f1": 122,
+        "f2": 120,
+        "f3": 99,
+        "f4": 118,
+        "f5": 96,
+        "f6": 97,
+        "f7": 98,
+        "f8": 100,
+        "f9": 101,
+        "f10": 109,
+        "f11": 103,
+        "f12": 111,
+        "a": 0,
+        "s": 1,
+        "d": 2,
+        "f": 3,
+        "h": 4,
+        "g": 5,
+        "z": 6,
+        "x": 7,
+        "c": 8,
+        "v": 9,
+        "b": 11,
+        "q": 12,
+        "w": 13,
+        "e": 14,
+        "r": 15,
+        "y": 16,
+        "t": 17,
+        "1": 18,
+        "2": 19,
+        "3": 20,
+        "4": 21,
+        "6": 22,
+        "5": 23,
+        "=": 24,
+        "9": 25,
+        "7": 26,
+        "-": 27,
+        "8": 28,
+        "0": 29,
+        "]": 30,
+        "o": 31,
+        "u": 32,
+        "[": 33,
+        "i": 34,
+        "p": 35,
+        "l": 37,
+        "j": 38,
+        "'": 39,
+        "k": 40,
+        ";": 41,
+        "\\": 42,
+        ",": 43,
+        "/": 44,
+        "n": 45,
+        "m": 46,
+        ".": 47,
+        "`": 50
+    ]
+
+    /// Tên phím -> keyCode; token là số (không có trong bảng) thì coi là keyCode thô.
     public static func keyCode(for token: String) -> UInt16? {
-        switch token.lowercased() {
-        case "return", "enter": return 36
-        case "tab": return 48
-        case "space": return 49
-        case "delete", "backspace": return 51
-        case "escape", "esc": return 53
-        case "left", "←": return 123
-        case "right", "→": return 124
-        case "down", "↓": return 125
-        case "up", "↑": return 126
-        case "f1": return 122
-        case "f2": return 120
-        case "f3": return 99
-        case "f4": return 118
-        case "f5": return 96
-        case "f6": return 97
-        case "f7": return 98
-        case "f8": return 100
-        case "f9": return 101
-        case "f10": return 109
-        case "f11": return 103
-        case "f12": return 111
-        case "a": return 0
-        case "s": return 1
-        case "d": return 2
-        case "f": return 3
-        case "h": return 4
-        case "g": return 5
-        case "z": return 6
-        case "x": return 7
-        case "c": return 8
-        case "v": return 9
-        case "b": return 11
-        case "q": return 12
-        case "w": return 13
-        case "e": return 14
-        case "r": return 15
-        case "y": return 16
-        case "t": return 17
-        case "1": return 18
-        case "2": return 19
-        case "3": return 20
-        case "4": return 21
-        case "6": return 22
-        case "5": return 23
-        case "=": return 24
-        case "9": return 25
-        case "7": return 26
-        case "-": return 27
-        case "8": return 28
-        case "0": return 29
-        case "]": return 30
-        case "o": return 31
-        case "u": return 32
-        case "[": return 33
-        case "i": return 34
-        case "p": return 35
-        case "l": return 37
-        case "j": return 38
-        case "'": return 39
-        case "k": return 40
-        case ";": return 41
-        case "\\": return 42
-        case ",": return 43
-        case "/": return 44
-        case "n": return 45
-        case "m": return 46
-        case ".": return 47
-        case "`": return 50
-        default:
-            if let num = UInt16(token) {
-                return num
-            }
-            return nil
-        }
+        keyCodesByToken[token.lowercased()] ?? UInt16(token)
     }
 }

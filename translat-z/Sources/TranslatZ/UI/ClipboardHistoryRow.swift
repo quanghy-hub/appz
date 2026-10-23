@@ -177,7 +177,11 @@ struct ClipboardHistoryRow: View {
                 .frame(width: 0, height: 0)
         }
     }
+}
 
+// MARK: - Action buttons
+
+extension ClipboardHistoryRow {
     private var pinButton: some View {
         Button(action: pinAction) {
             Image(systemName: item.isPinned ? "pin.fill" : "pin")

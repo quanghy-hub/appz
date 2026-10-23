@@ -1,6 +1,6 @@
-import Testing
 import Foundation
 @testable import Seek
+import Testing
 
 @Suite("AppMatcher Tests")
 struct AppMatcherTests {

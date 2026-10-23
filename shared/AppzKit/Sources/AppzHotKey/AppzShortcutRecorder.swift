@@ -15,7 +15,7 @@ public final class AppzShortcutRecorder: ObservableObject {
     public var onShortcutRecorded: ((AppzShortcut?) -> Void)?
 
     public init(initialShortcut: AppzShortcut? = nil) {
-        self.currentShortcut = initialShortcut
+        currentShortcut = initialShortcut
     }
 
     /// Bắt đầu ghi nhận phím tắt với quyền chặn cao nhất
@@ -25,7 +25,7 @@ public final class AppzShortcutRecorder: ObservableObject {
         activeModifiers = []
         pendingModifierShortcut = nil
         if let completion {
-            self.onShortcutRecorded = completion
+            onShortcutRecorded = completion
         }
 
         let tap = AppzHighPriorityEventTap { [weak self] type, keyCode, flags, characters in
@@ -34,7 +34,7 @@ public final class AppzShortcutRecorder: ObservableObject {
                 self.handleRawEvent(type: type, keyCode: keyCode, modifierFlags: flags, characters: characters)
             }
         }
-        self.eventTap = tap
+        eventTap = tap
         tap.start()
     }
 
@@ -60,14 +60,14 @@ public final class AppzShortcutRecorder: ObservableObject {
         characters: String?
     ) -> Bool {
         // Phím Esc (keyCode 53): Hủy ghi và đóng
-        if keyCode == 53 && type == .keyDown {
+        if keyCode == 53, type == .keyDown {
             stopRecording(notify: false)
             onShortcutRecorded?(nil)
             return true
         }
 
         // Phím Delete (keyCode 51): Xóa shortcut hiện tại
-        if keyCode == 51 && type == .keyDown && modifierFlags.appzKeyModifiers.isEmpty {
+        if keyCode == 51, type == .keyDown, modifierFlags.appzKeyModifiers.isEmpty {
             currentShortcut = nil
             stopRecording(notify: true)
             return true

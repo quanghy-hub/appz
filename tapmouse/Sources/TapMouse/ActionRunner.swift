@@ -64,10 +64,8 @@ class ActionRunner: ActionContext {
 
     func run(_ action: UserAction) {
         log("ActionRunner received action: \(action.displayString())")
-        if let executable = action.executable() {
-            if executable.execute(with: self) {
-                return
-            }
+        if let executable = action.executable(), executable.execute(with: self) {
+            return
         }
 
         log("ActionRunner skipped action without executor or shortcut: \(action.displayString())")

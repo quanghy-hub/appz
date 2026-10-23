@@ -28,7 +28,7 @@ public struct AppzPermissionView: View {
 
                     Image(systemName: coordinator.appIdentity.iconSystemName)
                         .resizable()
-                        .aspectRatio(contentMode: .fit)
+                        .scaledToFit()
                         .frame(width: 28, height: 28)
                         .foregroundColor(.white)
                 }
@@ -70,7 +70,7 @@ public struct AppzPermissionView: View {
 
                 Spacer()
 
-                if let onClose = onClose {
+                if let onClose {
                     Button(action: onClose) {
                         Text(coordinator.allRequiredGranted ? "Đã xong" : "Để sau")
                             .font(.system(size: 12, weight: .medium))
@@ -86,7 +86,6 @@ public struct AppzPermissionView: View {
         .frame(width: 500)
     }
 
-    @ViewBuilder
     private func permissionCard(item: PermissionItem, isGranted: Bool) -> some View {
         HStack(alignment: .center, spacing: 14) {
             Image(systemName: item.iconSystemName)
@@ -180,7 +179,7 @@ public struct AppzPermissionWarningBanner: View {
                 Spacer()
 
                 Button("Cấp quyền") {
-                    if let onOpenSettings = onOpenSettings {
+                    if let onOpenSettings {
                         onOpenSettings()
                     } else {
                         AppzPermissionWindowController.show(coordinator: coordinator)

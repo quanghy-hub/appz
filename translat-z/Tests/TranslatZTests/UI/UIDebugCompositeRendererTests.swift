@@ -16,7 +16,7 @@ final class UIDebugCompositeRendererTests: XCTestCase {
                 number: 2,
                 normalizedRect: CGRect(x: 0.45, y: 0.2, width: 0.4, height: 0.5),
                 note: ""
-            ),
+            )
         ]
 
         let draft = UIDebugCaptureDraft(image: baseImage, issues: issues)

@@ -1,5 +1,5 @@
-import TapMouseCore
 import SwiftUI
+import TapMouseCore
 
 struct SettingsTrackpadView: View {
     @ObservedObject var viewModel: SettingsViewModel
@@ -60,10 +60,12 @@ struct SettingsTrackpadView: View {
                 ))
             }
 
-            Text("\(viewModel.trackpadGestureController?.runtimeStatusText() ?? "Trackpad runtime not started"). Private raw touch handles taps, swipes, and edge gestures; gestures marked Later still need a dedicated recognizer before they can run.")
-                .font(.system(size: 12))
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(
+                "\(viewModel.trackpadGestureController?.runtimeStatusText() ?? "Trackpad runtime not started"). Private raw touch handles taps, swipes, and edge gestures; gestures marked Later still need a dedicated recognizer before they can run."
+            )
+            .font(.system(size: 12))
+            .foregroundColor(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -102,7 +104,8 @@ struct SettingsTrackpadView: View {
             canRun: canRun,
             toggleAction: { shouldEnable in
                 let current = viewModel.config.trackpad.mapping(for: gesture)
-                let action = current?.effectiveAction?.isExecutable == true ? current?.effectiveAction : TrackpadGestureCatalog.defaultAction(for: gesture)
+                let action = current?.effectiveAction?.isExecutable == true ? current?.effectiveAction : TrackpadGestureCatalog
+                    .defaultAction(for: gesture)
 
                 var newConfig = viewModel.config
                 newConfig.trackpad.upsertMapping(
@@ -114,7 +117,7 @@ struct SettingsTrackpadView: View {
 
                 if shouldEnable, action?.isExecutable != true {
                     viewModel.showActionPicker { chosenAction in
-                        guard let chosenAction = chosenAction, chosenAction.isExecutable else { return }
+                        guard let chosenAction, chosenAction.isExecutable else { return }
                         var updatedConfig = viewModel.config
                         updatedConfig.trackpad.upsertMapping(
                             gesture: gesture,
@@ -127,7 +130,7 @@ struct SettingsTrackpadView: View {
             },
             recordAction: {
                 viewModel.showActionPicker { action in
-                    guard let action = action, action.isExecutable else { return }
+                    guard let action, action.isExecutable else { return }
                     var newConfig = viewModel.config
                     newConfig.trackpad.upsertMapping(
                         gesture: gesture,

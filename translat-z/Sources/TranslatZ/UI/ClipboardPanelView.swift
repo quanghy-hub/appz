@@ -147,8 +147,7 @@ struct ClipboardPanelView: View {
     }
 
     private func move(_ item: ClipboardHistoryItem) {
-        guard item.kind == .file || item.kind == .folder else { return }
-        guard pendingPasteItemID == nil else { return }
+        guard item.kind == .file || item.kind == .folder, pendingPasteItemID == nil else { return }
         pendingPasteItemID = item.id
 
         store.copy(item, using: clipboardManager)
@@ -203,8 +202,7 @@ struct ClipboardPanelView: View {
     }
 
     private func runOCR(for item: ClipboardHistoryItem) {
-        guard activeOCRItemID == nil else { return }
-        guard item.kind == .image, let image = store.image(for: item) else { return }
+        guard activeOCRItemID == nil, item.kind == .image, let image = store.image(for: item) else { return }
         activeOCRItemID = item.id
 
         Task {

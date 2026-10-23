@@ -42,7 +42,8 @@ public class AppzPermissionWindowController: NSWindowController, NSWindowDelegat
         window.contentViewController = hostingController
     }
 
-    public required init?(coder: NSCoder) {
+    @available(*, unavailable)
+    public required init?(coder _: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -69,7 +70,7 @@ public class AppzPermissionWindowController: NSWindowController, NSWindowDelegat
         controller.show()
     }
 
-    public func windowWillClose(_ notification: Notification) {
+    public func windowWillClose(_: Notification) {
         // Còn thiếu quyền thì vẫn theo dõi (thưa hơn; coordinator tự dừng khi đủ quyền), để app nhận ra quyền
         // được cấp trong System Settings cả khi người dùng đã đóng cửa sổ này trước đó.
         coordinator.stopMonitoring()

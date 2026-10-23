@@ -1,13 +1,13 @@
-import Testing
-import Foundation
 import AppKit
-@testable import AppzHotKey
 import AppzFoundation
+@testable import AppzHotKey
+import Foundation
+import Testing
 
 @Suite("AppzHotKey Tests")
 struct AppzHotKeyTests {
     @Test
-    func testAppzShortcutCreationAndParsing() {
+    func appzShortcutCreationAndParsing() {
         let shortcut = AppzShortcut(modifiers: [.command, .shift], keyCode: 0, keyLabel: "A")
         #expect(shortcut.displayString == "⇧⌘ A")
         #expect(shortcut.storageString == "shift+command+a")
@@ -20,7 +20,7 @@ struct AppzHotKeyTests {
     }
 
     @Test
-    func testGlobalHotKeyNeedsKeyAndCarbonModifier() {
+    func globalHotKeyNeedsKeyAndCarbonModifier() {
         #expect(AppzShortcut(modifiers: [.option], keyCode: 2, keyLabel: "D").isValidGlobalHotKey)
         #expect(!AppzShortcut(modifiers: [], keyCode: 2, keyLabel: "D").isValidGlobalHotKey)
         #expect(!AppzShortcut(modifiers: [.function], keyCode: 2, keyLabel: "D").isValidGlobalHotKey)
@@ -32,7 +32,7 @@ struct AppzHotKeyTests {
     }
 
     @Test
-    func testAppzKeyResolverSpecialKeys() {
+    func appzKeyResolverSpecialKeys() {
         #expect(AppzKeyNameResolver.keyCode(for: "space") == 49)
         #expect(AppzKeyNameResolver.keyCode(for: "return") == 36)
         #expect(AppzKeyNameResolver.keyCode(for: "esc") == 53)
@@ -43,7 +43,7 @@ struct AppzHotKeyTests {
     // MARK: - Modifier Ordering and Normalization
 
     @Test
-    func testModifierOrderNormalization() {
+    func modifierOrderNormalization() {
         // Regardless of input order, modifiers should be sorted: Control -> Option -> Shift -> Command -> Function
         let shortcut = AppzShortcut(modifiers: [.command, .control, .shift, .option], keyCode: 0, keyLabel: "A")
         #expect(shortcut.modifiers[0] == .control)
@@ -53,14 +53,14 @@ struct AppzHotKeyTests {
     }
 
     @Test
-    func testDuplicateModifiersAreDeduped() {
+    func duplicateModifiersAreDeduped() {
         let shortcut = AppzShortcut(modifiers: [.command, .command, .shift, .shift], keyCode: 0, keyLabel: "A")
         #expect(shortcut.modifiers.filter { $0 == .command }.count == 1)
         #expect(shortcut.modifiers.filter { $0 == .shift }.count == 1)
     }
 
     @Test
-    func testSingleModifierDisplayString() {
+    func singleModifierDisplayString() {
         let cmd = AppzShortcut(modifiers: [.command], keyCode: 0, keyLabel: "A")
         #expect(cmd.displayString == "⌘ A")
 
@@ -75,13 +75,13 @@ struct AppzHotKeyTests {
     }
 
     @Test
-    func testNoModifiersDisplayString() {
+    func noModifiersDisplayString() {
         let shortcut = AppzShortcut(modifiers: [], keyCode: 0, keyLabel: "A")
         #expect(shortcut.displayString == "A")
     }
 
     @Test
-    func testAllModifiersDisplayString() {
+    func allModifiersDisplayString() {
         // Control -> Option -> Shift -> Command -> Function
         let shortcut = AppzShortcut(modifiers: [.command, .option, .control, .shift, .function], keyCode: 0, keyLabel: "A")
         #expect(shortcut.displayString == "⌃⌥⇧⌘fn A")
@@ -90,13 +90,13 @@ struct AppzHotKeyTests {
     // MARK: - StorageString
 
     @Test
-    func testStorageStringFormat() {
+    func storageStringFormat() {
         let shortcut = AppzShortcut(modifiers: [.command, .option], keyCode: 14, keyLabel: "E")
         #expect(shortcut.storageString == "option+command+e")
     }
 
     @Test
-    func testStorageStringNoModifiers() {
+    func storageStringNoModifiers() {
         let shortcut = AppzShortcut(modifiers: [], keyCode: 49, keyLabel: "Space")
         #expect(shortcut.storageString == "space")
     }
@@ -104,7 +104,7 @@ struct AppzHotKeyTests {
     // MARK: - Codable roundtrip
 
     @Test
-    func testCodableRoundtrip() throws {
+    func codableRoundtrip() throws {
         let original = AppzShortcut(modifiers: [.command, .shift], keyCode: 0, keyLabel: "A")
         let data = try JSONEncoder().encode(original)
         let decoded = try JSONDecoder().decode(AppzShortcut.self, from: data)
@@ -115,7 +115,7 @@ struct AppzHotKeyTests {
     }
 
     @Test
-    func testCodableRoundtripSpecialKeys() throws {
+    func codableRoundtripSpecialKeys() throws {
         let original = AppzShortcut(modifiers: [.control, .option], keyCode: 49, keyLabel: "Space")
         let data = try JSONEncoder().encode(original)
         let decoded = try JSONDecoder().decode(AppzShortcut.self, from: data)
@@ -125,7 +125,7 @@ struct AppzHotKeyTests {
     // MARK: - Hashable / Equatable
 
     @Test
-    func testHashableEquality() {
+    func hashableEquality() {
         let s1 = AppzShortcut(modifiers: [.command], keyCode: 0, keyLabel: "A")
         let s2 = AppzShortcut(modifiers: [.command], keyCode: 0, keyLabel: "A")
         #expect(s1 == s2)
@@ -133,14 +133,14 @@ struct AppzHotKeyTests {
     }
 
     @Test
-    func testHashableInequality() {
+    func hashableInequality() {
         let s1 = AppzShortcut(modifiers: [.command], keyCode: 0, keyLabel: "A")
         let s2 = AppzShortcut(modifiers: [.shift], keyCode: 0, keyLabel: "A")
         #expect(s1 != s2)
     }
 
     @Test
-    func testShortcutUsableAsSetKey() {
+    func shortcutUsableAsSetKey() {
         let s1 = AppzShortcut(modifiers: [.command], keyCode: 0, keyLabel: "A")
         let s2 = AppzShortcut(modifiers: [.command], keyCode: 0, keyLabel: "A")
         let s3 = AppzShortcut(modifiers: [.shift], keyCode: 0, keyLabel: "A")
@@ -151,69 +151,71 @@ struct AppzHotKeyTests {
     // MARK: - Parse edge cases
 
     @Test
-    func testParseCommandShorthand() {
+    func parseCommandShorthand() {
         let s = AppzShortcut.parse("cmd+a")
         #expect(s?.modifiers.contains(.command) == true)
         #expect(s?.keyCode == 0)
     }
 
     @Test
-    func testParseControlShorthand() {
+    func parseControlShorthand() {
         let s = AppzShortcut.parse("ctrl+space")
         #expect(s?.modifiers.contains(.control) == true)
         #expect(s?.keyCode == 49)
     }
 
     @Test
-    func testParseAltShorthand() {
+    func parseAltShorthand() {
         let s = AppzShortcut.parse("alt+z")
         #expect(s?.modifiers.contains(.option) == true)
         #expect(s?.keyCode == 6)
     }
 
     @Test
-    func testParseReturnKey() {
+    func parseReturnKey() {
         let s = AppzShortcut.parse("cmd+return")
         #expect(s?.keyCode == 36)
         #expect(s?.modifiers.contains(.command) == true)
     }
 
     @Test
-    func testParseEnterAlias() {
+    func parseEnterAlias() {
         let s = AppzShortcut.parse("cmd+enter")
         #expect(s?.keyCode == 36)
     }
 
     @Test
-    func testParseEscapeKey() {
+    func parseEscapeKey() {
         let s = AppzShortcut.parse("esc")
         #expect(s?.keyCode == 53)
         #expect(s?.modifiers.isEmpty == true)
     }
 
     @Test
-    func testParseInvalidKeyReturnsNil() {
+    func parseInvalidKeyReturnsNil() {
         let s = AppzShortcut.parse("cmd+unknownXYZ")
         #expect(s == nil)
     }
 
     @Test
-    func testParseUnicodeSymbols() {
+    func parseUnicodeSymbols() {
         // ⌘ symbol form
         let s = AppzShortcut.parse("⌘+a")
         #expect(s?.modifiers.contains(.command) == true)
         #expect(s?.keyCode == 0)
     }
+}
 
+extension AppzHotKeyTests {
     @Test
-    func testParseFunctionKeys() {
+    func parseFunctionKeys() {
         #expect(AppzShortcut.parse("f1")?.keyCode == 122)
         #expect(AppzShortcut.parse("f12")?.keyCode == 111)
         #expect(AppzShortcut.parse("cmd+f5")?.keyCode == 96)
     }
 
     @Test
-    func testParseArrowKeys() {
+    func parseArrowKeys() {
         #expect(AppzShortcut.parse("left")?.keyCode == 123)
         #expect(AppzShortcut.parse("right")?.keyCode == 124)
         #expect(AppzShortcut.parse("up")?.keyCode == 126)
@@ -221,7 +223,7 @@ struct AppzHotKeyTests {
     }
 
     @Test
-    func testParseDeleteAndBackspace() {
+    func parseDeleteAndBackspace() {
         #expect(AppzShortcut.parse("delete")?.keyCode == 51)
         #expect(AppzShortcut.parse("backspace")?.keyCode == 51)
     }
@@ -229,26 +231,26 @@ struct AppzHotKeyTests {
     // MARK: - AppzKeyNameResolver label edge cases
 
     @Test
-    func testLabelFallbackForUnknownKeyCode() {
+    func labelFallbackForUnknownKeyCode() {
         // keyCode 200 has no special label; fallback uses charactersIgnoringModifiers
         let label = AppzKeyNameResolver.label(for: 200, charactersIgnoringModifiers: "x")
         #expect(label == "X")
     }
 
     @Test
-    func testLabelFallbackKeyCodeStringWhenNoCharacters() {
+    func labelFallbackKeyCodeStringWhenNoCharacters() {
         let label = AppzKeyNameResolver.label(for: 200, charactersIgnoringModifiers: nil)
         #expect(label == "Key(200)")
     }
 
     @Test
-    func testLabelFallbackEmptyCharacters() {
+    func labelFallbackEmptyCharacters() {
         let label = AppzKeyNameResolver.label(for: 200, charactersIgnoringModifiers: "")
         #expect(label == "Key(200)")
     }
 
     @Test
-    func testLabelSpecialKeysCoverage() {
+    func labelSpecialKeysCoverage() {
         #expect(AppzKeyNameResolver.label(for: 48, charactersIgnoringModifiers: nil) == "Tab")
         #expect(AppzKeyNameResolver.label(for: 51, charactersIgnoringModifiers: nil) == "Delete")
         #expect(AppzKeyNameResolver.label(for: 53, charactersIgnoringModifiers: nil) == "Esc")
@@ -264,7 +266,7 @@ struct AppzHotKeyTests {
     }
 
     @Test
-    func testKeyCodeForAllAlphabetLetters() {
+    func keyCodeForAllAlphabetLetters() {
         let expected: [(String, UInt16)] = [
             ("a", 0), ("s", 1), ("d", 2), ("f", 3), ("h", 4), ("g", 5),
             ("z", 6), ("x", 7), ("c", 8), ("v", 9), ("b", 11), ("q", 12),
@@ -278,16 +280,16 @@ struct AppzHotKeyTests {
     }
 
     @Test
-    func testKeyCodeForNumericLiterals() {
+    func keyCodeForNumericLiterals() {
         // Direct numeric string resolves to that UInt16
         #expect(AppzKeyNameResolver.keyCode(for: "99") == 99)
-        #expect(AppzKeyNameResolver.keyCode(for: "0") == 29)  // "0" maps to key code 29
+        #expect(AppzKeyNameResolver.keyCode(for: "0") == 29) // "0" maps to key code 29
     }
 
     // MARK: - AppzKeyModifier properties
 
     @Test
-    func testModifierSymbols() {
+    func modifierSymbols() {
         #expect(AppzKeyModifier.command.symbol == "⌘")
         #expect(AppzKeyModifier.option.symbol == "⌥")
         #expect(AppzKeyModifier.control.symbol == "⌃")
@@ -296,7 +298,7 @@ struct AppzHotKeyTests {
     }
 
     @Test
-    func testModifierDisplayNames() {
+    func modifierDisplayNames() {
         #expect(AppzKeyModifier.command.displayName == "Command")
         #expect(AppzKeyModifier.option.displayName == "Option")
         #expect(AppzKeyModifier.control.displayName == "Control")
@@ -305,7 +307,7 @@ struct AppzHotKeyTests {
     }
 
     @Test
-    func testModifierRawValues() {
+    func modifierRawValues() {
         #expect(AppzKeyModifier.command.rawValue == "command")
         #expect(AppzKeyModifier.option.rawValue == "option")
         #expect(AppzKeyModifier.control.rawValue == "control")
@@ -314,7 +316,7 @@ struct AppzHotKeyTests {
     }
 
     @Test
-    func testModifierInitFromRawValue() {
+    func modifierInitFromRawValue() {
         #expect(AppzKeyModifier(rawValue: "command") == .command)
         #expect(AppzKeyModifier(rawValue: "option") == .option)
         #expect(AppzKeyModifier(rawValue: "control") == .control)
@@ -324,13 +326,13 @@ struct AppzHotKeyTests {
     }
 
     @Test
-    func testFunctionModifierCarbonFlagIsZero() {
+    func functionModifierCarbonFlagIsZero() {
         // .function has no Carbon mapping, returns 0
         #expect(AppzKeyModifier.function.carbonFlag == 0)
     }
 
     @Test
-    func testCarbonModifiersMask() {
+    func carbonModifiersMask() {
         let shortcut = AppzShortcut(modifiers: [], keyCode: 0, keyLabel: "A")
         #expect(shortcut.carbonModifiers == 0)
 
@@ -339,7 +341,7 @@ struct AppzHotKeyTests {
     }
 
     @Test
-    func testCarbonModifiersCombined() {
+    func carbonModifiersCombined() {
         let cmdShift = AppzShortcut(modifiers: [.command, .shift], keyCode: 0, keyLabel: "A")
         let cmdOnly = AppzShortcut(modifiers: [.command], keyCode: 0, keyLabel: "A")
         let shiftOnly = AppzShortcut(modifiers: [.shift], keyCode: 0, keyLabel: "A")
@@ -352,7 +354,7 @@ struct AppzHotKeyTests {
     // MARK: - NSEvent.ModifierFlags extension
 
     @Test
-    func testNSEventModifierFlagsExtraction() {
+    func nSEventModifierFlagsExtraction() {
         var flags: NSEvent.ModifierFlags = []
         flags.insert(.command)
         flags.insert(.shift)
@@ -364,7 +366,7 @@ struct AppzHotKeyTests {
     }
 
     @Test
-    func testNSEventModifierFlagsOrder() {
+    func nSEventModifierFlagsOrder() {
         var flags: NSEvent.ModifierFlags = []
         flags.insert(.command)
         flags.insert(.control)
@@ -379,7 +381,7 @@ struct AppzHotKeyTests {
     }
 
     @Test
-    func testNSEventModifierFlagsEmpty() {
+    func nSEventModifierFlagsEmpty() {
         let flags: NSEvent.ModifierFlags = []
         let modifiers = flags.appzKeyModifiers
         #expect(modifiers.isEmpty)
@@ -388,7 +390,7 @@ struct AppzHotKeyTests {
     // MARK: - Description
 
     @Test
-    func testDescriptionMatchesDisplayString() {
+    func descriptionMatchesDisplayString() {
         let shortcut = AppzShortcut(modifiers: [.command, .shift], keyCode: 0, keyLabel: "A")
         #expect(shortcut.description == shortcut.displayString)
     }

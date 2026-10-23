@@ -2,7 +2,7 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 #if canImport(IOKit)
-import IOKit
+    import IOKit
 #endif
 
 public protocol PermissionChecking: Sendable {
@@ -21,10 +21,10 @@ public struct SystemPermissionChecker: PermissionChecking {
             return CGPreflightScreenCaptureAccess()
         case .inputMonitoring:
             #if canImport(IOKit)
-            if #available(macOS 10.15, *) {
-                let access = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)
-                return access == kIOHIDAccessTypeGranted
-            }
+                if #available(macOS 10.15, *) {
+                    let access = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)
+                    return access == kIOHIDAccessTypeGranted
+                }
             #endif
             return AXIsProcessTrusted()
         case let .automation(bundleIdentifier):
@@ -60,9 +60,9 @@ public struct SystemPermissionChecker: PermissionChecking {
             }
         case .inputMonitoring:
             #if canImport(IOKit)
-            if #available(macOS 10.15, *) {
-                _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
-            }
+                if #available(macOS 10.15, *) {
+                    _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
+                }
             #endif
         case let .automation(bundleIdentifier):
             let targetBundleID = bundleIdentifier ?? "com.apple.systemevents"

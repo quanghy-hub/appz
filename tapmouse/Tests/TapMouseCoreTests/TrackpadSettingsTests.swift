@@ -19,7 +19,8 @@ final class TrackpadSettingsTests: XCTestCase {
     func testEdgeWidthClampedAtLeast25() throws {
         let settings = TrackpadSettings(edgeWidthPercent: 10)
         XCTAssertEqual(settings.edgeWidthPercent, 25)
-        let json = #"{"profileName":"G","mappings":[],"edgeWidthPercent":5,"runtimeEnabled":true,"captureMode":"privateRawTouch","tuning":{"tapTimeoutMS":420}}"#
+        let json = #"{"profileName":"G","mappings":[],"edgeWidthPercent":5,"#
+            + #""runtimeEnabled":true,"captureMode":"privateRawTouch","tuning":{"tapTimeoutMS":420}}"#
         let decoded = try JSONDecoder().decode(TrackpadSettings.self, from: Data(json.utf8))
         XCTAssertEqual(decoded.edgeWidthPercent, 25)
     }

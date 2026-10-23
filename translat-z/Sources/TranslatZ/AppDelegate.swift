@@ -235,9 +235,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func application(_: NSApplication, open urls: [URL]) {
         for url in urls {
-            guard url.scheme == "translatz" else { continue }
-
-            guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+            guard url.scheme == "translatz", let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
                   let queryItems = components.queryItems,
                   let textItem = queryItems.first(where: { $0.name == "text" }),
                   let text = textItem.value,
@@ -267,6 +265,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         windowManager.cancelAllAutoHideTasks()
         AppzGlobalHotKeyManager.shared.unregisterAll()
+        // Ngừng nhận yêu cầu dịch trong lúc app đang thoát.
+        // swiftlint:disable:next notification_center_detachment
         NotificationCenter.default.removeObserver(self)
         frontAppTracker.stop()
         NSApp.terminate(nil)

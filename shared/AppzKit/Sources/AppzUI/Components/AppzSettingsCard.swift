@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 public struct AppzSettingsCard<Content: View>: View {
     public var title: String?
@@ -21,9 +21,9 @@ public struct AppzSettingsCard<Content: View>: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let title = title, !title.isEmpty {
+            if let title, !title.isEmpty {
                 HStack(spacing: 6) {
-                    if let icon = icon, !icon.isEmpty {
+                    if let icon, !icon.isEmpty {
                         Image(systemName: icon)
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundColor(.accentColor)
@@ -31,7 +31,7 @@ public struct AppzSettingsCard<Content: View>: View {
                     Text(title)
                         .font(.system(size: 13, weight: .bold))
                         .foregroundColor(.primary)
-                    if let subtitle = subtitle, !subtitle.isEmpty {
+                    if let subtitle, !subtitle.isEmpty {
                         Text(subtitle)
                             .font(.system(size: 11))
                             .foregroundColor(.secondary)

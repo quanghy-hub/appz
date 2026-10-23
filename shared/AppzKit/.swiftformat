@@ -1,0 +1,5 @@
+# Tuỳ chọn chung ở ../../.swiftformat (cùng kiểu với Seek / Translat-Z).
+--wraparguments before-first
+--wrapcollections before-first
+--max-width 160
+--exclude .build

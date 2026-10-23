@@ -27,10 +27,12 @@ actor NetworkInterfaceManager {
     }
 
     private nonisolated func findPrimaryInterface() -> String? {
-        guard let storeRef = SCDynamicStoreCreate(nil, "FindCurrentInterfaceIpMac" as CFString, nil, nil) else {
-            return nil
-        }
-        guard let global = SCDynamicStoreCopyValue(storeRef, "State:/Network/Global/IPv4" as CFString) else {
+        guard let storeRef = SCDynamicStoreCreate(nil, "FindCurrentInterfaceIpMac" as CFString, nil, nil),
+              let global = SCDynamicStoreCopyValue(
+                  storeRef,
+                  "State:/Network/Global/IPv4" as CFString
+              )
+        else {
             return nil
         }
         return (global as? NSDictionary)?.value(forKey: "PrimaryInterface") as? String

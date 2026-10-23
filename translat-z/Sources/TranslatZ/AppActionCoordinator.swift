@@ -189,11 +189,7 @@ final class AppActionCoordinator {
     private func captureScreenRegionText() async -> String? {
         windowManager.actionPanel?.orderOut(nil)
 
-        guard let image = await ScreenCaptureService.shared.captureScreenRegionImage() else {
-            return nil
-        }
-
-        guard let recognizedText = await (try? OCRManager.recognizeText(in: image))?
+        guard let image = await ScreenCaptureService.shared.captureScreenRegionImage(), let recognizedText = await (try? OCRManager.recognizeText(in: image))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         else {
             return nil

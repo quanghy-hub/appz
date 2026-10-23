@@ -1,6 +1,7 @@
 # Seek Makefile: target chung (format, lint, build, run, generate, clean) ở ../shared/make/app.mk.
 
 APP := Seek
+LINT_FORMAT_CHECK := 1
 
 include ../shared/make/app.mk
 

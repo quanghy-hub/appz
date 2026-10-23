@@ -1,5 +1,5 @@
-import CoreGraphics
 import AppKit
+import CoreGraphics
 import Darwin
 import Foundation
 import TapMouseCore
@@ -23,7 +23,9 @@ extension RawTouchTrackpadRecognizer {
         lastDirectSwipeDate = Date()
         pendingLongPressTask?.cancel()
         pendingLongPressTask = nil
-        tapMouseLog("Raw touch recognized \(gesture.displayName) while moving: centroidDistance=\(String(format: "%.3f", maxCentroidDisplacement)), fingerMovement=\(String(format: "%.3f", maxFingerDisplacement)), totalMovement=\(String(format: "%.3f", totalMovement))")
+        tapMouseLog(
+            "Raw touch recognized \(gesture.displayName) while moving: centroidDistance=\(String(format: "%.3f", maxCentroidDisplacement)), fingerMovement=\(String(format: "%.3f", maxFingerDisplacement)), totalMovement=\(String(format: "%.3f", totalMovement))"
+        )
         onGesture(gesture)
     }
 
@@ -41,7 +43,9 @@ extension RawTouchTrackpadRecognizer {
         lastDirectSwipeDate = Date()
         pendingLongPressTask?.cancel()
         pendingLongPressTask = nil
-        tapMouseLog("Raw touch recognized \(gesture.displayName) from edge: centroidDistance=\(String(format: "%.3f", maxCentroidDisplacement)), fingerMovement=\(String(format: "%.3f", maxFingerDisplacement))")
+        tapMouseLog(
+            "Raw touch recognized \(gesture.displayName) from edge: centroidDistance=\(String(format: "%.3f", maxCentroidDisplacement)), fingerMovement=\(String(format: "%.3f", maxFingerDisplacement))"
+        )
         onGesture(gesture)
     }
 
@@ -96,7 +100,9 @@ extension RawTouchTrackpadRecognizer {
         gestureConsumed = true
         pendingLongPressTask?.cancel()
         pendingLongPressTask = nil
-        tapMouseLog("Raw touch recognized \(gesture.displayName) scoped special swipe: dx=\(String(format: "%.3f", averageDelta.x)), dy=\(String(format: "%.3f", averageDelta.y))")
+        tapMouseLog(
+            "Raw touch recognized \(gesture.displayName) scoped special swipe: dx=\(String(format: "%.3f", averageDelta.x)), dy=\(String(format: "%.3f", averageDelta.y))"
+        )
         onGesture(gesture)
     }
 

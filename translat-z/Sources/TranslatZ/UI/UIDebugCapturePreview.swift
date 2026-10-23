@@ -233,7 +233,7 @@ final class UIDebugCapturePreviewNSView: NSView {
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
             .foregroundColor: NSColor.secondaryLabelColor,
-            .paragraphStyle: paragraph,
+            .paragraphStyle: paragraph
         ]
         NSString(string: "No capture").draw(in: textRect, withAttributes: attributes)
     }
@@ -260,7 +260,7 @@ final class UIDebugCapturePreviewNSView: NSView {
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.boldSystemFont(ofSize: 14),
             .foregroundColor: NSColor.white,
-            .paragraphStyle: paragraph,
+            .paragraphStyle: paragraph
         ]
         NSString(string: "\(number)").draw(in: badgeRect.insetBy(dx: 0, dy: 2), withAttributes: attributes)
     }

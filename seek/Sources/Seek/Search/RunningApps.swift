@@ -25,8 +25,7 @@ enum RunningApps {
 
     static func entries(from infos: [Info], excluding ownBundleID: String?, limit: Int) -> [AppEntry] {
         let entries: [AppEntry] = infos.compactMap { info in
-            guard info.isRegular, let url = info.url else { return nil }
-            guard ownBundleID == nil || info.bundleID != ownBundleID else { return nil }
+            guard info.isRegular, let url = info.url, ownBundleID == nil || info.bundleID != ownBundleID else { return nil }
             let fileName = url.deletingPathExtension().lastPathComponent
             return AppEntry(name: info.name ?? fileName, fileName: fileName, url: url, bundleID: info.bundleID)
         }

@@ -15,5 +15,4 @@ public enum ScreenCapturePermission {
         return CGRequestScreenCaptureAccess()
         // If still not granted, the user needs to enable in System Settings — caller should show guidance
     }
-
 }

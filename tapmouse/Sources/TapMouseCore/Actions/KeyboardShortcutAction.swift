@@ -49,20 +49,55 @@ public let defaultKeyboardShortcutActions: [any ActionExecutable] = [
     // Tabs
     PredefinedShortcutAction(id: "new_tab", name: "New Tab", category: .tabs, modifiers: [.command], keyCode: 17, keyLabel: "T"),
     PredefinedShortcutAction(id: "close_tab", name: "Close Tab", category: .tabs, modifiers: [.command], keyCode: 13, keyLabel: "W"),
-    PredefinedShortcutAction(id: "reopen_closed_tab", name: "Reopen Closed Tab", category: .tabs, modifiers: [.command, .shift], keyCode: 17, keyLabel: "T"),
+    PredefinedShortcutAction(
+        id: "reopen_closed_tab",
+        name: "Reopen Closed Tab",
+        category: .tabs,
+        modifiers: [.command, .shift],
+        keyCode: 17,
+        keyLabel: "T"
+    ),
     PredefinedShortcutAction(id: "next_tab", name: "Next Tab", category: .tabs, modifiers: [.control], keyCode: 48, keyLabel: "Tab"),
     PredefinedShortcutAction(id: "previous_tab", name: "Previous Tab", category: .tabs, modifiers: [.control, .shift], keyCode: 48, keyLabel: "Tab"),
     PredefinedShortcutAction(id: "reload", name: "Reload", category: .tabs, modifiers: [.command], keyCode: 15, keyLabel: "R"),
     PredefinedShortcutAction(id: "hard_reload", name: "Hard Reload", category: .tabs, modifiers: [.command, .shift], keyCode: 15, keyLabel: "R"),
     PredefinedShortcutAction(id: "focus_address_bar", name: "Focus Address Bar", category: .tabs, modifiers: [.command], keyCode: 37, keyLabel: "L"),
-    PredefinedShortcutAction(id: "open_downloads", name: "Open Downloads", category: .tabs, modifiers: [.command, .option], keyCode: 37, keyLabel: "L"),
+    PredefinedShortcutAction(
+        id: "open_downloads",
+        name: "Open Downloads",
+        category: .tabs,
+        modifiers: [.command, .option],
+        keyCode: 37,
+        keyLabel: "L"
+    ),
     PredefinedShortcutAction(id: "bookmark_page", name: "Bookmark Page", category: .tabs, modifiers: [.command], keyCode: 2, keyLabel: "D"),
     PredefinedShortcutAction(id: "show_history", name: "Show History", category: .tabs, modifiers: [.command], keyCode: 16, keyLabel: "Y"),
 
     // Gestures
-    PredefinedShortcutAction(id: "mission_control", name: "Mission Control", category: .macOSGestures, modifiers: [.control, .function], keyCode: 126, keyLabel: "Up"),
-    PredefinedShortcutAction(id: "app_expose", name: "App Expose", category: .macOSGestures, modifiers: [.control, .function], keyCode: 125, keyLabel: "Down"),
-    PredefinedShortcutAction(id: "show_desktop", name: "Show Desktop", category: .macOSGestures, modifiers: [.function], keyCode: 103, keyLabel: "F11"),
+    PredefinedShortcutAction(
+        id: "mission_control",
+        name: "Mission Control",
+        category: .macOSGestures,
+        modifiers: [.control, .function],
+        keyCode: 126,
+        keyLabel: "Up"
+    ),
+    PredefinedShortcutAction(
+        id: "app_expose",
+        name: "App Expose",
+        category: .macOSGestures,
+        modifiers: [.control, .function],
+        keyCode: 125,
+        keyLabel: "Down"
+    ),
+    PredefinedShortcutAction(
+        id: "show_desktop",
+        name: "Show Desktop",
+        category: .macOSGestures,
+        modifiers: [.function],
+        keyCode: 103,
+        keyLabel: "F11"
+    ),
     PredefinedShortcutAction(
         id: "lookup",
         name: "Look Up",
@@ -74,10 +109,31 @@ public let defaultKeyboardShortcutActions: [any ActionExecutable] = [
         kind: .systemControl
     ),
     PredefinedShortcutAction(id: "spotlight", name: "Spotlight", category: .macOSGestures, modifiers: [.command], keyCode: 49, keyLabel: "Space"),
-    PredefinedShortcutAction(id: "switch_space_left", name: "Switch Space Left", category: .macOSGestures, modifiers: [.control, .function], keyCode: 123, keyLabel: "Left"),
-    PredefinedShortcutAction(id: "switch_space_right", name: "Switch Space Right", category: .macOSGestures, modifiers: [.control, .function], keyCode: 124, keyLabel: "Right"),
+    PredefinedShortcutAction(
+        id: "switch_space_left",
+        name: "Switch Space Left",
+        category: .macOSGestures,
+        modifiers: [.control, .function],
+        keyCode: 123,
+        keyLabel: "Left"
+    ),
+    PredefinedShortcutAction(
+        id: "switch_space_right",
+        name: "Switch Space Right",
+        category: .macOSGestures,
+        modifiers: [.control, .function],
+        keyCode: 124,
+        keyLabel: "Right"
+    ),
 
     // System
     PredefinedShortcutAction(id: "lock_screen", name: "Lock Screen", category: .system, modifiers: [.control, .command], keyCode: 12, keyLabel: "Q"),
-    PredefinedShortcutAction(id: "accessibility_shortcuts", name: "Accessibility Shortcuts", category: .system, modifiers: [.option, .command], keyCode: 96, keyLabel: "F5")
+    PredefinedShortcutAction(
+        id: "accessibility_shortcuts",
+        name: "Accessibility Shortcuts",
+        category: .system,
+        modifiers: [.option, .command],
+        keyCode: 96,
+        keyLabel: "F5"
+    )
 ]

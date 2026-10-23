@@ -227,7 +227,7 @@ enum NativeTrackpadPreferenceGuard {
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
             if let text = String(data: data, encoding: .utf8)?
                 .trimmingCharacters(in: .whitespacesAndNewlines),
-                !text.isEmpty
+               !text.isEmpty
             {
                 return text
             }

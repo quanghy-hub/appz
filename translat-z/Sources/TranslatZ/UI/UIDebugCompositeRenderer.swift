@@ -100,7 +100,7 @@ enum UIDebugCompositeRenderer {
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.boldSystemFont(ofSize: 20),
             .foregroundColor: NSColor.white,
-            .paragraphStyle: paragraph,
+            .paragraphStyle: paragraph
         ]
         NSString(string: "\(number)").draw(in: badgeRect.insetBy(dx: 0, dy: 3), withAttributes: attributes)
     }
@@ -157,7 +157,7 @@ enum UIDebugCompositeRenderer {
     private static func tableValues(for issue: UIDebugIssue) -> [String] {
         [
             "\(issue.number)",
-            normalizedText(issue.note),
+            normalizedText(issue.note)
         ]
     }
 
@@ -171,7 +171,7 @@ enum UIDebugCompositeRenderer {
         paragraph.lineBreakMode = .byWordWrapping
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font,
-            .paragraphStyle: paragraph,
+            .paragraphStyle: paragraph
         ]
         return NSString(string: normalizedText(text)).boundingRect(
             with: NSSize(width: width, height: .greatestFiniteMagnitude),
@@ -186,7 +186,7 @@ enum UIDebugCompositeRenderer {
         let attributes: [NSAttributedString.Key: Any] = [
             .font: bold ? NSFont.boldSystemFont(ofSize: 16) : NSFont.systemFont(ofSize: 16),
             .foregroundColor: NSColor.black,
-            .paragraphStyle: paragraph,
+            .paragraphStyle: paragraph
         ]
         NSString(string: text).draw(in: rect, withAttributes: attributes)
     }
@@ -228,7 +228,7 @@ private struct TableColumn {
     static func defaultColumns(contentWidth: CGFloat) -> [TableColumn] {
         [
             TableColumn(title: "#", width: 52),
-            TableColumn(title: "Note", width: contentWidth - 52),
+            TableColumn(title: "Note", width: contentWidth - 52)
         ]
     }
 }
