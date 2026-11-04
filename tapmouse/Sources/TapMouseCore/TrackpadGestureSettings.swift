@@ -231,8 +231,12 @@ public struct TrackpadSettings: Codable, Hashable, Sendable {
         }
         if gesture.fingerCount == .one, gesture.kind.isOneFingerSpecialPositionKind {
             if gesture.edgeScope == nil {
+                // Chỉ fallback sang mapping unscoped (edgeScope == nil);
+                // không trả mapping scoped cho query unscoped (G3).
                 return mappings.first {
-                    $0.gesture.fingerCount == .one && $0.gesture.kind == gesture.kind
+                    $0.gesture.fingerCount == .one
+                        && $0.gesture.kind == gesture.kind
+                        && $0.gesture.edgeScope == nil
                 }
             } else if gesture.edgeScope?.isEdgeSwipeKind == true {
                 return mappings.first {

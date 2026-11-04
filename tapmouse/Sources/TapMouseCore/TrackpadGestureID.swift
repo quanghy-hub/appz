@@ -21,13 +21,17 @@ public struct TrackpadGestureID: Codable, Hashable, Identifiable, Sendable {
     public var displayName: String {
         if let edgeScope {
             if kind.isOneFingerSpecialPositionKind {
+                // Dùng tên vị trí ngắn gọn (không có hướng) để tránh lặp.
+                // Ví dụ: "1 Finger Left Edge Top Swipe Right" thay vì
+                //   "1 Finger Left Edge Swipe Right Top Swipe Right".
+                let pos = TapMouseStrings.TrackpadGestureKinds.edgeForcePositionName(kind)
                 switch edgeScope {
-                case .edgeSwipeRight: return "\(fingerCount.displayName) \(kind.displayName) Swipe Right"
-                case .edgeSwipeLeft: return "\(fingerCount.displayName) \(kind.displayName) Swipe Left"
-                case .edgeSwipeUp: return "\(fingerCount.displayName) \(kind.displayName) Swipe Up"
-                case .edgeSwipeDown: return "\(fingerCount.displayName) \(kind.displayName) Swipe Down"
-                case .longPress: return "\(fingerCount.displayName) \(kind.displayName) Long Press"
-                default: return "\(fingerCount.displayName) \(kind.displayName) \(edgeScope.displayName)"
+                case .edgeSwipeRight: return "\(fingerCount.displayName) \(pos) Swipe Right"
+                case .edgeSwipeLeft: return "\(fingerCount.displayName) \(pos) Swipe Left"
+                case .edgeSwipeUp: return "\(fingerCount.displayName) \(pos) Swipe Up"
+                case .edgeSwipeDown: return "\(fingerCount.displayName) \(pos) Swipe Down"
+                case .longPress: return "\(fingerCount.displayName) \(pos) Long Press"
+                default: return "\(fingerCount.displayName) \(pos) \(edgeScope.displayName)"
                 }
             }
             return "\(fingerCount.displayName) \(edgeScope.displayName) \(kind.displayName)"

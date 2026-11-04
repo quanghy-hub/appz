@@ -122,6 +122,29 @@ public enum TapMouseStrings {
             default: "" // Không reachable với enum hiện tại — defensive
             }
         }
+
+        /// Tên vị trí ngắn gọn (không có hướng swipe) cho các kind edge-force,
+        /// dùng để ghép với edgeScope direction trong TrackpadGestureID.displayName.
+        /// Ví dụ: .leftEdgeForceTop → "Left Edge Top".
+        static func edgeForcePositionName(_ kind: TrackpadGestureKind) -> String {
+            switch kind {
+            case .leftEdgeForceTop: "Left Edge Top"
+            case .leftEdgeForceMiddle: "Left Edge Middle"
+            case .leftEdgeForceBottom: "Left Edge Bottom"
+            case .rightEdgeForceTop: "Right Edge Top"
+            case .rightEdgeForceMiddle: "Right Edge Middle"
+            case .rightEdgeForceBottom: "Right Edge Bottom"
+            case .topEdgeForceLeft: "Top Edge Left"
+            case .topEdgeForceCenterLeft: "Top Edge Center Left"
+            case .topEdgeForceCenterRight: "Top Edge Center Right"
+            case .topEdgeForceRight: "Top Edge Right"
+            case .bottomEdgeForceLeft: "Bottom Edge Left"
+            case .bottomEdgeForceCenterLeft: "Bottom Edge Center Left"
+            case .bottomEdgeForceCenterRight: "Bottom Edge Center Right"
+            case .bottomEdgeForceRight: "Bottom Edge Right"
+            default: "" // Không reachable với enum hiện tại — defensive
+            }
+        }
     }
 
     public enum TrackpadRuntimeSupports {
