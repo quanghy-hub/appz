@@ -239,8 +239,8 @@ final class EventTapDoubleClickTests: XCTestCase {
         // closeSession on a drag-forwarded session should post a native UP
         ctrl.closeSession(.right)
         XCTAssertNil(ctrl.activeSessions[.right], "closeSession phải đóng session")
-        // Note: postNativeUp posts directly (not through eventPoster injectable), so
-        // poster.posted is empty, but we verify no crash and session is closed.
-        XCTAssertTrue(poster.posted.isEmpty, "closeSession drag session: UP posted via post(tap:) chứ không qua eventPoster")
+        // postNativeUp đi qua eventPoster: test bắt được UP thay vì phát sự kiện chuột thật vào hệ thống.
+        XCTAssertEqual(poster.posted.count, 1, "closeSession của phiên đã forward drag phải post đúng một native UP")
+        XCTAssertEqual(poster.posted.first?.type, .rightMouseUp)
     }
 }

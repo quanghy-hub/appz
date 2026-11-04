@@ -280,7 +280,7 @@ extension EventTapController {
         }
         upCopy.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
         TapMouseFileLog.shared.write("FSM drag native up posted for \(button.displayName)")
-        upCopy.post(tap: .cgSessionEventTap)
+        eventPoster(upCopy)
         pressLedger.recordSynthetic(.up, button: button)
     }
 
