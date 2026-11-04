@@ -39,8 +39,8 @@ final class SettingsViewModel: ObservableObject {
 
     func updateConfigSilently(_ newConfig: AppConfig) {
         isCommittingLocalChange = true
+        defer { isCommittingLocalChange = false }
         config = newConfig
-        isCommittingLocalChange = false
     }
 
     func confirmRiskyPrimaryButton(_ button: MouseButton) -> Bool {

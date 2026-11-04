@@ -107,14 +107,6 @@ struct SettingsTrackpadView: View {
                 let action = current?.effectiveAction?.isExecutable == true ? current?.effectiveAction : TrackpadGestureCatalog
                     .defaultAction(for: gesture)
 
-                var newConfig = viewModel.config
-                newConfig.trackpad.upsertMapping(
-                    gesture: gesture,
-                    enabled: shouldEnable,
-                    action: action
-                )
-                viewModel.config = newConfig
-
                 if shouldEnable, action?.isExecutable != true {
                     viewModel.showActionPicker { chosenAction in
                         guard let chosenAction, chosenAction.isExecutable else { return }
@@ -126,7 +118,16 @@ struct SettingsTrackpadView: View {
                         )
                         viewModel.config = updatedConfig
                     }
+                    return
                 }
+
+                var newConfig = viewModel.config
+                newConfig.trackpad.upsertMapping(
+                    gesture: gesture,
+                    enabled: shouldEnable,
+                    action: action
+                )
+                viewModel.config = newConfig
             },
             recordAction: {
                 viewModel.showActionPicker { action in
