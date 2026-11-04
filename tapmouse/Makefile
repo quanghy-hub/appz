@@ -37,7 +37,10 @@ coverage: project ## Run XCTest with code coverage and print per-file report
 	$(XCODEBUILD) test -scheme TapMouseCoreTests -destination 'platform=macOS' -enableCodeCoverage YES -resultBundlePath "$$RESULT-core.xcresult" 2>&1 | tail -3; \
 	$(XCODEBUILD) test -scheme TapMouseAppTests -destination 'platform=macOS' -enableCodeCoverage YES -resultBundlePath "$$RESULT-app.xcresult" 2>&1 | tail -3; \
 	for r in core app; do echo "== $$r"; xcrun xccov view --report --only-targets "$$RESULT-$$r.xcresult"; done; \
-	xcrun xccov view --report "$$RESULT-core.xcresult" | awk '/\.swift/ {print}' | sort -k2 -n | head -60
+	for r in core app; do \
+		echo "== per-file $$r"; \
+		xcrun xccov view --report "$$RESULT-$$r.xcresult" | awk '/\.swift/ {print}' | sort -k2 -n | head -60; \
+	done
 
 check: format lint test ## Run format, lint, and full test suite
 
