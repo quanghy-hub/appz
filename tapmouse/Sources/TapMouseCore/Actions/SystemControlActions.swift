@@ -150,7 +150,13 @@ public let defaultSystemControlActions: [any ActionExecutable] = [
                 try
                     click (first menu bar item of menu bar 2 whose description is "Notification Center")
                 on error
-                    key code 49 using {control down, command down} -- Fallback shortcut if any
+                    try
+                        click (first menu bar item of menu bar 1 whose description contains "Clock" or description contains "Notification Center")
+                    on error
+                        try
+                            click menu bar item "Clock" of menu bar 1
+                        end try
+                    end try
                 end try
             end try
         end tell

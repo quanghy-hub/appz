@@ -5,6 +5,7 @@ public final class ActionRegistry: @unchecked Sendable {
 
     private var executables: [String: any ActionExecutable] = [:]
     private var _definitions: [ActionDefinition] = []
+    private var definitionIndices: [String: Int] = [:]
     private let queue = DispatchQueue(label: "com.tapmouse.ActionRegistry", attributes: .concurrent)
 
     private init() {
@@ -15,26 +16,28 @@ public final class ActionRegistry: @unchecked Sendable {
         register(defaultSystemControlActions)
     }
 
+    private func registerInternal(_ executable: any ActionExecutable) {
+        let id = executable.definition.id
+        executables[id] = executable
+
+        if let index = definitionIndices[id] {
+            _definitions[index] = executable.definition
+        } else {
+            definitionIndices[id] = _definitions.count
+            _definitions.append(executable.definition)
+        }
+    }
+
     public func register(_ executable: any ActionExecutable) {
         queue.async(flags: .barrier) {
-            self.executables[executable.definition.id] = executable
-
-            // Keep definitions array sorted by category, then name
-            if !self._definitions.contains(where: { $0.id == executable.definition.id }) {
-                self._definitions.append(executable.definition)
-                // We do a simple grouping sort or leave as is if order doesn't matter strictly.
-                // Usually ActionCategory enum rawValues or similar can be used for sorting.
-            }
+            self.registerInternal(executable)
         }
     }
 
     public func register(_ executables: [any ActionExecutable]) {
         queue.async(flags: .barrier) {
             for executable in executables {
-                self.executables[executable.definition.id] = executable
-                if !self._definitions.contains(where: { $0.id == executable.definition.id }) {
-                    self._definitions.append(executable.definition)
-                }
+                self.registerInternal(executable)
             }
         }
     }

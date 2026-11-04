@@ -6,33 +6,46 @@ import TapMouseCore
 
 extension ActionRunner {
     func postHorizontalScroll(direction: Int32, label: String) {
-        let frontmostAfterActivation = activateLastExternalAppIfTapMouseIsFrontmost(reason: "before posting horizontal scroll")
-        let accessibilityTrusted = MacPermissionType.accessibility.isGranted
-        let eventLocation = currentMouseEventLocation()
-        let delta = horizontalScrollDelta(direction: direction)
-        log(
-            "ActionRunner posting horizontal scroll: \(label), deltaX=\(delta.value), horizontalMode=\(mouseScrollSettings.horizontalScrollMode.rawValue), location=\(eventLocation), target=\(describeApplication(frontmostAfterActivation)), accessibilityTrusted=\(accessibilityTrusted ? 1 : 0)"
-        )
+        activateLastExternalAppIfTapMouseIsFrontmost(reason: "before posting horizontal scroll") { [weak self] frontmostAfterActivation in
+            guard let self else { return }
+            let accessibilityTrusted = self.isAccessibilityTrusted()
+            let eventLocation = self.currentMouseEventLocation()
+            let delta = self.horizontalScrollDelta(direction: direction)
+            self.log(
+                "ActionRunner posting horizontal scroll: \(label), deltaX=\(delta.value), horizontalMode=\(self.mouseScrollSettings.horizontalScrollMode.rawValue), location=\(eventLocation), target=\(self.describeApplication(frontmostAfterActivation)), accessibilityTrusted=\(accessibilityTrusted ? 1 : 0)"
+            )
 
-        guard let event = makeHorizontalScrollEvent(delta: delta, location: eventLocation, label: label) else {
-            return
-        }
-        event.post(tap: .cgSessionEventTap)
+            guard let event = self.makeHorizontalScrollEvent(delta: delta, location: eventLocation, label: label) else {
+                return
+            }
+            self.eventPoster(event, .tap(.cgSessionEventTap))
 
-        guard !accessibilityTrusted else {
-            return
-        }
+            guard !accessibilityTrusted else {
+                return
+            }
 
-        usleep(12000)
-        log("ActionRunner horizontal scroll fallback tap=cghidEventTap")
-        let hidEvent = makeHorizontalScrollEvent(delta: delta, location: eventLocation, label: label)
-        hidEvent?.post(tap: .cghidEventTap)
+            guard Self.canPrivilegedFallbacksWorkWithoutTrust else {
+                self.log("ActionRunner horizontal scroll fallbacks skipped: accessibility not trusted")
+                return
+            }
 
-        if let pid = frontmostAfterActivation?.processIdentifier {
-            usleep(12000)
-            log("ActionRunner horizontal scroll postToPid fallback: pid=\(pid)")
-            let hidEvent = makeHorizontalScrollEvent(delta: delta, location: eventLocation, label: label)
-            hidEvent?.postToPid(pid)
+            self.scheduler.schedule(after: 0.012) { [weak self] in
+                guard let self else { return }
+                self.log("ActionRunner horizontal scroll fallback tap=cghidEventTap")
+                if let hidEvent = self.makeHorizontalScrollEvent(delta: delta, location: eventLocation, label: label) {
+                    self.eventPoster(hidEvent, .tap(.cghidEventTap))
+                }
+            }
+
+            if let pid = frontmostAfterActivation?.processIdentifier {
+                self.scheduler.schedule(after: 0.024) { [weak self] in
+                    guard let self else { return }
+                    self.log("ActionRunner horizontal scroll postToPid fallback: pid=\(pid)")
+                    if let hidEvent = self.makeHorizontalScrollEvent(delta: delta, location: eventLocation, label: label) {
+                        self.eventPoster(hidEvent, .pid(pid))
+                    }
+                }
+            }
         }
     }
 
@@ -88,7 +101,11 @@ extension ActionRunner {
     }
 
     private func currentMouseEventLocation() -> CGPoint {
-        CGEvent(source: nil)?.location ?? .zero
+        if let primaryScreen = NSScreen.screens.first {
+            let nsPoint = NSEvent.mouseLocation
+            return CGPoint(x: nsPoint.x, y: primaryScreen.frame.height - nsPoint.y)
+        }
+        return CGEvent(source: nil)?.location ?? .zero
     }
 
     func postMediaKey(_ key: Int32) {
@@ -125,10 +142,21 @@ extension ActionRunner {
 
     func runAppleScript(_ script: String, label: String) {
         log("ActionRunner running AppleScript: \(label)")
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-e", script]
-        try? process.run()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            process.arguments = ["-e", script]
+            process.terminationHandler = { proc in
+                if proc.terminationStatus != 0 {
+                    tapMouseLog("ActionRunner AppleScript '\(label)' exited with status \(proc.terminationStatus)")
+                }
+            }
+            do {
+                try process.run()
+            } catch {
+                tapMouseLog("ActionRunner failed to launch AppleScript '\(label)': \(error.localizedDescription)")
+            }
+        }
     }
 
     func openSystemApplication(path: String, label: String) {
@@ -149,11 +177,21 @@ extension ActionRunner {
         end tell
         """
         log("ActionRunner running system keystroke via System Events: \(label)")
-
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-e", script]
-        try? process.run()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            process.arguments = ["-e", script]
+            process.terminationHandler = { proc in
+                if proc.terminationStatus != 0 {
+                    tapMouseLog("ActionRunner system keystroke '\(label)' exited with status \(proc.terminationStatus)")
+                }
+            }
+            do {
+                try process.run()
+            } catch {
+                tapMouseLog("ActionRunner failed to launch system keystroke '\(label)': \(error.localizedDescription)")
+            }
+        }
     }
 
     func openURL(_ string: String) {
@@ -171,9 +209,21 @@ extension ActionRunner {
     }
 
     func runShellCommand(_ command: String) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        process.arguments = ["-lc", command]
-        try? process.run()
+        log("ActionRunner running shell command: \(command)")
+        DispatchQueue.global(qos: .userInitiated).async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/zsh")
+            process.arguments = ["-lc", command]
+            process.terminationHandler = { proc in
+                if proc.terminationStatus != 0 {
+                    tapMouseLog("ActionRunner shell command exited with status \(proc.terminationStatus): \(command)")
+                }
+            }
+            do {
+                try process.run()
+            } catch {
+                tapMouseLog("ActionRunner failed to launch shell command: \(error.localizedDescription) for: \(command)")
+            }
+        }
     }
 }
