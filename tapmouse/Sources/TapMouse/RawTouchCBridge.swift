@@ -45,13 +45,23 @@ enum RawTouchBufferReader {
     private static let offsetNormY = 36
     private static let commonStrides = [MemoryLayout<MTContact>.stride, 84, 88, 92, 96, 104, 112, 120, 128]
 
-    static func readPoints(from raw: UnsafeMutableRawPointer, count: Int) -> [RawTouchPoint] {
-        let stride = detectStride(raw: raw, count: count)
+    /// Stride đã phát hiện được cache lại để tránh probe lại mỗi frame.
+    /// Key = số byte/contact (stride); đồng bộ không cần thiết vì callback
+    /// chạy trên serial thread của MultitouchSupport framework.
+    private nonisolated(unsafe) static var cachedStride: Int?
+
+    static func readPoints(from raw: UnsafeMutableRawPointer, count: Int, bufferByteCount: Int? = nil) -> [RawTouchPoint] {
+        let available = bufferByteCount ?? (count * MemoryLayout<MTContact>.stride)
+        let stride = detectStride(raw: raw, count: count, available: available)
         var points: [RawTouchPoint] = []
         points.reserveCapacity(count)
 
         for index in 0 ..< count {
             let offset = index * stride
+            // Kiểm tra ràng buộc trước khi đọc.
+            guard offset + offsetNormY + MemoryLayout<Float>.size <= available else {
+                break
+            }
             let x = raw.load(fromByteOffset: offset + offsetNormX, as: Float.self)
             let y = raw.load(fromByteOffset: offset + offsetNormY, as: Float.self)
             guard isPlausibleCoordinate(x), isPlausibleCoordinate(y) else {
@@ -66,7 +76,12 @@ enum RawTouchBufferReader {
         return points
     }
 
-    private static func detectStride(raw: UnsafeMutableRawPointer, count: Int) -> Int {
+    private static func detectStride(raw: UnsafeMutableRawPointer, count: Int, available: Int) -> Int {
+        // Trả về stride đã cache nếu có.
+        if let cached = cachedStride {
+            return cached
+        }
+
         let fallback = MemoryLayout<MTContact>.stride
         guard count >= 2 else {
             return fallback
@@ -74,6 +89,12 @@ enum RawTouchBufferReader {
 
         let firstFrame = raw.load(fromByteOffset: 0, as: Int32.self)
         for candidate in commonStrides {
+            // Đảm bảo probe không vượt ra ngoài vùng bộ nhớ.
+            let probeEnd = candidate + offsetNormY + MemoryLayout<Float>.size
+            guard probeEnd <= available else {
+                continue
+            }
+
             let secondFrame = raw.load(fromByteOffset: candidate, as: Int32.self)
             guard secondFrame == firstFrame else {
                 continue
@@ -82,11 +103,17 @@ enum RawTouchBufferReader {
             let x = raw.load(fromByteOffset: candidate + offsetNormX, as: Float.self)
             let y = raw.load(fromByteOffset: candidate + offsetNormY, as: Float.self)
             if isPlausibleCoordinate(x), isPlausibleCoordinate(y) {
+                cachedStride = candidate
                 return candidate
             }
         }
 
         return fallback
+    }
+
+    /// Chỉ dùng trong test để reset cache giữa các test case.
+    static func resetStrideCache() {
+        cachedStride = nil
     }
 
     private static func isPlausibleCoordinate(_ value: Float) -> Bool {
@@ -96,27 +123,32 @@ enum RawTouchBufferReader {
 
 let rawTouchContactCallback: MTContactCallback = { _, contacts, count, timestamp, _ in
     guard let contacts, count > 0 else {
-        // Publish activeFingerCount = 0 đồng bộ trước khi spawn Task,
-        // để CGEventTap (chạy trên main thread) đọc được giá trị mới nhay ngay.
+        // Publish activeFingerCount = 0 đồng bộ trước khi dispatch,
+        // để CGEventTap (chạy trên main thread) đọc được giá trị mới ngay.
         RawTouchTrackpadRecognizer.activeFingerCount = 0
-        Task { @MainActor in
-            RawTouchTrackpadRecognizer.activeRecognizer?.endFrame()
+        // DispatchQueue.main.async đảm bảo FIFO: endFrame không thể vượt lên trước frame trước.
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                RawTouchTrackpadRecognizer.activeRecognizer?.endFrame()
+            }
         }
         return 0
     }
 
     let points = RawTouchBufferReader.readPoints(from: contacts, count: Int(count))
     guard !points.isEmpty else {
-        // Không parse được toả độ: cũng reset count.
+        // Không parse được toạ độ: cũng reset count.
         RawTouchTrackpadRecognizer.activeFingerCount = 0
-        Task { @MainActor in
-            RawTouchTrackpadRecognizer.activeRecognizer?.endFrame()
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                RawTouchTrackpadRecognizer.activeRecognizer?.endFrame()
+            }
         }
         return 0
     }
 
     // Publish số ngón tay mới đồng bộ qua lock — CGEventTap có thể đọc ngay
-    // trước khi Task chạy trên MainActor.
+    // trước khi block chạy trên MainActor.
     RawTouchTrackpadRecognizer.activeFingerCount = points.count
 
     let frame = RawTouchFrame(
@@ -124,8 +156,10 @@ let rawTouchContactCallback: MTContactCallback = { _, contacts, count, timestamp
         contacts: points
     )
 
-    Task { @MainActor in
-        RawTouchTrackpadRecognizer.activeRecognizer?.handle(frame)
+    DispatchQueue.main.async {
+        MainActor.assumeIsolated {
+            RawTouchTrackpadRecognizer.activeRecognizer?.handle(frame)
+        }
     }
     return 0
 }
