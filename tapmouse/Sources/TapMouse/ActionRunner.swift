@@ -1,7 +1,15 @@
 import AppKit
 import AppzFoundation
+import AppzPermissions
 import Foundation
 import TapMouseCore
+
+enum EventPostTarget: Equatable, Sendable {
+    case tap(CGEventTapLocation)
+    case pid(pid_t)
+}
+
+typealias EventPoster = (CGEvent, EventPostTarget) -> Void
 
 class ActionRunner: ActionContext {
     private static let stateLock = NSLock()
@@ -23,7 +31,33 @@ class ActionRunner: ActionContext {
 
     private static let eventSourceTagValue = TapMouseConstants.eventSourceTag
 
+    static func defaultEventPoster(event: CGEvent, target: EventPostTarget) {
+        switch target {
+        case let .tap(tapLocation):
+            event.post(tap: tapLocation)
+        case let .pid(pid):
+            event.postToPid(pid)
+        }
+    }
+
+    let scheduler: any Scheduler
+    let eventPoster: EventPoster
+    let isAccessibilityTrusted: () -> Bool
+    let currentModifierFlags: () -> CGEventFlags
+
     private var storedMouseScrollSettings = MouseScrollSettings.default
+
+    init(
+        scheduler: any Scheduler = MainQueueScheduler.shared,
+        eventPoster: @escaping EventPoster = ActionRunner.defaultEventPoster,
+        isAccessibilityTrusted: @escaping () -> Bool = { MacPermissionType.accessibility.isGranted },
+        currentModifierFlags: @escaping () -> CGEventFlags = { CGEventSource.flagsState(.hidSystemState) }
+    ) {
+        self.scheduler = scheduler
+        self.eventPoster = eventPoster
+        self.isAccessibilityTrusted = isAccessibilityTrusted
+        self.currentModifierFlags = currentModifierFlags
+    }
 
     var eventSourceTag: Int64 {
         Self.eventSourceTagValue
@@ -79,8 +113,10 @@ class ActionRunner: ActionContext {
         tapMouseLog(message)
     }
 
-    @discardableResult
-    func activateLastExternalAppIfTapMouseIsFrontmost(reason: String) -> NSRunningApplication? {
+    func activateLastExternalAppIfTapMouseIsFrontmost(
+        reason: String,
+        continuation: @escaping (NSRunningApplication?) -> Void
+    ) {
         let frontmostBeforeActivation = NSWorkspace.shared.frontmostApplication
         if let frontmost = frontmostBeforeActivation,
            frontmost.bundleIdentifier == Bundle.main.bundleIdentifier,
@@ -88,9 +124,12 @@ class ActionRunner: ActionContext {
         {
             log("ActionRunner activating \(Self.describe(target)) \(reason)")
             target.activate()
-            Thread.sleep(forTimeInterval: 0.025)
+            scheduler.schedule(after: 0.025) { [weak self] in
+                continuation(self?.rememberedExternalApplication() ?? NSWorkspace.shared.frontmostApplication)
+            }
+        } else {
+            continuation(frontmostBeforeActivation)
         }
-        return NSWorkspace.shared.frontmostApplication
     }
 
     func rememberedExternalApplication() -> NSRunningApplication? {

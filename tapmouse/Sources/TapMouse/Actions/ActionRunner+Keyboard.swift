@@ -4,6 +4,14 @@ import AppzPermissions
 import TapMouseCore
 
 extension ActionRunner {
+    static var canPrivilegedFallbacksWorkWithoutTrust: Bool {
+        geteuid() == 0
+    }
+
+    func configureAXMessagingTimeout(for element: AXUIElement, timeout: Float = 0.25) {
+        AXUIElementSetMessagingTimeout(element, timeout)
+    }
+
     func runShortcut(_ shortcut: KeyboardShortcut) {
         if shortcut.isModifierOnly {
             runModifierOnly(shortcut)
@@ -20,86 +28,140 @@ extension ActionRunner {
             return
         }
 
-        let frontmostAfterActivation = activateLastExternalAppIfTapMouseIsFrontmost(reason: "before posting shortcut")
-
         keyDown.setIntegerValueField(.eventSourceUserData, value: eventSourceTag)
         keyUp.setIntegerValueField(.eventSourceUserData, value: eventSourceTag)
         keyDown.flags = flags
         keyUp.flags = flags
-        let accessibilityTrusted = MacPermissionType.accessibility.isGranted
-        log("ActionRunner posting shortcut: \(shortcut.displayString), accessibilityTrusted=\(accessibilityTrusted ? 1 : 0)")
-        post(keyDown: keyDown, keyUp: keyUp, shortcut: shortcut, tap: .cgSessionEventTap)
 
-        guard !accessibilityTrusted else {
-            return
-        }
+        activateLastExternalAppIfTapMouseIsFrontmost(reason: "before posting shortcut") { [weak self] frontmostAfterActivation in
+            guard let self else { return }
+            let accessibilityTrusted = self.isAccessibilityTrusted()
+            self.log("ActionRunner posting shortcut: \(shortcut.displayString), accessibilityTrusted=\(accessibilityTrusted ? 1 : 0)")
 
-        log("ActionRunner accessibility not trusted; trying fallback keyboard post paths")
-        usleep(12000)
-        post(keyDown: keyDown, keyUp: keyUp, shortcut: shortcut, tap: .cghidEventTap)
+            self.eventPoster(keyDown, .tap(.cgSessionEventTap))
 
-        if let pid = frontmostAfterActivation?.processIdentifier {
-            usleep(12000)
-            log("ActionRunner postToPid fallback: pid=\(pid), keyCode=\(shortcut.keyCode), flags=\(flags.rawValue)")
-            keyDown.postToPid(pid)
-            usleep(8000)
-            keyUp.postToPid(pid)
+            self.scheduler.schedule(after: 0.008) { [weak self] in
+                guard let self else { return }
+                self.eventPoster(keyUp, .tap(.cgSessionEventTap))
+            }
+
+            guard !accessibilityTrusted else {
+                return
+            }
+
+            guard Self.canPrivilegedFallbacksWorkWithoutTrust else {
+                self.log("ActionRunner accessibility not trusted and privileged fallbacks cannot work without trust; skipping fallbacks")
+                return
+            }
+
+            self.log("ActionRunner accessibility not trusted; trying fallback keyboard post paths non-blocking")
+            self.scheduler.schedule(after: 0.020) { [weak self] in
+                guard let self else { return }
+                self.eventPoster(keyDown, .tap(.cghidEventTap))
+            }
+            self.scheduler.schedule(after: 0.028) { [weak self] in
+                guard let self else { return }
+                self.eventPoster(keyUp, .tap(.cghidEventTap))
+            }
+
+            if let pid = frontmostAfterActivation?.processIdentifier {
+                self.scheduler.schedule(after: 0.040) { [weak self] in
+                    guard let self else { return }
+                    self.log("ActionRunner postToPid fallback: pid=\(pid), keyCode=\(shortcut.keyCode), flags=\(flags.rawValue)")
+                    self.eventPoster(keyDown, .pid(pid))
+                }
+                self.scheduler.schedule(after: 0.048) { [weak self] in
+                    guard let self else { return }
+                    self.eventPoster(keyUp, .pid(pid))
+                }
+            }
         }
     }
 
     private func runModifierOnly(_ shortcut: KeyboardShortcut) {
-        let flags = shortcut.cgEventFlags
+        let primaryModifier = shortcut.modifiers.first ?? .command
+        let keyCode = primaryModifier.resolvedVirtualKeyCode(explicitKeyCode: shortcut.keyCode)
         let source = CGEventSource(stateID: .hidSystemState)
 
-        guard let modifierDown = CGEvent(keyboardEventSource: source, virtualKey: shortcut.keyCode, keyDown: true),
-              let modifierUp = CGEvent(keyboardEventSource: source, virtualKey: shortcut.keyCode, keyDown: false)
+        guard let modifierDown = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true),
+              let modifierUp = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false)
         else {
             log("ActionRunner could not create modifier event for shortcut: \(shortcut.displayString)")
             return
         }
 
-        let frontmostAfterActivation = activateLastExternalAppIfTapMouseIsFrontmost(reason: "before posting modifier-only shortcut")
-
-        modifierDown.setIntegerValueField(.eventSourceUserData, value: eventSourceTag)
-        modifierUp.setIntegerValueField(.eventSourceUserData, value: eventSourceTag)
         modifierDown.type = .flagsChanged
         modifierUp.type = .flagsChanged
-        modifierDown.flags = flags
-        modifierUp.flags = []
+        modifierDown.setIntegerValueField(.eventSourceUserData, value: eventSourceTag)
+        modifierUp.setIntegerValueField(.eventSourceUserData, value: eventSourceTag)
 
-        let accessibilityTrusted = MacPermissionType.accessibility.isGranted
-        log("ActionRunner posting modifier-only shortcut: \(shortcut.displayString), accessibilityTrusted=\(accessibilityTrusted ? 1 : 0)")
-        modifierDown.post(tap: .cgSessionEventTap)
-        usleep(12000)
-        modifierUp.post(tap: .cgSessionEventTap)
+        let currentFlags = currentModifierFlags()
+        let targetFlags = shortcut.cgEventFlags
+        let downFlags = currentFlags.union(targetFlags)
+        let upFlags = downFlags.subtracting(targetFlags)
 
-        guard !accessibilityTrusted else {
-            return
-        }
+        modifierDown.flags = downFlags
+        modifierUp.flags = upFlags
 
-        usleep(12000)
-        modifierDown.post(tap: .cghidEventTap)
-        usleep(12000)
-        modifierUp.post(tap: .cghidEventTap)
+        activateLastExternalAppIfTapMouseIsFrontmost(reason: "before posting modifier-only shortcut") { [weak self] frontmostAfterActivation in
+            guard let self else { return }
+            let accessibilityTrusted = self.isAccessibilityTrusted()
+            self.log("ActionRunner posting modifier-only shortcut: \(shortcut.displayString), accessibilityTrusted=\(accessibilityTrusted ? 1 : 0)")
 
-        if let pid = frontmostAfterActivation?.processIdentifier {
-            usleep(12000)
-            log("ActionRunner modifier-only postToPid fallback: pid=\(pid), keyCode=\(shortcut.keyCode), flags=\(flags.rawValue)")
-            modifierDown.postToPid(pid)
-            usleep(12000)
-            modifierUp.postToPid(pid)
+            self.eventPoster(modifierDown, .tap(.cgSessionEventTap))
+
+            self.scheduler.schedule(after: 0.012) { [weak self] in
+                guard let self else { return }
+                self.eventPoster(modifierUp, .tap(.cgSessionEventTap))
+            }
+
+            guard !accessibilityTrusted else {
+                return
+            }
+
+            guard Self.canPrivilegedFallbacksWorkWithoutTrust else {
+                self.log("ActionRunner accessibility not trusted and privileged fallbacks cannot work without trust; skipping modifier fallbacks")
+                return
+            }
+
+            self.scheduler.schedule(after: 0.024) { [weak self] in
+                guard let self else { return }
+                self.eventPoster(modifierDown, .tap(.cghidEventTap))
+            }
+            self.scheduler.schedule(after: 0.036) { [weak self] in
+                guard let self else { return }
+                self.eventPoster(modifierUp, .tap(.cghidEventTap))
+            }
+
+            if let pid = frontmostAfterActivation?.processIdentifier {
+                self.scheduler.schedule(after: 0.048) { [weak self] in
+                    guard let self else { return }
+                    self.log("ActionRunner modifier-only postToPid fallback: pid=\(pid), keyCode=\(keyCode), flags=\(targetFlags.rawValue)")
+                    self.eventPoster(modifierDown, .pid(pid))
+                }
+                self.scheduler.schedule(after: 0.060) { [weak self] in
+                    guard let self else { return }
+                    self.eventPoster(modifierUp, .pid(pid))
+                }
+            }
         }
     }
+}
 
-    private func post(
-        keyDown: CGEvent,
-        keyUp: CGEvent,
-        shortcut _: KeyboardShortcut,
-        tap: CGEventTapLocation
-    ) {
-        keyDown.post(tap: tap)
-        usleep(8000)
-        keyUp.post(tap: tap)
+private extension KeyModifier {
+    func resolvedVirtualKeyCode(explicitKeyCode: UInt16) -> CGKeyCode {
+        switch self {
+        case .command:
+            (explicitKeyCode == 54 || explicitKeyCode == 55) ? explicitKeyCode : 55
+        case .shift:
+            (explicitKeyCode == 56 || explicitKeyCode == 60) ? explicitKeyCode : 56
+        case .option:
+            (explicitKeyCode == 58 || explicitKeyCode == 61) ? explicitKeyCode : 58
+        case .control:
+            (explicitKeyCode == 59 || explicitKeyCode == 62) ? explicitKeyCode : 59
+        case .function:
+            explicitKeyCode == 63 ? explicitKeyCode : 63
+        }
     }
 }
 
