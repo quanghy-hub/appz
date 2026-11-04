@@ -149,7 +149,16 @@ func makeMouseUp(_ type: CGEventType, at pt: CGPoint = CGPoint(x: 100, y: 100), 
 }
 
 func makeMouseDrag(_ type: CGEventType, at pt: CGPoint, buttonNum: Int = 0) -> CGEvent? {
-    let ev = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: pt, mouseButton: .left)
+    // A7: dẩn xuất button từ event type như makeMouseDown để tránh hard-code .left.
+    let btn: CGMouseButton = switch type {
+    case .leftMouseDragged:
+        .left
+    case .rightMouseDragged:
+        .right
+    default:
+        .center
+    }
+    let ev = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: pt, mouseButton: btn)
     if buttonNum > 0 {
         ev?.setIntegerValueField(.mouseEventButtonNumber, value: Int64(buttonNum))
     }

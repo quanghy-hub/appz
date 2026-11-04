@@ -52,7 +52,7 @@ enum PrimaryPressSessionState: Equatable {
 
 final class PrimaryPressSession {
     let button: MouseButton
-    let nativeDownEvent: CGEvent
+    var nativeDownEvent: CGEvent
     let createdAt = Date()
     var lastActivity = Date()
     var nativeUpEvent: CGEvent?
@@ -178,7 +178,6 @@ final class EventTapController {
         guard eventTap == nil else {
             return
         }
-        trustCache.start()
 
         let events = [
             CGEventType.leftMouseDown,
@@ -212,6 +211,8 @@ final class EventTapController {
         }
 
         eventTap = tap
+        // A4: start trustCache chỉ sau khi tap tạo thành công để tránh timer/observer mồ côi.
+        trustCache.start()
         if let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) {
             runLoopSource = source
             CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
@@ -398,9 +399,7 @@ final class EventTapController {
             postNativeDown(session.nativeDownEvent)
             return Unmanaged.passUnretained(event)
         }
-        if mappingEngine.activePrimaryButton == button || activeSessions[button] != nil
-            || mappingEngine.isConsumedSecondary(button)
-        {
+        if mappingEngine.activePrimaryButton == button || mappingEngine.isConsumedSecondary(button) {
             // DOWN của nút này đã bị combo nuốt → dragged cũng phải nuốt (I1).
             // Nếu lọt dragged mà nuốt UP, app kẹt drag mồ côi chỉ Esc mới hủy.
             return nil

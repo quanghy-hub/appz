@@ -78,11 +78,16 @@ extension EventTapController {
     func handleSessionButtonDown(
         _: MouseButton,
         session: PrimaryPressSession,
-        event _: CGEvent
+        event: CGEvent
     ) -> Unmanaged<CGEvent>? {
         switch session.state {
         case .clickPending:
             // B1 DOWN < t2 → SECOND_CLICK
+            // A3: cập nhật nativeDownEvent với sự kiện nhấn lần hai để
+            // replay/drag sau đó dùng đúng vị trí/timestamp của lần nhấn cuối.
+            if let downCopy = event.copy() {
+                session.nativeDownEvent = downCopy
+            }
             session.t2WorkItem?.cancel()
             session.t2WorkItem = nil
             session.transition(to: .secondClick)

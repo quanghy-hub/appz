@@ -32,6 +32,8 @@ final class AccessibilityTrustCache {
     ) {
         self.scheduler = scheduler
         self.provider = provider
+        // A5: khởi tạo isGranted ngay để không bao giờ sai từ false → true khi start() chưa được gọi.
+        refresh()
     }
 
     // MARK: - Lifecycle
