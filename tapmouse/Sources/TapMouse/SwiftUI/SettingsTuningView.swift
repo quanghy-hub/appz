@@ -415,6 +415,18 @@ struct SettingsTuningView: View {
 
 // MARK: - Number Input Field
 
+func parseAndClampDebouncedInt(text: String, range: ClosedRange<Int>, fallback: Int) -> Int {
+    if let num = Int(text.filter(\.isNumber)) {
+        min(max(num, range.lowerBound), range.upperBound)
+    } else {
+        fallback
+    }
+}
+
+func shouldCommitDebouncedFieldOnDisappear(hasPendingWorkItem: Bool) -> Bool {
+    hasPendingWorkItem
+}
+
 struct DebouncedIntField: View {
     let title: String
     @Binding var value: Int
@@ -472,7 +484,11 @@ struct DebouncedIntField: View {
             text = "\(value)"
         }
         .onDisappear {
-            debounceWorkItem?.cancel()
+            if shouldCommitDebouncedFieldOnDisappear(hasPendingWorkItem: debounceWorkItem != nil) {
+                commitValue()
+            } else {
+                debounceWorkItem?.cancel()
+            }
         }
         .onChange(of: value) { _, newValue in
             if !isFocused {
@@ -483,14 +499,11 @@ struct DebouncedIntField: View {
 
     private func commitValue() {
         debounceWorkItem?.cancel()
-        if let num = Int(text.filter(\.isNumber)) {
-            let clamped = min(max(num, range.lowerBound), range.upperBound)
-            if value != clamped {
-                value = clamped
-            }
-            text = "\(clamped)"
-        } else {
-            text = "\(value)"
+        debounceWorkItem = nil
+        let clamped = parseAndClampDebouncedInt(text: text, range: range, fallback: value)
+        if value != clamped {
+            value = clamped
         }
+        text = "\(clamped)"
     }
 }

@@ -51,4 +51,49 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertFalse(fake.isEnabled)
         XCTAssertNotNil(caughtError)
     }
+
+    func testTrackpadGestureToggleDisabledWhenCannotRun() {
+        XCTAssertFalse(resolvedTrackpadGestureToggleEnabled(shouldEnable: true, canRun: false))
+        XCTAssertTrue(resolvedTrackpadGestureToggleEnabled(shouldEnable: true, canRun: true))
+        XCTAssertFalse(resolvedTrackpadGestureToggleEnabled(shouldEnable: false, canRun: true))
+    }
+
+    func testTogglePrimaryModifierCancelledNotifiesObjectWillChange() {
+        let runner = ActionRunner(scheduler: ManualScheduler())
+        let viewModel = SettingsViewModel(config: AppConfig(), actionRunner: runner) { _ in }
+        viewModel.riskyPrimaryButtonConfirmer = { _ in false }
+
+        var notified = false
+        let cancellable = viewModel.objectWillChange.sink {
+            notified = true
+        }
+        _ = cancellable
+
+        let result = viewModel.togglePrimaryModifier(button: .right, enabled: true)
+        XCTAssertFalse(result)
+        XCTAssertTrue(notified, "Cancelling risky primary button confirmation must notify objectWillChange")
+    }
+
+    func testShowActionPickerReusesExistingVisibleWindow() {
+        let runner = ActionRunner(scheduler: ManualScheduler())
+        let viewModel = SettingsViewModel(config: AppConfig(), actionRunner: runner) { _ in }
+
+        viewModel.showActionPicker { _ in }
+        let first = viewModel.actionPickerWindowController
+        XCTAssertNotNil(first)
+        first?.window?.setIsVisible(true)
+
+        viewModel.showActionPicker { _ in }
+        let second = viewModel.actionPickerWindowController
+        XCTAssertTrue(first === second, "Opening action picker while visible should bring existing to front")
+        first?.close()
+    }
+
+    func testPermissionManagerMonitoringLifecycle() {
+        let manager = PermissionManager()
+        manager.startMonitoring(interval: 5.0)
+        XCTAssertTrue(manager.coordinator.isMonitoring)
+        manager.stopMonitoring()
+        XCTAssertFalse(manager.coordinator.isMonitoring)
+    }
 }

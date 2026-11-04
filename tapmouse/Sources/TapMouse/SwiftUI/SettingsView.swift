@@ -60,6 +60,9 @@ struct SettingsView: View {
         .onAppear {
             permissionManager.startMonitoring(interval: 1.0)
         }
+        .onDisappear {
+            permissionManager.stopMonitoring()
+        }
     }
 }
 

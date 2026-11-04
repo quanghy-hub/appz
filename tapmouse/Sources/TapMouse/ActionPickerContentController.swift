@@ -40,14 +40,38 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
         filteredDefinitions.count
     }
 
-    func tableView(_: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard filteredDefinitions.indices.contains(row) else {
             return nil
         }
 
         let definition = filteredDefinitions[row]
         let identifier = tableColumn?.identifier.rawValue ?? "cell"
-        let cell = NSTableCellView()
+        let itemId = NSUserInterfaceItemIdentifier(identifier)
+
+        let cell: NSTableCellView
+        if let reused = tableView.makeView(withIdentifier: itemId, owner: self) as? NSTableCellView {
+            cell = reused
+        } else {
+            let newCell = NSTableCellView()
+            newCell.identifier = itemId
+            let label = NSTextField(labelWithString: "")
+            label.lineBreakMode = .byTruncatingTail
+            label.translatesAutoresizingMaskIntoConstraints = false
+            if identifier != "name" {
+                label.textColor = .secondaryLabelColor
+                label.font = .systemFont(ofSize: 12)
+            }
+            newCell.textField = label
+            newCell.addSubview(label)
+            NSLayoutConstraint.activate([
+                label.leadingAnchor.constraint(equalTo: newCell.leadingAnchor, constant: 6),
+                label.trailingAnchor.constraint(equalTo: newCell.trailingAnchor, constant: -6),
+                label.centerYAnchor.constraint(equalTo: newCell.centerYAnchor)
+            ])
+            cell = newCell
+        }
+
         let text: String = switch identifier {
         case "category":
             definition.category.rawValue
@@ -57,20 +81,7 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
             definition.name
         }
 
-        let label = NSTextField(labelWithString: text)
-        label.lineBreakMode = .byTruncatingTail
-        label.translatesAutoresizingMaskIntoConstraints = false
-        if identifier != "name" {
-            label.textColor = .secondaryLabelColor
-            label.font = .systemFont(ofSize: 12)
-        }
-
-        cell.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 6),
-            label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
-            label.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
-        ])
+        cell.textField?.stringValue = text
         return cell
     }
 
@@ -83,6 +94,15 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
         pendingSearchTask = scheduler.schedule(after: 0.150) { [weak self] in
             self?.reloadActions()
         }
+    }
+
+    @objc private func handleTableDoubleClick() {
+        guard let row = validPickerClickedRow(tableView.clickedRow, totalRows: filteredDefinitions.count) else {
+            return
+        }
+
+        completion(.catalogAction(actionId: filteredDefinitions[row].id))
+        closeWindow?()
     }
 
     @objc private func chooseSelectedAction() {
@@ -197,7 +217,7 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
         tableView.rowHeight = 30
         tableView.delegate = self
         tableView.dataSource = self
-        tableView.doubleAction = #selector(chooseSelectedAction)
+        tableView.doubleAction = #selector(handleTableDoubleClick)
         tableView.target = self
 
         scrollView.documentView = tableView
@@ -302,6 +322,13 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
             handleResponse(response)
         }
     }
+}
+
+func validPickerClickedRow(_ clickedRow: Int, totalRows: Int) -> Int? {
+    guard clickedRow >= 0, clickedRow < totalRows else {
+        return nil
+    }
+    return clickedRow
 }
 
 func tapMouseModifier(from modifier: AppzKeyModifier) -> KeyModifier {

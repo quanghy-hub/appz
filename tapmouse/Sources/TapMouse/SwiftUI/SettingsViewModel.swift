@@ -35,6 +35,7 @@ final class SettingsViewModel: ObservableObject {
 
     let onChange: (AppConfig) -> Void
     var actionPickerWindowController: ActionPickerWindowController?
+    var riskyPrimaryButtonConfirmer: ((MouseButton) -> Bool)?
 
     private var isCommittingLocalChange = false
 
@@ -66,6 +67,9 @@ final class SettingsViewModel: ObservableObject {
     }
 
     func confirmRiskyPrimaryButton(_ button: MouseButton) -> Bool {
+        if let riskyPrimaryButtonConfirmer {
+            return riskyPrimaryButtonConfirmer(button)
+        }
         let alert = NSAlert()
         alert.messageText = "Enable \(button.displayName) as a hold modifier?"
         alert.informativeText = "\(button.displayName) is used frequently. Enabling it as a hold modifier may interfere with normal clicking."
@@ -73,6 +77,18 @@ final class SettingsViewModel: ObservableObject {
         alert.addButton(withTitle: "Enable anyway")
         alert.addButton(withTitle: "Cancel")
         return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    @discardableResult
+    func togglePrimaryModifier(button: MouseButton, enabled: Bool) -> Bool {
+        if enabled, button.needsPrimaryWarning, !confirmRiskyPrimaryButton(button) {
+            objectWillChange.send()
+            return false
+        }
+        var newConfig = config
+        newConfig.holdCombo.setLayerEnabled(enabled, for: button)
+        config = newConfig
+        return true
     }
 
     func showInlineError(_ message: String) {
@@ -88,6 +104,10 @@ final class SettingsViewModel: ObservableObject {
     }
 
     func showActionPicker(completion: @escaping @MainActor (UserAction?) -> Void) {
+        if let existing = actionPickerWindowController, let window = existing.window, window.isVisible {
+            existing.showWindow(nil)
+            return
+        }
         let picker = ActionPickerWindowController { [weak self] action in
             completion(action)
             self?.actionPickerWindowController = nil
