@@ -127,9 +127,10 @@ public struct MouseInputNormalizer: Sendable {
             return false
         }
 
-        let xDelta = abs(pendingRelease.up.location.x - nextDown.location.x)
-        let yDelta = abs(pendingRelease.up.location.y - nextDown.location.y)
-        return xDelta <= configuration.maximumBounceDistance
-            && yDelta <= configuration.maximumBounceDistance
+        let xDelta = pendingRelease.up.location.x - nextDown.location.x
+        let yDelta = pendingRelease.up.location.y - nextDown.location.y
+        // Dùng khoảng cách Euclidean (hypot) thay vì hình vuông để khớp với
+        // STATE_MACHINE.md ("≤4px") và EventTapController+Timers.swift ~83.
+        return hypot(xDelta, yDelta) <= configuration.maximumBounceDistance
     }
 }

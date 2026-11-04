@@ -2,6 +2,11 @@ import ApplicationServices
 import Foundation
 import TapMouseCore
 
+/// Nhận dạng click đơn / double / long hold cho một nút chuột.
+///
+/// **Main thread only**: event tap gắn vào main run loop; mọi lời gọi vào class này
+/// và mọi callback của Scheduler đều chạy trên main thread.
+/// Không thêm lock — không có data race (đã xác nhận khi review).
 final class ButtonClickActionRecognizer {
     private struct ButtonState {
         var isDown = false
@@ -12,8 +17,8 @@ final class ButtonClickActionRecognizer {
         var longHoldFired = false
         var isSuppressed = false
         var isIgnoringBouncePress = false
-        var pendingLongHold: DispatchWorkItem?
-        var pendingSingleClick: DispatchWorkItem?
+        var pendingLongHold: ScheduledTask?
+        var pendingSingleClick: ScheduledTask?
         var nativeDownEvent: CGEvent?
         var nativeUpEvent: CGEvent?
         var defersLongHoldForCombo = false
@@ -21,7 +26,17 @@ final class ButtonClickActionRecognizer {
 
     private var settings: ButtonActionSettings
     private let actionRunner: ActionRunner
+    private let scheduler: Scheduler
+    /// Poster dùng để post một CGEvent native (DOWN hoặc UP).
+    /// Default = post thật vào .cgSessionEventTap; có thể thay thế trong test.
+    private let poster: (CGEvent) -> Void
+
+    /// Theo dõi UP đang hoãn theo từng button để cancel() có thể flush mà không bị ảnh hưởng
+    /// bởi states[button] = ButtonState() reset.
+    private var pendingNativeClickUps: [MouseButton: CGEvent] = [:]
+
     private var states: [MouseButton: ButtonState] = [:]
+
     var doubleClickWindow: TimeInterval {
         settings.timing.doubleClickWindow
     }
@@ -35,10 +50,19 @@ final class ButtonClickActionRecognizer {
     }
 
     private let maximumBounceDistance: CGFloat = .init(TapMouseConstants.maximumBounceDistance)
+    /// Ngưỡng di chuyển để xác định drag release (I3/I7).
+    private let dragActivationDistance: CGFloat = .init(TapMouseConstants.dragActivationDistance)
 
-    init(settings: ButtonActionSettings, actionRunner: ActionRunner) {
+    init(
+        settings: ButtonActionSettings,
+        actionRunner: ActionRunner,
+        scheduler: Scheduler = MainQueueScheduler.shared,
+        poster: ((CGEvent) -> Void)? = nil
+    ) {
         self.settings = settings
         self.actionRunner = actionRunner
+        self.scheduler = scheduler
+        self.poster = poster ?? { $0.post(tap: .cgSessionEventTap) }
     }
 
     func updateSettings(_ settings: ButtonActionSettings) {
@@ -75,12 +99,10 @@ final class ButtonClickActionRecognizer {
         state.defersLongHoldForCombo = defersLongHoldForCombo
 
         if activeAction(button: button, trigger: .longHold) != nil {
-            let workItem = DispatchWorkItem { [weak self] in
+            state.pendingLongHold?.cancel()
+            state.pendingLongHold = scheduler.schedule(after: longHoldDelay) { [weak self] in
                 self?.fireLongHoldIfStillDown(button)
             }
-            state.pendingLongHold?.cancel()
-            state.pendingLongHold = workItem
-            DispatchQueue.main.asyncAfter(deadline: .now() + longHoldDelay, execute: workItem)
         }
 
         states[button] = state
@@ -135,7 +157,7 @@ final class ButtonClickActionRecognizer {
         state.firstClickUpLocation = isDrag ? nil : event.location
         if !isDrag, doubleClickAction != nil {
             // Chờ hết cửa sổ double-click: chạy single nếu có gán, không thì phát lại click gốc.
-            let workItem = DispatchWorkItem { [weak self] in
+            let task = scheduler.schedule(after: doubleClickWindow) { [weak self] in
                 if let singleClickAction {
                     self?.fireSingleClick(button: button, action: singleClickAction)
                 } else {
@@ -143,9 +165,8 @@ final class ButtonClickActionRecognizer {
                 }
             }
             state.pendingSingleClick?.cancel()
-            state.pendingSingleClick = workItem
+            state.pendingSingleClick = task
             states[button] = state
-            DispatchQueue.main.asyncAfter(deadline: .now() + doubleClickWindow, execute: workItem)
         } else {
             states[button] = ButtonState()
             if let singleClickAction {
@@ -153,20 +174,25 @@ final class ButtonClickActionRecognizer {
                     self?.actionRunner.run(singleClickAction)
                 }
             } else {
-                postNativeClick(down: state.nativeDownEvent, up: state.nativeUpEvent)
+                postNativeClick(button: button, down: state.nativeDownEvent, up: state.nativeUpEvent)
             }
         }
 
         return true
     }
 
-    /// UP cách vị trí DOWN xa hơn ngưỡng chống rung thì coi là thả sau khi kéo, không tính là click.
+    /// UP cách vị trí DOWN xa hơn `dragActivationDistance` (10pt) → thả sau kéo, không tính click.
+    /// Dưới ngưỡng (kể cả rung tay vài px) → vẫn là click (I3/I7).
     private func isDragRelease(_ state: ButtonState, at location: CGPoint) -> Bool {
         guard let downLocation = state.downLocation else { return false }
-        return hypot(location.x - downLocation.x, location.y - downLocation.y) > maximumBounceDistance
+        return hypot(location.x - downLocation.x, location.y - downLocation.y) >= dragActivationDistance
     }
 
     func cancel(button: MouseButton) {
+        // Flush UP đang hoãn trước khi reset để không để DOWN mồ côi (I10 / I2).
+        if let up = pendingNativeClickUps.removeValue(forKey: button) {
+            poster(up)
+        }
         states[button]?.pendingLongHold?.cancel()
         states[button]?.pendingSingleClick?.cancel()
         states[button] = ButtonState()
@@ -221,23 +247,21 @@ final class ButtonClickActionRecognizer {
     }
 
     private func replayNativeSingleClickIfStillPending(_ button: MouseButton) {
-        guard var state = states[button],
-              let firstClickUpDate = state.firstClickUpDate,
-              Date().timeIntervalSince(firstClickUpDate) >= doubleClickWindow
-        else {
+        // ScheduledTask đảm bảo closure chỉ chạy sau đúng doubleClickWindow;
+        // không cần guard Date() để kiểm tra lại (ManualScheduler có thể fire ngay).
+        guard var state = states[button], state.firstClickUpDate != nil else {
             return
         }
 
         state.pendingSingleClick = nil
         states[button] = ButtonState()
-        postNativeClick(down: state.nativeDownEvent, up: state.nativeUpEvent)
+        postNativeClick(button: button, down: state.nativeDownEvent, up: state.nativeUpEvent)
     }
 
     private func fireSingleClick(button: MouseButton, action: UserAction) {
-        guard var state = states[button],
-              let firstClickUpDate = state.firstClickUpDate,
-              Date().timeIntervalSince(firstClickUpDate) >= doubleClickWindow
-        else {
+        // ScheduledTask đảm bảo closure chỉ chạy sau đúng doubleClickWindow;
+        // không cần guard Date() để kiểm tra lại (ManualScheduler có thể fire ngay).
+        guard var state = states[button], state.firstClickUpDate != nil else {
             return
         }
 
@@ -246,7 +270,9 @@ final class ButtonClickActionRecognizer {
         actionRunner.run(action)
     }
 
-    private func postNativeClick(down: CGEvent?, up: CGEvent?) {
+    /// Post native click theo I2: DOWN ngay, UP hoãn `nativeClickUpSplitDelay` (40ms) qua scheduler.
+    /// Nếu cancel() được gọi trước khi UP được post, UP được flush ngay để không để DOWN mồ côi.
+    private func postNativeClick(button: MouseButton, down: CGEvent?, up: CGEvent?) {
         guard let down, let up else {
             return
         }
@@ -260,11 +286,23 @@ final class ButtonClickActionRecognizer {
 
         let downTime = down.timestamp
         if up.timestamp <= downTime {
-            up.timestamp = downTime + 10_000_000 // 10ms in nanoseconds
+            up.timestamp = downTime + TapMouseConstants.nativeClickTimestampOffset
         }
 
-        down.post(tap: .cgSessionEventTap)
-        up.post(tap: .cgSessionEventTap)
+        // Post DOWN ngay (I2: không bao giờ post down+up atomic cùng batch).
+        poster(down)
+
+        // Lưu UP vào dict riêng để cancel() có thể flush mà không bị reset bởi states[button] = ButtonState().
+        pendingNativeClickUps[button] = up
+
+        // Hoãn UP qua scheduler theo I2.
+        scheduler.schedule(after: TapMouseConstants.nativeClickUpSplitDelay) { [weak self] in
+            guard let self else { return }
+            // Chỉ post nếu UP này vẫn đang pending (chưa bị cancel() flush).
+            guard let pending = pendingNativeClickUps[button], pending === up else { return }
+            pendingNativeClickUps[button] = nil
+            poster(up)
+        }
     }
 
     func handles(_ button: MouseButton) -> Bool {
