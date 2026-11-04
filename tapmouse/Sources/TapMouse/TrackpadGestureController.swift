@@ -188,6 +188,21 @@ final class TrackpadGestureController {
         executePublicSwipeCandidate(gesture, source: .publicEvent)
     }
 
+    /// Chỉ dùng trong test: gọi execute với source .rawTouch để kiểm tra mapping lookup và logic execute.
+    func simulateRawTouchGesture(_ gesture: TrackpadGestureID) {
+        execute(gesture, source: .rawTouch)
+    }
+
+    /// Chỉ dùng trong test: thiết lập trạng thái cho rawTouchRecognizer.
+    func setRawTouchStateForTesting(_ state: RawTouchTrackpadRecognizer.State) {
+        rawTouchRecognizer.state = state
+    }
+
+    /// Chỉ dùng trong test: kiểm tra hasDoubleTapMapping closure.
+    func testHasDoubleTapMapping(_ fingerCount: TrackpadFingerCount) -> Bool {
+        rawTouchRecognizer.hasDoubleTapMapping?(fingerCount) == true
+    }
+
     private func executePublicSwipeCandidate(_ gesture: TrackpadGestureID, source: GestureEventSource) {
         // Khi raw touch recognizer đã nhận ra cùng direct swipe trong 0.8s, bỏ qua sự kiện
         // public (NSEvent .swipe) trùng lặp. Chỉ áp dụng cho nguồn .publicEvent: swipe do chính

@@ -105,17 +105,14 @@ extension RawTouchTrackpadRecognizer {
 
         lastTapDates[fingerCount] = now
         pendingTapTasks[fingerCount]?.cancel()
-        let delayMS = Int(doubleTapWindow * 1000)
-        pendingTapTasks[fingerCount] = Task { [weak self, fingerCount, now] in
-            try? await Task.sleep(for: .milliseconds(delayMS))
-            await MainActor.run {
-                guard let self, self.lastTapDates[fingerCount] == now else {
-                    return
-                }
-                self.lastTapDates[fingerCount] = nil
-                self.pendingTapTasks[fingerCount] = nil
-                self.fireTap(fingerCount: fingerCount)
+        let delaySeconds = doubleTapWindow
+        pendingTapTasks[fingerCount] = scheduler.schedule(after: delaySeconds) { [weak self, fingerCount, now] in
+            guard let self, self.lastTapDates[fingerCount] == now else {
+                return
             }
+            self.lastTapDates[fingerCount] = nil
+            self.pendingTapTasks[fingerCount] = nil
+            self.fireTap(fingerCount: fingerCount)
         }
     }
 

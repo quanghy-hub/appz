@@ -69,10 +69,11 @@ final class RawTouchTrackpadRecognizer {
     var devices: [MTDevice] = []
     var deviceStop: MTDeviceStopFunction?
     var unregisterCallback: MTUnregisterContactFrameCallbackFunction?
-    var pendingTapTasks: [TrackpadFingerCount: Task<Void, Never>] = [:]
+    var pendingTapTasks: [TrackpadFingerCount: ScheduledTask] = [:]
     var lastTapDates: [TrackpadFingerCount: Date] = [:]
-    var pendingEndTask: Task<Void, Never>?
-    var pendingLongPressTask: Task<Void, Never>?
+    var pendingEndTask: ScheduledTask?
+    var pendingLongPressTask: ScheduledTask?
+    let scheduler: Scheduler
     var longPressFingerCount: TrackpadFingerCount?
     var gestureSequenceID = 0
     var touchBeganDate: Date?
@@ -93,7 +94,7 @@ final class RawTouchTrackpadRecognizer {
     var lastDirectSwipeGesture: TrackpadGestureID?
     var lastDirectSwipeDate: Date?
     private(set) var currentFingerCount = 0
-    private(set) var state: State = .stopped
+    var state: State = .stopped
     var tapTimeout: TimeInterval {
         tuning.tapTimeout
     }
@@ -128,10 +129,12 @@ final class RawTouchTrackpadRecognizer {
 
     init(
         onGesture: @escaping @MainActor (TrackpadGestureID) -> Void,
-        hasDoubleTapMapping: (@MainActor (TrackpadFingerCount) -> Bool)? = nil
+        hasDoubleTapMapping: (@MainActor (TrackpadFingerCount) -> Bool)? = nil,
+        scheduler: Scheduler = MainQueueScheduler.shared
     ) {
         self.onGesture = onGesture
         self.hasDoubleTapMapping = hasDoubleTapMapping
+        self.scheduler = scheduler
     }
 
     func updateTuning(_ tuning: TrackpadTuningSettings) {
@@ -279,18 +282,15 @@ final class RawTouchTrackpadRecognizer {
         touchEndDate = Date()
         pendingEndTask?.cancel()
         let sequenceID = gestureSequenceID
-        let debounceMS = touchEndDebounceMS
-        pendingEndTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(debounceMS))
-            await MainActor.run {
-                guard let self,
-                      self.currentFingerCount == 0,
-                      self.gestureSequenceID == sequenceID
-                else {
-                    return
-                }
-                self.finishGesture()
+        let debounceSeconds = Double(touchEndDebounceMS) / 1000.0
+        pendingEndTask = scheduler.schedule(after: debounceSeconds) { [weak self] in
+            guard let self,
+                  self.currentFingerCount == 0,
+                  self.gestureSequenceID == sequenceID
+            else {
+                return
             }
+            self.finishGesture()
         }
     }
 
