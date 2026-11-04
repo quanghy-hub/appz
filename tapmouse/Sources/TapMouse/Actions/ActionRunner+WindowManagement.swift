@@ -19,6 +19,7 @@ extension ActionRunner {
 
         let targetApp = targetApplicationForWindowAction() ?? app
         let appElement = AXUIElementCreateApplication(targetApp.processIdentifier)
+        configureAXMessagingTimeout(for: appElement)
         guard let window = focusedWindowElement(for: appElement) else {
             log("ActionRunner window arrangement skipped: no focused window for \(describeApplication(targetApp))")
             return
@@ -57,6 +58,7 @@ extension ActionRunner {
         }
 
         let appElement = AXUIElementCreateApplication(targetApp.processIdentifier)
+        configureAXMessagingTimeout(for: appElement)
         guard let window = focusedWindowElement(for: appElement) else {
             log("ActionRunner AX window button action skipped: no focused window for \(describeApplication(targetApp))")
             return false

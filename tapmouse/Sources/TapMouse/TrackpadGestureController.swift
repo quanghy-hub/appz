@@ -190,9 +190,11 @@ final class TrackpadGestureController {
 
     private func executePublicSwipeCandidate(_ gesture: TrackpadGestureID, source: GestureEventSource) {
         // Khi raw touch recognizer đã nhận ra cùng direct swipe trong 0.8s, bỏ qua sự kiện
-        // public (NSEvent .swipe) trùng lặp — dù source luôn là .publicEvent từ handleSwipe.
-        let isRecentRawSwipe = recentRawSwipeOverride?(gesture)
-            ?? rawTouchRecognizer.recentlyRecognizedDirectSwipe(gesture, within: 0.8)
+        // public (NSEvent .swipe) trùng lặp. Chỉ áp dụng cho nguồn .publicEvent: swipe do chính
+        // raw touch phát ra không được tự dedupe với chính nó.
+        let isRecentRawSwipe = source == .publicEvent
+            && (recentRawSwipeOverride?(gesture)
+                ?? rawTouchRecognizer.recentlyRecognizedDirectSwipe(gesture, within: 0.8))
         if isRecentRawSwipe {
             tapMouseLog("Trackpad swipe \(gesture.displayName) ignored: already recognized by raw touch")
             return
