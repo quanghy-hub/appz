@@ -49,13 +49,13 @@ extension ActionRunner {
         }
     }
 
-    private struct HorizontalScrollDelta {
+    struct HorizontalScrollDelta: Equatable {
         var value: Int32
         var unit: CGScrollEventUnit
         var isContinuous: Bool
     }
 
-    private func horizontalScrollDelta(direction: Int32) -> HorizontalScrollDelta {
+    func horizontalScrollDelta(direction: Int32) -> HorizontalScrollDelta {
         switch mouseScrollSettings.horizontalScrollMode {
         case .macOSAccelerated, .pixelSteps:
             HorizontalScrollDelta(
@@ -72,7 +72,7 @@ extension ActionRunner {
         }
     }
 
-    private func makeHorizontalScrollEvent(delta: HorizontalScrollDelta, location: CGPoint, label: String) -> CGEvent? {
+    func makeHorizontalScrollEvent(delta: HorizontalScrollDelta, location: CGPoint, label: String) -> CGEvent? {
         let source = CGEventSource(stateID: .hidSystemState)
         guard let event = CGEvent(
             scrollWheelEvent2Source: source,
@@ -142,17 +142,17 @@ extension ActionRunner {
 
     func runAppleScript(_ script: String, label: String) {
         log("ActionRunner running AppleScript: \(label)")
+        let launcher = processLauncher
         DispatchQueue.global(qos: .userInitiated).async {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            process.arguments = ["-e", script]
-            process.terminationHandler = { proc in
+            let url = URL(fileURLWithPath: "/usr/bin/osascript")
+            let arguments = ["-e", script]
+            let terminationHandler: @Sendable (Process) -> Void = { proc in
                 if proc.terminationStatus != 0 {
                     tapMouseLog("ActionRunner AppleScript '\(label)' exited with status \(proc.terminationStatus)")
                 }
             }
             do {
-                try process.run()
+                try launcher(url, arguments, terminationHandler)
             } catch {
                 tapMouseLog("ActionRunner failed to launch AppleScript '\(label)': \(error.localizedDescription)")
             }
@@ -166,7 +166,7 @@ extension ActionRunner {
             return
         }
         log("ActionRunner opening system app: \(label)")
-        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        appOpener(url)
     }
 
     func runAppleScriptSystemKeystroke(keyCode: Int, modifiers: [String], label: String) {
@@ -177,17 +177,17 @@ extension ActionRunner {
         end tell
         """
         log("ActionRunner running system keystroke via System Events: \(label)")
+        let launcher = processLauncher
         DispatchQueue.global(qos: .userInitiated).async {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            process.arguments = ["-e", script]
-            process.terminationHandler = { proc in
+            let url = URL(fileURLWithPath: "/usr/bin/osascript")
+            let arguments = ["-e", script]
+            let terminationHandler: @Sendable (Process) -> Void = { proc in
                 if proc.terminationStatus != 0 {
                     tapMouseLog("ActionRunner system keystroke '\(label)' exited with status \(proc.terminationStatus)")
                 }
             }
             do {
-                try process.run()
+                try launcher(url, arguments, terminationHandler)
             } catch {
                 tapMouseLog("ActionRunner failed to launch system keystroke '\(label)': \(error.localizedDescription)")
             }
@@ -198,28 +198,28 @@ extension ActionRunner {
         guard let url = URL(string: string) else {
             return
         }
-        NSWorkspace.shared.open(url)
+        urlOpener(url)
     }
 
     func openApp(bundleIdentifier: String) {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) else {
             return
         }
-        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        appOpener(url)
     }
 
     func runShellCommand(_ command: String) {
+        let launcher = processLauncher
         DispatchQueue.global(qos: .userInitiated).async {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-            process.arguments = ["-lc", command]
-            process.terminationHandler = { proc in
+            let url = URL(fileURLWithPath: "/bin/zsh")
+            let arguments = ["-lc", command]
+            let terminationHandler: @Sendable (Process) -> Void = { proc in
                 if proc.terminationStatus != 0 {
                     tapMouseLog("ActionRunner shell command exited with status \(proc.terminationStatus): \(command)")
                 }
             }
             do {
-                try process.run()
+                try launcher(url, arguments, terminationHandler)
             } catch {
                 tapMouseLog("ActionRunner failed to launch shell command: \(error.localizedDescription) for: \(command)")
             }

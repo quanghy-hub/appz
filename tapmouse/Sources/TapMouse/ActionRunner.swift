@@ -40,10 +40,37 @@ class ActionRunner: ActionContext {
         }
     }
 
+    typealias ProcessLauncher = @Sendable (URL, [String], (@Sendable (Process) -> Void)?) throws -> Void
+    typealias URLOpener = @Sendable (URL) -> Void
+    typealias AppOpener = @Sendable (URL) -> Void
+
+    static func defaultProcessLauncher(
+        url: URL,
+        arguments: [String],
+        terminationHandler: (@Sendable (Process) -> Void)?
+    ) throws {
+        let process = Process()
+        process.executableURL = url
+        process.arguments = arguments
+        process.terminationHandler = terminationHandler
+        try process.run()
+    }
+
+    static func defaultURLOpener(url: URL) {
+        NSWorkspace.shared.open(url)
+    }
+
+    static func defaultAppOpener(url: URL) {
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+    }
+
     let scheduler: any Scheduler
     let eventPoster: EventPoster
     let isAccessibilityTrusted: () -> Bool
     let currentModifierFlags: () -> CGEventFlags
+    let processLauncher: ProcessLauncher
+    let urlOpener: URLOpener
+    let appOpener: AppOpener
 
     private var storedMouseScrollSettings = MouseScrollSettings.default
 
@@ -51,12 +78,18 @@ class ActionRunner: ActionContext {
         scheduler: any Scheduler = MainQueueScheduler.shared,
         eventPoster: @escaping EventPoster = ActionRunner.defaultEventPoster,
         isAccessibilityTrusted: @escaping () -> Bool = { MacPermissionType.accessibility.isGranted },
-        currentModifierFlags: @escaping () -> CGEventFlags = { CGEventSource.flagsState(.hidSystemState) }
+        currentModifierFlags: @escaping () -> CGEventFlags = { CGEventSource.flagsState(.hidSystemState) },
+        processLauncher: @escaping ProcessLauncher = ActionRunner.defaultProcessLauncher,
+        urlOpener: @escaping URLOpener = ActionRunner.defaultURLOpener,
+        appOpener: @escaping AppOpener = ActionRunner.defaultAppOpener
     ) {
         self.scheduler = scheduler
         self.eventPoster = eventPoster
         self.isAccessibilityTrusted = isAccessibilityTrusted
         self.currentModifierFlags = currentModifierFlags
+        self.processLauncher = processLauncher
+        self.urlOpener = urlOpener
+        self.appOpener = appOpener
     }
 
     var eventSourceTag: Int64 {
