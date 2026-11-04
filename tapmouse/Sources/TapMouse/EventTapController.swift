@@ -369,7 +369,13 @@ final class EventTapController {
             button = .right
         default:
             let buttonNumber = event.getIntegerValueField(.mouseEventButtonNumber)
-            button = MouseButton(rawValue: Int(buttonNumber)) ?? .middle
+            // C2: nếu buttonNumber không khớp với MouseButton nào đã biết,
+            // event phải đi qua không bị chấn (I12). Dùng ?? .middle có thể claim
+            // sai session của .middle hoặc suppress drag không liên quan.
+            guard let resolvedButton = MouseButton(rawValue: Int(buttonNumber)) else {
+                return Unmanaged.passUnretained(event)
+            }
+            button = resolvedButton
         }
         if let session = activeSessions[button] {
             guard !PressGestureExclusion.blocks(
