@@ -7,7 +7,11 @@ import TapMouseCore
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let configStore = ConfigStore()
-    private let runtimeManager = RuntimeManager()
+    private lazy var runtimeManager = RuntimeManager(
+        preferenceGuardRestore: {
+            NativeTrackpadPreferenceGuard.restoreAll(timeout: 0.3)
+        }
+    )
     private lazy var menuManager = MenuManager(target: self)
     private lazy var menuBarItemManager = MenuBarItemManager(target: self)
     let permissionManager = PermissionManager.shared
@@ -62,6 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The event tap can have swallowed a button-down while a drag is in
         // progress. Release those buttons before macOS tears down the app.
         runtimeManager.pause()
+        NativeTrackpadPreferenceGuard.restoreAll(timeout: 3.0)
     }
 
     private func loadConfig() {
@@ -110,11 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func nativePreferenceSignature(for settings: TrackpadSettings) -> [TrackpadGestureID: Bool] {
-        Dictionary(
-            uniqueKeysWithValues: settings.mappings
-                .filter { $0.gesture.nativeDefault != nil }
-                .map { ($0.gesture, $0.suppressesNativeDefault) }
-        )
+        AppDelegateHelpers.nativePreferenceSignature(for: settings)
     }
 
     private func logLaunchIdentity() {
@@ -242,5 +243,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.informativeText = message
         alert.alertStyle = .warning
         alert.runModal()
+    }
+}
+
+enum AppDelegateHelpers {
+    static let defaultMinimumSettingsSize = NSSize(width: 820, height: 440)
+
+    static var guardedGestures: Set<TrackpadGestureID> {
+        NativeTrackpadPreferenceGuard.guardedGestures
+    }
+
+    static func nativePreferenceSignature(
+        for settings: TrackpadSettings,
+        guardedGestures: Set<TrackpadGestureID> = Self.guardedGestures
+    ) -> [TrackpadGestureID: Bool] {
+        Dictionary(
+            settings.mappings
+                .filter { guardedGestures.contains($0.gesture) }
+                .map { ($0.gesture, $0.suppressesNativeDefault || $0.isActive) },
+            uniquingKeysWith: { _, last in last }
+        )
+    }
+
+    static func resizedSettingsFrame(
+        current: NSRect,
+        screen: NSRect,
+        scale: CGFloat,
+        minimumSize: NSSize = defaultMinimumSettingsSize
+    ) -> NSRect {
+        let effectiveMinSize = (minimumSize.width > 0 && minimumSize.height > 0)
+            ? minimumSize
+            : defaultMinimumSettingsSize
+        let width = min(max(current.width * scale, effectiveMinSize.width), screen.width)
+        let height = min(max(current.height * scale, effectiveMinSize.height), screen.height)
+        return NSRect(
+            x: current.midX - width / 2,
+            y: current.midY - height / 2,
+            width: width,
+            height: height
+        ).clampedToSettingsScreen(screen)
     }
 }

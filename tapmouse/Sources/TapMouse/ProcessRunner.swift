@@ -111,12 +111,19 @@ public final class SystemProcessRunner: ProcessRunning, @unchecked Sendable {
         var timedOut = false
         if exitSemaphore.wait(timeout: .now() + timeout) == .timedOut {
             timedOut = true
-            process.terminate()
-            _ = exitSemaphore.wait(timeout: .now() + 1.0)
+            terminateProcess(process, exitSemaphore: exitSemaphore)
         }
 
         process.waitUntilExit()
-        readGroup.wait()
+        if timedOut {
+            if readGroup.wait(timeout: .now() + 0.5) == .timedOut {
+                try? outputPipe.fileHandleForReading.close()
+                try? errorPipe.fileHandleForReading.close()
+                readGroup.wait()
+            }
+        } else {
+            readGroup.wait()
+        }
 
         let stdoutString = String(data: stdoutReader.data, encoding: .utf8) ?? ""
         let stderrString = String(data: stderrReader.data, encoding: .utf8) ?? ""
@@ -127,5 +134,17 @@ public final class SystemProcessRunner: ProcessRunning, @unchecked Sendable {
             stderr: stderrString,
             timedOut: timedOut
         )
+    }
+
+    private func terminateProcess(_ process: Process, exitSemaphore: DispatchSemaphore) {
+        process.terminate()
+        if exitSemaphore.wait(timeout: .now() + 0.5) == .timedOut {
+            let pid = process.processIdentifier
+            if pid > 0 {
+                kill(-pid, SIGKILL)
+                kill(pid, SIGKILL)
+            }
+            _ = exitSemaphore.wait(timeout: .now() + 0.5)
+        }
     }
 }

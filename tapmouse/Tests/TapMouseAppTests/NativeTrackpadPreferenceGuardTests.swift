@@ -165,4 +165,59 @@ final class NativeTrackpadPreferenceGuardTests: XCTestCase {
             "2"
         )
     }
+
+    func testFourFingerTapDisablesNativePreferences() {
+        guard let suiteName = Optional("test-\(UUID().uuidString)"),
+              let testDefaults = UserDefaults(suiteName: suiteName)
+        else {
+            XCTFail("Failed to create isolated UserDefaults")
+            return
+        }
+        defer { testDefaults.removePersistentDomain(forName: suiteName) }
+
+        let fakeBackend = FakePreferenceBackend()
+        let guardInstance = NativeTrackpadPreferenceGuard(backend: fakeBackend, userDefaults: testDefaults)
+
+        let fourFingerTap = TrackpadGestureID(fingerCount: .four, kind: .tap)
+        var settings = TrackpadSettings.default
+        let mapping = TrackpadGestureMapping(
+            gesture: fourFingerTap,
+            enabled: true,
+            action: .catalogAction(actionId: "spotlight")
+        )
+        settings.mappings = [mapping]
+
+        guardInstance.sync(with: settings)
+
+        let exp = expectation(description: "sync applied")
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
+            exp.fulfill()
+        }
+        wait(for: [exp], timeout: 1.0)
+
+        XCTAssertEqual(
+            fakeBackend.read(domain: "com.apple.AppleMultitouchTrackpad", key: "ActuateDetents", currentHost: false),
+            "false",
+            "4-finger tap mapping should disable ActuateDetents in native preference guard"
+        )
+    }
+
+    func testRestoreAllWithZeroTimeoutDoesNotBlock() {
+        guard let suiteName = Optional("test-\(UUID().uuidString)"),
+              let testDefaults = UserDefaults(suiteName: suiteName)
+        else {
+            XCTFail("Failed to create isolated UserDefaults")
+            return
+        }
+        defer { testDefaults.removePersistentDomain(forName: suiteName) }
+
+        let fakeBackend = FakePreferenceBackend()
+        let guardInstance = NativeTrackpadPreferenceGuard(backend: fakeBackend, userDefaults: testDefaults)
+
+        let start = Date()
+        guardInstance.restoreAll(timeout: 0.0)
+        let elapsed = Date().timeIntervalSince(start)
+
+        XCTAssertTrue(elapsed < 0.1, "Non-waiting restoreAll should return immediately, took \(elapsed)s")
+    }
 }
