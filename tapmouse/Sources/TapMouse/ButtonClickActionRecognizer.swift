@@ -14,6 +14,9 @@ final class ButtonClickActionRecognizer {
         var downLocation: CGPoint?
         var firstClickUpDate: Date?
         var firstClickUpLocation: CGPoint?
+        /// true khi DOWN thứ hai bắt đầu trong cửa sổ double click (I4/B1).
+        /// Dùng để resolve double tại UP2 bất kể UP2 đến sau khi cửa sổ đã hết.
+        var secondClickStartedInWindow = false
         var longHoldFired = false
         var isSuppressed = false
         var isIgnoringBouncePress = false
@@ -30,6 +33,8 @@ final class ButtonClickActionRecognizer {
     /// Poster dùng để post một CGEvent native (DOWN hoặc UP).
     /// Default = post thật vào .cgSessionEventTap; có thể thay thế trong test.
     private let poster: (CGEvent) -> Void
+    /// Clock dùng để lấy thời gian hiện tại; có thể inject trong test để kiểm soát thời gian.
+    private let clock: () -> Date
 
     /// Theo dõi UP đang hoãn theo từng button để cancel() có thể flush mà không bị ảnh hưởng
     /// bởi states[button] = ButtonState() reset.
@@ -57,12 +62,14 @@ final class ButtonClickActionRecognizer {
         settings: ButtonActionSettings,
         actionRunner: ActionRunner,
         scheduler: Scheduler = MainQueueScheduler.shared,
-        poster: ((CGEvent) -> Void)? = nil
+        poster: ((CGEvent) -> Void)? = nil,
+        clock: (() -> Date)? = nil
     ) {
         self.settings = settings
         self.actionRunner = actionRunner
         self.scheduler = scheduler
         self.poster = poster ?? { $0.post(tap: .cgSessionEventTap) }
+        self.clock = clock ?? { Date() }
     }
 
     func updateSettings(_ settings: ButtonActionSettings) {
@@ -83,9 +90,15 @@ final class ButtonClickActionRecognizer {
             return true
         }
 
-        if state.firstClickUpDate != nil {
+        if let firstUpDate = state.firstClickUpDate {
             state.pendingSingleClick?.cancel()
             state.pendingSingleClick = nil
+            // Latch xem DOWN2 có bắt đầu trong cửa sổ double click không (B1 / I4).
+            // Chỉ latch khi double được arm (enabled), nếu không button single-only
+            // sẽ thấy secondClickStartedInWindow=true và resolve sai thành double (B3).
+            let inWindow = isDoubleArmed(button: button)
+                && clock().timeIntervalSince(firstUpDate) <= doubleClickWindow
+            state.secondClickStartedInWindow = inWindow
         }
 
         state.isDown = true
@@ -133,15 +146,14 @@ final class ButtonClickActionRecognizer {
             return true
         }
 
-        let now = Date()
         let doubleClickAction = activeAction(button: button, trigger: .doubleClick)
         let singleClickAction = activeAction(button: button, trigger: .singleClick)
 
         let isDrag = isDragRelease(state, at: event.location)
 
         if !isDrag,
-           let firstClickUpDate = state.firstClickUpDate,
-           now.timeIntervalSince(firstClickUpDate) <= doubleClickWindow
+           state.firstClickUpDate != nil,
+           state.secondClickStartedInWindow
         {
             state.pendingSingleClick?.cancel()
             states[button] = ButtonState()
@@ -153,9 +165,10 @@ final class ButtonClickActionRecognizer {
             return true
         }
 
-        state.firstClickUpDate = isDrag ? nil : now
+        state.firstClickUpDate = isDrag ? nil : clock()
         state.firstClickUpLocation = isDrag ? nil : event.location
-        if !isDrag, doubleClickAction != nil {
+        state.secondClickStartedInWindow = false
+        if !isDrag, isDoubleArmed(button: button) {
             // Chờ hết cửa sổ double-click: chạy single nếu có gán, không thì phát lại click gốc.
             let task = scheduler.schedule(after: doubleClickWindow) { [weak self] in
                 if let singleClickAction {
@@ -168,7 +181,12 @@ final class ButtonClickActionRecognizer {
             state.pendingSingleClick = task
             states[button] = state
         } else {
-            states[button] = ButtonState()
+            // Reset state nhưng giữ firstClickUpDate/firstClickUpLocation để bounce filter
+            // vẫn hoạt động cho lần bấm tiếp theo (B3).
+            var freshState = ButtonState()
+            freshState.firstClickUpDate = isDrag ? nil : state.firstClickUpDate
+            freshState.firstClickUpLocation = isDrag ? nil : state.firstClickUpLocation
+            states[button] = freshState
             if let singleClickAction {
                 MainQueue.async { [weak self] in
                     self?.actionRunner.run(singleClickAction)
@@ -233,7 +251,7 @@ final class ButtonClickActionRecognizer {
 
     private func shouldIgnoreBouncePress(state: ButtonState, event: CGEvent) -> Bool {
         guard let firstClickUpDate = state.firstClickUpDate,
-              Date().timeIntervalSince(firstClickUpDate) < minimumDoubleClickInterval,
+              clock().timeIntervalSince(firstClickUpDate) < minimumDoubleClickInterval,
               let firstClickUpLocation = state.firstClickUpLocation
         else {
             return false

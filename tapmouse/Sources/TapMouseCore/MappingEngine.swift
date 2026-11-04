@@ -48,6 +48,8 @@ public struct SystemClock: Clock, Sendable {
 
 public final class MappingEngine: @unchecked Sendable {
     private var _activePrimaryButton: MouseButton?
+    // Ring buffer giới hạn 64 phần tử — chỉ dùng bởi test / debug, không ảnh hưởng decision của engine.
+    private static let executedActionsCapacity = 64
     private var _executedActions: [UserAction] = []
     private var consumedSecondaryButtons: [MouseButton: Bool] = [:]
     private var lastScrollTimes: [ScrollDirection: Date] = [:]
@@ -175,7 +177,7 @@ public final class MappingEngine: @unchecked Sendable {
         if steps >= threshold, timePassed >= minInterval {
             accumulatedScrollSteps[direction] = 0
             lastScrollTimes[direction] = now
-            _executedActions.append(action)
+            appendExecutedAction(action)
             return .executeAction(action, blockOriginalInput: settings.blockOriginalSecondaryInput)
         } else {
             return .consumeButtonAction(blockOriginalInput: settings.blockOriginalSecondaryInput)
@@ -194,7 +196,15 @@ public final class MappingEngine: @unchecked Sendable {
             return .passThrough
         }
 
-        _executedActions.append(action)
+        appendExecutedAction(action)
         return .executeAction(action, blockOriginalInput: settings.blockOriginalSecondaryInput)
+    }
+
+    /// Thêm action vào ring buffer; xóa phần tử cũ nhất khi vượt giới hạn (B4).
+    private func appendExecutedAction(_ action: UserAction) {
+        if _executedActions.count >= MappingEngine.executedActionsCapacity {
+            _executedActions.removeFirst()
+        }
+        _executedActions.append(action)
     }
 }
