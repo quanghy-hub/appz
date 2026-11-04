@@ -96,6 +96,10 @@ public enum TrackpadSensitivity: String, CaseIterable, Codable, Hashable, Identi
     }
 }
 
+/// Cài đặt nâng cao theo từng gesture. **Chỉ `cooldownMS` được runtime đọc** (TrackpadGestureController).
+/// Các trường còn lại (sensitivity, minimumDistance, maximumDurationMS, holdDurationMS, conflictRule,
+/// requiredModifiers) được giữ để đọc/ghi config cũ, không ảnh hưởng nhận dạng: ngưỡng thật nằm ở
+/// `TrackpadTuningSettings`. Đừng thêm UI/logic dựa vào chúng mà chưa nối vào recognizer.
 public struct TrackpadGestureAdvancedSettings: Codable, Hashable, Sendable {
     public var sensitivity: TrackpadSensitivity
     public var minimumDistance: Double
@@ -150,6 +154,8 @@ public struct TrackpadGestureAdvancedSettings: Codable, Hashable, Sendable {
 public struct TrackpadSettings: Codable, Hashable, Sendable {
     public var profileName: String
     public var mappings: [TrackpadGestureMapping]
+    /// Legacy: được lưu/đọc để tương thích config cũ nhưng recognizer KHÔNG dùng. Độ rộng vùng cạnh thật là
+    /// `TrackpadTuningSettings.leftForceEdgeWidthPercent`/`rightEdgeWidthPercent`.
     public var edgeWidthPercent: Double
     public var runtimeEnabled: Bool
     public var captureMode: TrackpadCaptureMode
