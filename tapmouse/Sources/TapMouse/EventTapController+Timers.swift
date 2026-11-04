@@ -108,14 +108,14 @@ extension EventTapController {
         TapMouseFileLog.shared.write("EventTapController: clearing stale primary button \(button.displayName) (physical button is up or timed out)")
         if let session = activeSessions.removeValue(forKey: button) {
             session.cancelAllTimers()
-            let wasConsumed = session.state == .consumedByCombo
             session.transition(to: .closed)
             buttonClickRecognizer.cancel(button: button)
             if session.dragForwarded {
                 postNativeUp(session.nativeDownEvent, button: button)
-            } else if !wasConsumed, !session.didDrag, Date().timeIntervalSince(session.createdAt) < 1.0 {
-                postNativeClickTransaction(down: session.nativeDownEvent, up: session.nativeDownEvent)
             }
+            // Nhánh "cú bấm ngắn trong watchdog" đã loại bỏ: watchdog chỉ kích hoạt
+            // sau elapsed > 4s nên timeIntervalSince(createdAt) < 1.0 không bao giờ
+            // đúng; ngoài ra nhánh cũ truyền cùng object làm cả down lẫn up (bug I8).
         }
         _ = mappingEngine.handle(.buttonUp(button), settings: holdComboSettings)
     }

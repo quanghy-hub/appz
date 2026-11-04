@@ -20,21 +20,22 @@ import TapMouseCore
    v                      v                      v
  SHORT CLICK             COMBO               HOLD CHECK
    |                                             |
-   | Double ON?                         +--------+--------+
-   |                                    |                 |
-   | YES                                | HOLD           | NO HOLD
-   v                                    v                 v
- CLICK_PENDING                         HOLD          WAIT_COMBO
-   |                                                       |
-   +-------------------+                                   +----------+
-   |                   |                                   |          |
-   | B1 DOWN < t2      | t2 expires                       | B2 DOWN  | B1 UP
-   v                   v                                   v          v
- SECOND_CLICK         SINGLE                             COMBO      CANCEL
-   |
+   | Double ON?                         +--------+
+   |                                    |
+   | YES                                | HOLD (not released yet)
+   v                                    v
+ CLICK_PENDING                         HOLD
+   |                                     |
+   +-------------------+                 | B1 UP (I5): Long Hold ran → close;
+   |                   |                 |           no Long Hold yet → single/native
+   | B1 DOWN < t2      | t2 expires
+   v                   v
+ SECOND_CLICK         SINGLE
+   |               (Click đơn)
    | B1 UP
    v
  DOUBLE
+ (Double click)
  */
 
 let tapMouseGeneratedEventTag = TapMouseConstants.eventSourceTag
@@ -42,7 +43,6 @@ let tapMouseGeneratedEventTag = TapMouseConstants.eventSourceTag
 enum PrimaryPressSessionState: Equatable {
     case pending
     case hold
-    case waitCombo
     case clickPending
     case secondClick
     case consumedByCombo
@@ -98,7 +98,7 @@ final class EventTapController {
     var bounceIgnoredPresses: Set<MouseButton> = []
     var inputNormalizer = MouseInputNormalizer()
     var pendingReleaseEvents: [MouseButton: CGEvent] = [:]
-    var pendingReleaseWorkItems: [MouseButton: DispatchWorkItem] = [:]
+    var pendingReleaseWorkItems: [MouseButton: ScheduledTask] = [:]
     var pendingReleaseDecisions: [MouseButton: MappingDecision] = [:]
     var pendingReleaseWasActivePrimary: Set<MouseButton> = []
     // Replay DOWN đã post nhưng UP hoãn 40ms (I2) chưa kịp chạy.
@@ -108,6 +108,13 @@ final class EventTapController {
     var pendingReplayUps: [CGEvent] = []
     // I12: app đã nhận DOWN của cú bấm hiện tại hay chưa, theo từng nút. Chốt ở settlePress.
     var pressLedger = PressLedger()
+    /// Cache quyền Accessibility — làm mới định kỳ, không gọi IPC trên mỗi event.
+    var trustCache: AccessibilityTrustCache
+    /// Scheduler dùng để hẹn giờ replay UP (40ms). Injectable cho tests.
+    var replayScheduler: Scheduler
+    /// Poster dùng để gửi CGEvent. Default = `event.post(tap: .cgSessionEventTap)`.
+    /// Injectable để tests capture event mà không cần hệ thống.
+    var eventPoster: (CGEvent) -> Void
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var workspaceObservers: [NSObjectProtocol] = []
@@ -117,7 +124,9 @@ final class EventTapController {
         buttonActionSettings: ButtonActionSettings,
         mouseScrollSettings: MouseScrollSettings,
         mappingEngine: MappingEngine,
-        actionRunner: ActionRunner
+        actionRunner: ActionRunner,
+        trustCacheScheduler: Scheduler = MainQueueScheduler.shared,
+        replayScheduler: Scheduler = MainQueueScheduler.shared
     ) {
         self.holdComboSettings = holdComboSettings
         self.mouseScrollSettings = mouseScrollSettings
@@ -127,6 +136,15 @@ final class EventTapController {
         )
         self.mappingEngine = mappingEngine
         self.actionRunner = actionRunner
+        self.replayScheduler = replayScheduler
+        // eventPoster default: post vào cgSessionEventTap.
+        // Chỉ chạy trên main thread (cùng run loop event tap), không có data race.
+        self.eventPoster = { $0.post(tap: .cgSessionEventTap) }
+        // trustCache: provider mặc định gọi AXIsProcessTrusted() một lần để khởi tạo.
+        self.trustCache = AccessibilityTrustCache(
+            scheduler: trustCacheScheduler,
+            provider: { MacPermissionType.accessibility.isGranted }
+        )
     }
 
     deinit {
@@ -148,6 +166,7 @@ final class EventTapController {
         guard eventTap == nil else {
             return
         }
+        trustCache.start()
 
         let events = [
             CGEventType.leftMouseDown,
@@ -193,6 +212,7 @@ final class EventTapController {
         removeWorkspaceObservers()
         flushPendingReleases()
         resetInputState()
+        trustCache.stop()
         if let eventTap {
             CGEvent.tapEnable(tap: eventTap, enable: false)
         }
@@ -240,6 +260,7 @@ final class EventTapController {
             let reason = type == .tapDisabledByTimeout ? "timeout" : "user input"
             TapMouseFileLog.shared.write("Event tap disabled by \(reason) — events pass through raw until re-enabled")
             resetInputState()
+            trustCache.refresh()
             if let eventTap {
                 CGEvent.tapEnable(tap: eventTap, enable: true)
             }
@@ -254,7 +275,7 @@ final class EventTapController {
             return Unmanaged.passUnretained(event)
         }
 
-        guard MacPermissionType.accessibility.isGranted else {
+        guard trustCache.isGranted else {
             if !activeSessions.isEmpty {
                 resetInputState()
             }
