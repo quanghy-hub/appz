@@ -41,6 +41,10 @@ extension EventTapController {
             case .closeWithoutReplay:
                 closeSession(button)
             case .normalClick:
+                // GA1 fix: thông báo engine rằng primary đã nhả để activePrimaryButton được clear.
+                // Nếu bỏ sót dòng này, activePrimaryButton vẫn set → scroll tiếp theo bị
+                // treat như hold-combo secondary (consumed/combo) cho dù primary đã nhả.
+                _ = mappingEngine.handle(.buttonUp(button), settings: holdComboSettings)
                 runSingleResolution(button: button, session: session, fallbackUpEvent: event)
             }
             return nil
