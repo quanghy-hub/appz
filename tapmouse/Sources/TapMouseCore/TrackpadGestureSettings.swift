@@ -220,7 +220,21 @@ public struct TrackpadSettings: Codable, Hashable, Sendable {
     }
 
     public func mapping(for gesture: TrackpadGestureID) -> TrackpadGestureMapping? {
-        mappings.first { $0.gesture == gesture }
+        if let exact = mappings.first(where: { $0.gesture == gesture }) {
+            return exact
+        }
+        if gesture.fingerCount == .one, gesture.kind.isOneFingerSpecialPositionKind {
+            if gesture.edgeScope == nil {
+                return mappings.first {
+                    $0.gesture.fingerCount == .one && $0.gesture.kind == gesture.kind
+                }
+            } else if gesture.edgeScope?.isEdgeSwipeKind == true {
+                return mappings.first {
+                    $0.gesture.fingerCount == .one && $0.gesture.kind == gesture.kind && $0.gesture.edgeScope == nil
+                }
+            }
+        }
+        return nil
     }
 
     public func activeCount(for fingerCount: TrackpadFingerCount) -> Int {
@@ -235,14 +249,16 @@ public struct TrackpadSettings: Codable, Hashable, Sendable {
         }.count
     }
 
-    public mutating func upsertMapping(gesture: TrackpadGestureID, enabled: Bool, action: UserAction?) {
+    @discardableResult
+    public mutating func upsertMapping(gesture: TrackpadGestureID, enabled: Bool, action: UserAction?) -> Bool {
         ensureMapping(for: gesture)
         guard let index = mappings.firstIndex(where: { $0.gesture == gesture }) else {
-            return
+            return false
         }
         mappings[index].enabled = enabled
         mappings[index].action = action
         mappings[index].shortcut = nil
+        return true
     }
 
     public mutating func clearAction(for gesture: TrackpadGestureID) {
@@ -291,11 +307,11 @@ public extension [TrackpadGestureMapping] {
                 action: TrackpadGestureCatalog.defaultAction(for: definition.gesture)
             )
         }
-        let catalogGestures = Set(normalized.map(\.gesture))
-        let scopedMappings = filter {
-            $0.gesture.isScopedEdgePosition && !catalogGestures.contains($0.gesture)
+        var seen = Set(normalized.map(\.gesture))
+        for mapping in self where !seen.contains(mapping.gesture) {
+            seen.insert(mapping.gesture)
+            normalized.append(mapping)
         }
-        normalized.append(contentsOf: scopedMappings)
         return normalized
     }
 

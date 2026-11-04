@@ -52,12 +52,12 @@ public enum TrackpadGestureCatalog {
                 def(.one, .edgeSwipeUp, "Start in the bottom edge and swipe up."),
                 def(.one, .leftEdgeForceTop, "One-finger swipe right starting in the top half of the left trackpad edge zone."),
                 def(.one, .leftEdgeForceBottom, "One-finger swipe right starting in the bottom half of the left trackpad edge zone."),
-                def(.one, .topEdgeForceLeft, "One-finger swipe right starting in the left third of the top edge zone."),
-                def(.one, .topEdgeForceCenterLeft, "One-finger swipe right starting in the middle third of the top edge zone."),
-                def(.one, .topEdgeForceRight, "One-finger swipe right starting in the right third of the top edge zone."),
-                def(.one, .bottomEdgeForceLeft, "One-finger swipe right starting in the left third of the bottom edge zone."),
-                def(.one, .bottomEdgeForceCenterLeft, "One-finger swipe right starting in the middle third of the bottom edge zone."),
-                def(.one, .bottomEdgeForceRight, "One-finger swipe right starting in the right third of the bottom edge zone."),
+                def(.one, .topEdgeForceLeft, "One-finger swipe down starting in the left third of the top edge zone."),
+                def(.one, .topEdgeForceCenterLeft, "One-finger swipe down starting in the middle third of the top edge zone."),
+                def(.one, .topEdgeForceRight, "One-finger swipe down starting in the right third of the top edge zone."),
+                def(.one, .bottomEdgeForceLeft, "One-finger swipe up starting in the left third of the bottom edge zone."),
+                def(.one, .bottomEdgeForceCenterLeft, "One-finger swipe up starting in the middle third of the bottom edge zone."),
+                def(.one, .bottomEdgeForceRight, "One-finger swipe up starting in the right third of the bottom edge zone."),
                 def(.one, .cornerTap, "macOS corner secondary click zone.")
             ]
         case .two:
