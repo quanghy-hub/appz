@@ -119,7 +119,7 @@ extension EventTapController {
             return
         }
         event.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
-        event.post(tap: .cgSessionEventTap)
+        eventPoster(event)
     }
 
     private func cancelPendingRelease(for button: MouseButton) {
@@ -150,7 +150,9 @@ extension EventTapController {
 
     func releaseSuppressedButtons() {
         for session in activeSessions.values {
-            guard let upEvent = session.nativeDownEvent.copy() else {
+            // A2: chỉ phát UP khi DOWN đã được gử cho app (dragForwarded == true).
+            // Nếu DOWN bị nuốt (dragForwarded == false) thì phát UP là mồ côi — vi phạm I12.
+            guard session.dragForwarded, let upEvent = session.nativeDownEvent.copy() else {
                 continue
             }
 
@@ -167,7 +169,8 @@ extension EventTapController {
                 )
             }
             upEvent.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
-            upEvent.post(tap: .cgSessionEventTap)
+            // A1: dùng eventPoster để test có thể capture thay vì post thật lên hệ thống.
+            eventPoster(upEvent)
         }
     }
 
@@ -254,7 +257,8 @@ extension EventTapController {
         }
         downCopy.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
         TapMouseFileLog.shared.write("FSM drag native down posted")
-        downCopy.post(tap: .cgSessionEventTap)
+        // A1: dùng eventPoster để test capture được.
+        eventPoster(downCopy)
         // Ghi ngay, không chờ bản post vòng lại tap: dragged đang xử lý phải được qua (I12).
         if let press = PressEvent(type: downCopy.type, event: downCopy) {
             pressLedger.recordSynthetic(.down, button: press.button)
