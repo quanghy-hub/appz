@@ -186,6 +186,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsWindowController?.window?.center()
         }
 
+        if let window = settingsWindowController?.window,
+           AppDelegateHelpers.shouldDeminiaturizeSettingsWindow(isMiniaturized: window.isMiniaturized)
+        {
+            window.deminiaturize(nil)
+        }
+
         settingsWindowController?.showWindow(nil)
         settingsWindowController?.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -196,17 +202,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func minimizeSettingsWindow() {
-        guard let window = settingsWindowForCommand() else {
+        guard let window = settingsWindowController?.window,
+              AppDelegateHelpers.canMinimizeSettingsWindow(isVisible: window.isVisible, isMiniaturized: window.isMiniaturized)
+        else {
             return
         }
         window.miniaturize(nil)
     }
 
     @objc func zoomSettingsWindow() {
-        guard let window = settingsWindowForCommand() else {
+        guard let window = settingsWindowController?.window,
+              AppDelegateHelpers.canZoomSettingsWindow(isVisible: window.isVisible, isMiniaturized: window.isMiniaturized)
+        else {
             return
         }
-        window.toggleFullScreen(nil)
+        window.zoom(nil)
     }
 
     func settingsWindowForCommand() -> NSWindow? {
@@ -255,6 +265,18 @@ enum AppDelegateHelpers {
 
     static var guardedGestures: Set<TrackpadGestureID> {
         NativeTrackpadPreferenceGuard.guardedGestures
+    }
+
+    static func shouldDeminiaturizeSettingsWindow(isMiniaturized: Bool) -> Bool {
+        isMiniaturized
+    }
+
+    static func canMinimizeSettingsWindow(isVisible: Bool, isMiniaturized: Bool) -> Bool {
+        isVisible && !isMiniaturized
+    }
+
+    static func canZoomSettingsWindow(isVisible: Bool, isMiniaturized: Bool = false) -> Bool {
+        isVisible && !isMiniaturized
     }
 
     static func nativePreferenceSignature(

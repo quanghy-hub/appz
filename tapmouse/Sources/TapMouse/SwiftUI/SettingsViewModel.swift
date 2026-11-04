@@ -117,10 +117,16 @@ final class SettingsViewModel: ObservableObject {
         if let existing = actionPickerWindowController, let window = existing.window, window.isVisible {
             existing.close()
         }
-        let picker = ActionPickerWindowController { [weak self] action in
-            completion(action)
-            self?.actionPickerWindowController = nil
-        }
+        let picker = ActionPickerWindowController(
+            onCancel: { [weak self] in
+                self?.actionPickerWindowController = nil
+                self?.objectWillChange.send()
+            },
+            completion: { [weak self] action in
+                completion(action)
+                self?.actionPickerWindowController = nil
+            }
+        )
         actionPickerWindowController = picker
         picker.showWindow(nil)
     }

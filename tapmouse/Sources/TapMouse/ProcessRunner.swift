@@ -141,7 +141,6 @@ public final class SystemProcessRunner: ProcessRunning, @unchecked Sendable {
         if exitSemaphore.wait(timeout: .now() + 0.5) == .timedOut {
             let pid = process.processIdentifier
             if pid > 0 {
-                kill(-pid, SIGKILL)
                 kill(pid, SIGKILL)
             }
             _ = exitSemaphore.wait(timeout: .now() + 0.5)
