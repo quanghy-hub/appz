@@ -92,6 +92,9 @@ extension EventTapController {
             if let downCopy = event.copy() {
                 session.nativeDownEvent = downCopy
             }
+            // C1: xóa nativeUpEvent (UP lần 1) để runSingleResolution dùng
+            // fallbackUpEvent (UP lần 2 thực sự) thay vì UP lần 1 sai vị trí/timestamp.
+            session.nativeUpEvent = nil
             session.t2WorkItem?.cancel()
             session.t2WorkItem = nil
             session.transition(to: .secondClick)
