@@ -166,62 +166,44 @@ extension RawTouchTrackpadRecognizer {
         fingerCount: TrackpadFingerCount,
         contacts: [RawTouchPoint]
     ) -> TrackpadGestureID? {
-        let deltas = contacts.compactMap { contact -> CGPoint? in
-            guard let start = startPositions[contact.id] else {
-                return nil
-            }
-            return CGPoint(
-                x: contact.position.x - start.x,
-                y: contact.position.y - start.y
+        // Chuyển sang ContactDelta để gọi hàm thuần tú́y trong GestureClassification.
+        let deltas = contacts.compactMap { contact -> ContactDelta? in
+            guard let start = startPositions[contact.id] else { return nil }
+            return ContactDelta(
+                dx: Double(contact.position.x - start.x),
+                dy: Double(contact.position.y - start.y)
             )
         }
-        guard deltas.count >= max(2, peakFingerCount - 1) else {
+        let thresholds = SwipeThresholds(
+            swipeDistance: rawSwipeDistanceThreshold,
+            perFingerSwipeDistance: perFingerSwipeDistanceThreshold,
+            axisDominanceRatio: rawSwipeAxisDominanceRatio
+        )
+        guard let direction = GestureClassification.coherentSwipeDirection(
+            deltas: deltas,
+            peakFingerCount: peakFingerCount,
+            thresholds: thresholds
+        ) else {
             return nil
         }
-
-        let average = deltas.reduce(CGPoint.zero) { partial, delta in
-            CGPoint(x: partial.x + delta.x, y: partial.y + delta.y)
-        }
-        let count = CGFloat(max(deltas.count, 1))
-        let averageDelta = CGPoint(x: average.x / count, y: average.y / count)
-        let absX = abs(averageDelta.x)
-        let absY = abs(averageDelta.y)
-        guard max(absX, absY) >= rawSwipeDistanceThreshold,
-              let axis = rawSwipeAxis(x: absX, y: absY)
-        else {
-            return nil
-        }
-
-        switch axis {
-        case .horizontal:
-            let sign: CGFloat = averageDelta.x >= 0 ? 1 : -1
-            guard deltas.allSatisfy({ sign * $0.x >= perFingerSwipeDistanceThreshold }) else {
-                return nil
-            }
-            return TrackpadGestureID(
-                fingerCount: fingerCount,
-                kind: averageDelta.x > 0 ? .swipeRight : .swipeLeft
-            )
-        case .vertical:
-            let sign: CGFloat = averageDelta.y >= 0 ? 1 : -1
-            guard deltas.allSatisfy({ sign * $0.y >= perFingerSwipeDistanceThreshold }) else {
-                return nil
-            }
-            return TrackpadGestureID(
-                fingerCount: fingerCount,
-                kind: averageDelta.y > 0 ? .swipeUp : .swipeDown
-            )
+        switch direction {
+        case .left: return TrackpadGestureID(fingerCount: fingerCount, kind: .swipeLeft)
+        case .right: return TrackpadGestureID(fingerCount: fingerCount, kind: .swipeRight)
+        case .up: return TrackpadGestureID(fingerCount: fingerCount, kind: .swipeUp)
+        case .down: return TrackpadGestureID(fingerCount: fingerCount, kind: .swipeDown)
         }
     }
 
     func rawSwipeAxis(x: CGFloat, y: CGFloat) -> RawSwipeAxis? {
-        if x >= y * rawSwipeAxisDominanceRatio {
-            return .horizontal
+        switch GestureClassification.swipeAxis(
+            absX: Double(x),
+            absY: Double(y),
+            dominanceRatio: rawSwipeAxisDominanceRatio
+        ) {
+        case .horizontal: .horizontal
+        case .vertical: .vertical
+        case nil: nil
         }
-        if y >= x * rawSwipeAxisDominanceRatio {
-            return .vertical
-        }
-        return nil
     }
 
     func centroid(of contacts: [RawTouchPoint]) -> CGPoint {

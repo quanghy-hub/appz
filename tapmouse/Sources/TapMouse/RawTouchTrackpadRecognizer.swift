@@ -76,6 +76,9 @@ final class RawTouchTrackpadRecognizer {
     var longPressFingerCount: TrackpadFingerCount?
     var gestureSequenceID = 0
     var touchBeganDate: Date?
+    // Thời điểm ngón tay rời trackpad (ghi ngước khi endFrame chạy, trước debounce sleep).
+    // fireTapIfNeeded() dùng nó để đo thời gian chạm chính xác, không bị inflate bởi debounce.
+    var touchEndDate: Date?
     var gestureConsumed = false
     var gestureStartCentroid: CGPoint?
     var movementBaselineDate: Date?
@@ -168,7 +171,9 @@ final class RawTouchTrackpadRecognizer {
             devices = [defaultDevice]
             tapMouseLog("Private raw touch using default device")
         } else {
-            let loadedDeviceList = createList().takeUnretainedValue()
+            // MTDeviceCreateList theo quy tắc Create: trả về +1 retain; dùng takeRetainedValue()
+            // để ARC quản lý đúng (takeUnretainedValue() để lọt +1 không giải phóng được).
+            let loadedDeviceList = createList().takeRetainedValue()
             let count = CFArrayGetCount(loadedDeviceList)
             guard count > 0 else {
                 dlclose(loadedHandle)
@@ -269,6 +274,9 @@ final class RawTouchTrackpadRecognizer {
         guard previousFingerCount > 0 else {
             return
         }
+        // Ghi thời điểm ngón tay rời trackpad trước khi ngủ debounce.
+        // fireTapIfNeeded() sẽ dùng giá trị này, không bị inflate bởi touchEndDebounceMS.
+        touchEndDate = Date()
         pendingEndTask?.cancel()
         let sequenceID = gestureSequenceID
         let debounceMS = touchEndDebounceMS

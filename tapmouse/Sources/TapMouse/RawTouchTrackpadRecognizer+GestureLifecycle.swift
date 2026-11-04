@@ -8,6 +8,7 @@ import TapMouseCore
 extension RawTouchTrackpadRecognizer {
     func beginGesture(contactCount: Int) {
         touchBeganDate = Date()
+        touchEndDate = nil
         gestureConsumed = false
         peakFingerCount = contactCount
         gestureStartCentroid = nil
@@ -26,6 +27,7 @@ extension RawTouchTrackpadRecognizer {
 
     func resetGesture() {
         touchBeganDate = nil
+        touchEndDate = nil
         gestureConsumed = false
         gestureStartCentroid = nil
         movementBaselineDate = nil
@@ -65,13 +67,18 @@ extension RawTouchTrackpadRecognizer {
             return
         }
 
-        let duration = Date().timeIntervalSince(movementBaselineDate ?? touchBeganDate)
-        guard duration <= tapTimeout, !gestureConsumed else {
-            return
-        }
-
-        let movement = maxCentroidDisplacement
-        guard !movementExceededTapSlop, movement <= tapMovementThreshold else {
+        // Dùng touchEndDate (thời điểm ngón tay rời, trước debounce) thay vì Date() để
+        // khủ thời gian chạm không bị inflate bởi touchEndDebounceMS.
+        let referenceDate = touchEndDate ?? movementBaselineDate ?? touchBeganDate
+        let duration = referenceDate.timeIntervalSince(movementBaselineDate ?? touchBeganDate)
+        guard GestureClassification.isTap(
+            duration: duration,
+            tapTimeout: tapTimeout,
+            movementExceededSlop: movementExceededTapSlop,
+            maxDisplacement: Double(maxCentroidDisplacement),
+            movementThreshold: Double(tapMovementThreshold),
+            gestureConsumed: gestureConsumed
+        ) else {
             return
         }
 
