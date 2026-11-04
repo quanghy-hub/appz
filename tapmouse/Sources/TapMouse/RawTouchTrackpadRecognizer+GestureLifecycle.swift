@@ -22,7 +22,6 @@ extension RawTouchTrackpadRecognizer {
         movementExceededTapSlop = false
         gestureSequenceID += 1
         Self.activePeakFingerCount = peakFingerCount
-        Self.activeGestureSequenceID = gestureSequenceID
     }
 
     func resetGesture() {
@@ -47,9 +46,6 @@ extension RawTouchTrackpadRecognizer {
         gestureSequenceID += 1
         Self.activeFingerCount = 0
         Self.activePeakFingerCount = 0
-        Self.activeCentroid = nil
-        Self.activeGestureStartCentroid = nil
-        Self.activeGestureSequenceID = gestureSequenceID
     }
 
     func finishGesture() {

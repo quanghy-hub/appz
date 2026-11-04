@@ -80,6 +80,8 @@ public enum GestureClassification {
     ///   - absY: Giá trị tuyệt đối thành phần dọc (>= 0).
     ///   - dominanceRatio: Tỉ số tối thiểu giữa trục dominant và trục phụ.
     public static func swipeAxis(absX: Double, absY: Double, dominanceRatio: Double) -> SwipeAxis? {
+        // Nếu cả hai đều bằng 0 thì không có trục dominant.
+        guard absX > 0 || absY > 0 else { return nil }
         if absX >= absY * dominanceRatio {
             return .horizontal
         }

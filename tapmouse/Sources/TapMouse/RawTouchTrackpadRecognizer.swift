@@ -26,9 +26,6 @@ final class RawTouchTrackpadRecognizer {
     private nonisolated(unsafe) weak static var _activeRecognizer: RawTouchTrackpadRecognizer?
     private nonisolated(unsafe) static var _activeFingerCount = 0
     private nonisolated(unsafe) static var _activePeakFingerCount = 0
-    private nonisolated(unsafe) static var _activeCentroid: CGPoint?
-    private nonisolated(unsafe) static var _activeGestureStartCentroid: CGPoint?
-    private nonisolated(unsafe) static var _activeGestureSequenceID = 0
 
     nonisolated static var activeRecognizer: RawTouchTrackpadRecognizer? {
         get { sharedStateLock.lock(); defer { sharedStateLock.unlock() }; return _activeRecognizer }
@@ -43,21 +40,6 @@ final class RawTouchTrackpadRecognizer {
     nonisolated static var activePeakFingerCount: Int {
         get { sharedStateLock.lock(); defer { sharedStateLock.unlock() }; return _activePeakFingerCount }
         set { sharedStateLock.lock(); defer { sharedStateLock.unlock() }; _activePeakFingerCount = newValue }
-    }
-
-    nonisolated static var activeCentroid: CGPoint? {
-        get { sharedStateLock.lock(); defer { sharedStateLock.unlock() }; return _activeCentroid }
-        set { sharedStateLock.lock(); defer { sharedStateLock.unlock() }; _activeCentroid = newValue }
-    }
-
-    nonisolated static var activeGestureStartCentroid: CGPoint? {
-        get { sharedStateLock.lock(); defer { sharedStateLock.unlock() }; return _activeGestureStartCentroid }
-        set { sharedStateLock.lock(); defer { sharedStateLock.unlock() }; _activeGestureStartCentroid = newValue }
-    }
-
-    nonisolated static var activeGestureSequenceID: Int {
-        get { sharedStateLock.lock(); defer { sharedStateLock.unlock() }; return _activeGestureSequenceID }
-        set { sharedStateLock.lock(); defer { sharedStateLock.unlock() }; _activeGestureSequenceID = newValue }
     }
 
     private static let frameworkPath = TapMouseConstants.rawTouchFrameworkPath
@@ -236,9 +218,6 @@ final class RawTouchTrackpadRecognizer {
         currentFingerCount = 0
         Self.activeFingerCount = 0
         Self.activePeakFingerCount = 0
-        Self.activeCentroid = nil
-        Self.activeGestureStartCentroid = nil
-        Self.activeGestureSequenceID = 0
         resetGesture()
         state = .stopped
         tapMouseLog("Private raw touch stopped")

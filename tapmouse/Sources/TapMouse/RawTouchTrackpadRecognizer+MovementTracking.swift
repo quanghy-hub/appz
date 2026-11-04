@@ -8,8 +8,6 @@ import TapMouseCore
 extension RawTouchTrackpadRecognizer {
     func resetMovementBaseline(with frame: RawTouchFrame) {
         gestureStartCentroid = centroid(of: frame.contacts)
-        Self.activeCentroid = gestureStartCentroid
-        Self.activeGestureStartCentroid = gestureStartCentroid
         movementBaselineDate = Date()
         startPositions.removeAll()
         for contact in frame.contacts {
@@ -42,7 +40,6 @@ extension RawTouchTrackpadRecognizer {
         }
 
         let currentCentroid = centroid(of: frame.contacts)
-        Self.activeCentroid = currentCentroid
         if let gestureStartCentroid {
             let delta = CGPoint(x: currentCentroid.x - gestureStartCentroid.x, y: currentCentroid.y - gestureStartCentroid.y)
             let displacement = max(abs(delta.x), abs(delta.y))
