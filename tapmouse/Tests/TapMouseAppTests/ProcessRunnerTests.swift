@@ -46,4 +46,21 @@ final class ProcessRunnerTests: XCTestCase {
         XCTAssertFalse(result.timedOut)
         XCTAssertEqual(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines), "hello world")
     }
+
+    func testProcessTrappingSIGTERMIsKilledBySIGKILL() {
+        let runner = SystemProcessRunner()
+        let start = Date()
+        let result = runner.run(
+            executable: "/bin/sh",
+            arguments: ["-c", "trap '' TERM; sleep 30"],
+            timeout: 0.5
+        )
+        let elapsed = Date().timeIntervalSince(start)
+
+        XCTAssertTrue(result.timedOut, "Process should be timed out")
+        XCTAssertTrue(
+            elapsed < 2.5,
+            "Process trapping TERM should be terminated with SIGKILL within ~2s, took \(elapsed)s"
+        )
+    }
 }

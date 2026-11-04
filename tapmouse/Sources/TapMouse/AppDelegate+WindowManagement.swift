@@ -72,15 +72,13 @@ extension AppDelegate {
     }
 
     private func resizedSettingsFrame(current: NSRect, screen: NSRect, scale: CGFloat) -> NSRect {
-        let minimumSize = settingsWindowController?.window?.minSize ?? NSSize(width: 820, height: 440)
-        let width = min(max(current.width * scale, minimumSize.width), screen.width)
-        let height = min(max(current.height * scale, minimumSize.height), screen.height)
-        return NSRect(
-            x: current.midX - width / 2,
-            y: current.midY - height / 2,
-            width: width,
-            height: height
-        ).clampedToSettingsScreen(screen)
+        let windowMinSize = settingsWindowController?.window?.minSize ?? AppDelegateHelpers.defaultMinimumSettingsSize
+        return AppDelegateHelpers.resizedSettingsFrame(
+            current: current,
+            screen: screen,
+            scale: scale,
+            minimumSize: windowMinSize
+        )
     }
 }
 

@@ -55,12 +55,16 @@ final class NativeTrackpadPreferenceGuard: @unchecked Sendable {
         self.userDefaults = userDefaults
     }
 
+    static var guardedGestures: Set<TrackpadGestureID> {
+        Set(preferenceGroups.flatMap(\.gestures))
+    }
+
     static func sync(with settings: TrackpadSettings) {
         shared.sync(with: settings)
     }
 
-    static func restoreAll() {
-        shared.restoreAll()
+    static func restoreAll(timeout: TimeInterval = 3.0) {
+        shared.restoreAll(timeout: timeout)
     }
 
     func sync(with settings: TrackpadSettings) {
@@ -69,7 +73,8 @@ final class NativeTrackpadPreferenceGuard: @unchecked Sendable {
 
             for group in Self.preferenceGroups {
                 let shouldDisableNative = group.gestures.contains { gesture in
-                    settings.mapping(for: gesture)?.suppressesNativeDefault == true
+                    guard let mapping = settings.mapping(for: gesture) else { return false }
+                    return mapping.suppressesNativeDefault || mapping.isActive
                 }
                 didWrite = sync(group, disableNative: shouldDisableNative) || didWrite
             }
@@ -80,7 +85,21 @@ final class NativeTrackpadPreferenceGuard: @unchecked Sendable {
         }
     }
 
-    func restoreAll() {
+    func restoreAll(timeout: TimeInterval = 3.0) {
+        if timeout <= 0 {
+            preferenceQueue.async { [self] in
+                var didWrite = false
+                for group in Self.preferenceGroups {
+                    didWrite = restore(group) || didWrite
+                }
+
+                if didWrite {
+                    logCurrentValues()
+                }
+            }
+            return
+        }
+
         let semaphore = DispatchSemaphore(value: 0)
         preferenceQueue.async { [self] in
             var didWrite = false
@@ -93,7 +112,7 @@ final class NativeTrackpadPreferenceGuard: @unchecked Sendable {
             }
             semaphore.signal()
         }
-        _ = semaphore.wait(timeout: .now() + 3.0)
+        _ = semaphore.wait(timeout: .now() + timeout)
     }
 
     private func sync(_ group: PreferenceGroup, disableNative: Bool) -> Bool {

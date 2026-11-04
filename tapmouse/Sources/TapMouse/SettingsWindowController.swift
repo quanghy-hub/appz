@@ -43,6 +43,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             defer: false
         )
         window.title = "TapMouse Settings"
+        window.minSize = AppDelegateHelpers.defaultMinimumSettingsSize
         window.isReleasedWhenClosed = false
         window.center()
         super.init(window: window)
