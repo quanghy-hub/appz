@@ -57,7 +57,9 @@ extension MappingEvent {
             }
             self = .buttonUp(button)
         case .scrollWheel:
-            let delta = Self.verticalScrollDelta(from: event)
+            // Dùng lại extension đã có — tránh nhân bản cascade 19 dòng và giảm số lần
+            // đọc ioHIDScrollY (mỗi lần đọc = CGEventCopyIOHIDEvent).
+            let delta = event.verticalScrollDirection()
             if delta > 0 {
                 self = .scroll(.up)
             } else if delta < 0 {
@@ -68,25 +70,5 @@ extension MappingEvent {
         default:
             return nil
         }
-    }
-
-    private static func verticalScrollDelta(from event: CGEvent) -> Int64 {
-        let integerDelta = event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
-        if integerDelta != 0 {
-            return integerDelta > 0 ? 1 : -1
-        }
-
-        let pointDelta = event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1)
-        if pointDelta != 0 {
-            return pointDelta > 0 ? 1 : -1
-        }
-
-        let fixedDelta = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
-        if fixedDelta != 0 {
-            return fixedDelta > 0 ? 1 : -1
-        }
-
-        let hidDelta = event.ioHIDScrollY
-        return hidDelta == 0 ? 0 : (hidDelta > 0 ? 1 : -1)
     }
 }
