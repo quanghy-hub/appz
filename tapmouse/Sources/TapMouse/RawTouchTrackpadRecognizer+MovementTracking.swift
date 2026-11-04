@@ -101,27 +101,24 @@ extension RawTouchTrackpadRecognizer {
         }
 
         longPressFingerCount = fingerCount
-        let delayMS = Int(holdDuration * 1000)
-        pendingLongPressTask = Task { [weak self, fingerCount] in
-            try? await Task.sleep(for: .milliseconds(delayMS))
-            await MainActor.run {
-                guard let self,
-                      self.currentFingerCount > 0,
-                      !self.gestureConsumed,
-                      !self.movementExceededTapSlop,
-                      self.longPressFingerCount == fingerCount
-                else {
-                    return
-                }
+        let delaySeconds = holdDuration
+        pendingLongPressTask = scheduler.schedule(after: delaySeconds) { [weak self, fingerCount] in
+            guard let self,
+                  self.currentFingerCount > 0,
+                  !self.gestureConsumed,
+                  !self.movementExceededTapSlop,
+                  self.longPressFingerCount == fingerCount
+            else {
+                return
+            }
 
-                self.gestureConsumed = true
-                self.pendingLongPressTask = nil
-                if let specialGesture = self.specialPositionLongPressGesture(fingerCount: fingerCount) {
-                    tapMouseLog("Raw touch recognized \(specialGesture.displayName) scoped special hold")
-                    self.onGesture(specialGesture)
-                } else {
-                    self.fireTap(fingerCount: fingerCount, kind: .longPress)
-                }
+            self.gestureConsumed = true
+            self.pendingLongPressTask = nil
+            if let specialGesture = self.specialPositionLongPressGesture(fingerCount: fingerCount) {
+                tapMouseLog("Raw touch recognized \(specialGesture.displayName) scoped special hold")
+                self.onGesture(specialGesture)
+            } else {
+                self.fireTap(fingerCount: fingerCount, kind: .longPress)
             }
         }
     }
