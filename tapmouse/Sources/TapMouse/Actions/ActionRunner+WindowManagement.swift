@@ -4,51 +4,50 @@ import TapMouseCore
 
 extension ActionRunner {
     func arrangeFrontWindow(_ arrangement: WindowArrangement) {
-        let app = targetApplicationForWindowAction()
-        guard let app else {
-            log("ActionRunner window arrangement skipped: no target app")
-            return
-        }
+        activateLastExternalAppIfTapMouseIsFrontmost(reason: "before arranging front window") { [weak self] frontmostAfterActivation in
+            guard let self else { return }
+            guard let targetApp = self.targetApplicationForWindowAction() ?? frontmostAfterActivation else {
+                self.log("ActionRunner window arrangement skipped: no target app")
+                return
+            }
 
-        if app.bundleIdentifier == Bundle.main.bundleIdentifier,
-           let target = rememberedExternalApplication()
-        {
-            target.activate()
-            usleep(25000)
-        }
+            if let customArranger = self.onPerformWindowArrangement {
+                customArranger(arrangement, targetApp)
+                return
+            }
 
-        let targetApp = targetApplicationForWindowAction() ?? app
-        let appElement = AXUIElementCreateApplication(targetApp.processIdentifier)
-        configureAXMessagingTimeout(for: appElement)
-        guard let window = focusedWindowElement(for: appElement) else {
-            log("ActionRunner window arrangement skipped: no focused window for \(describeApplication(targetApp))")
-            return
-        }
+            let appElement = AXUIElementCreateApplication(targetApp.processIdentifier)
+            self.configureAXMessagingTimeout(for: appElement)
+            guard let window = self.focusedWindowElement(for: appElement) else {
+                self.log("ActionRunner window arrangement skipped: no focused window for \(self.describeApplication(targetApp))")
+                return
+            }
 
-        guard let currentAXFrame = frame(of: window) else {
-            log("ActionRunner window arrangement skipped: could not read window frame")
-            return
-        }
+            guard let currentAXFrame = self.frame(of: window) else {
+                self.log("ActionRunner window arrangement skipped: could not read window frame")
+                return
+            }
 
-        let primaryScreenHeight = NSScreen.screens.first?.frame.height ?? 900
-        let screens = NSScreen.screens.map {
-            WindowFrameMath.Screen(frame: $0.frame, visibleFrame: $0.visibleFrame)
-        }
-        let currentCocoa = WindowFrameMath.axToCocoa(currentAXFrame, primaryScreenHeight: primaryScreenHeight)
-        let chosenScreen = WindowFrameMath.bestScreen(forCocoaFrame: currentCocoa, screens: screens)
-        let visibleFrame = chosenScreen?.visibleFrame
-            ?? NSScreen.main?.visibleFrame
-            ?? NSScreen.screens.first?.visibleFrame
-            ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+            let primaryScreenHeight = NSScreen.screens.first?.frame.height ?? 900
+            let screens = NSScreen.screens.map {
+                WindowFrameMath.Screen(frame: $0.frame, visibleFrame: $0.visibleFrame)
+            }
+            let currentCocoa = WindowFrameMath.axToCocoa(currentAXFrame, primaryScreenHeight: primaryScreenHeight)
+            let chosenScreen = WindowFrameMath.bestScreen(forCocoaFrame: currentCocoa, screens: screens)
+            let visibleFrame = chosenScreen?.visibleFrame
+                ?? NSScreen.main?.visibleFrame
+                ?? NSScreen.screens.first?.visibleFrame
+                ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
 
-        let targetCocoa = WindowFrameMath.arrangedFrame(
-            current: currentCocoa,
-            visibleFrame: visibleFrame,
-            arrangement: arrangement
-        )
-        let targetAX = WindowFrameMath.cocoaToAx(targetCocoa, primaryScreenHeight: primaryScreenHeight)
-        setFrame(targetAX, for: window)
-        log("ActionRunner arranged window \(arrangement): frame=\(NSStringFromRect(targetAX)) target=\(describeApplication(targetApp))")
+            let targetCocoa = WindowFrameMath.arrangedFrame(
+                current: currentCocoa,
+                visibleFrame: visibleFrame,
+                arrangement: arrangement
+            )
+            let targetAX = WindowFrameMath.cocoaToAx(targetCocoa, primaryScreenHeight: primaryScreenHeight)
+            self.setFrame(targetAX, for: window)
+            self.log("ActionRunner arranged window \(arrangement): frame=\(NSStringFromRect(targetAX)) target=\(self.describeApplication(targetApp))")
+        }
     }
 
     func clickFrontmostWindowButton(_ attribute: String) -> Bool {
@@ -86,15 +85,15 @@ extension ActionRunner {
     }
 
     private func targetApplicationForWindowAction() -> NSRunningApplication? {
-        if let frontmost = NSWorkspace.shared.frontmostApplication,
-           frontmost.bundleIdentifier != Bundle.main.bundleIdentifier
+        if let frontmost = frontmostApplication(),
+           frontmost.bundleIdentifier != appBundleIdentifier
         {
             return frontmost
         }
         if let target = rememberedExternalApplication() {
             return target
         }
-        return NSWorkspace.shared.frontmostApplication
+        return frontmostApplication()
     }
 
     private func focusedWindowElement(for appElement: AXUIElement) -> AXUIElement? {

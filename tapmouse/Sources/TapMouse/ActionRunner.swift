@@ -22,7 +22,7 @@ class ActionRunner: ActionContext {
         set { stateLock.lock(); defer { stateLock.unlock() }; _lastExternalApp = newValue }
     }
 
-    private static var lastLoggedExternalAppKey: String? {
+    static var lastLoggedExternalAppKey: String? {
         get { stateLock.lock(); defer { stateLock.unlock() }; return _lastLoggedExternalAppKey }
         set { stateLock.lock(); defer { stateLock.unlock() }; _lastLoggedExternalAppKey = newValue }
     }
@@ -43,6 +43,9 @@ class ActionRunner: ActionContext {
     typealias ProcessLauncher = @Sendable (URL, [String], (@Sendable (Process) -> Void)?) throws -> Void
     typealias URLOpener = @Sendable (URL) -> Void
     typealias AppOpener = @Sendable (URL) -> Void
+    typealias ApplicationProvider = @Sendable () -> NSRunningApplication?
+    typealias BundleIdentifierProvider = @Sendable () -> String?
+    typealias WindowArrangementHandler = @Sendable (WindowArrangement, NSRunningApplication) -> Void
 
     static func defaultProcessLauncher(
         url: URL,
@@ -71,6 +74,10 @@ class ActionRunner: ActionContext {
     let processLauncher: ProcessLauncher
     let urlOpener: URLOpener
     let appOpener: AppOpener
+    let frontmostApplicationProvider: ApplicationProvider
+    let rememberedApplicationProvider: ApplicationProvider?
+    let bundleIdentifierProvider: BundleIdentifierProvider
+    var onPerformWindowArrangement: WindowArrangementHandler?
 
     private var storedMouseScrollSettings = MouseScrollSettings.default
 
@@ -81,7 +88,11 @@ class ActionRunner: ActionContext {
         currentModifierFlags: @escaping () -> CGEventFlags = { CGEventSource.flagsState(.hidSystemState) },
         processLauncher: @escaping ProcessLauncher = ActionRunner.defaultProcessLauncher,
         urlOpener: @escaping URLOpener = ActionRunner.defaultURLOpener,
-        appOpener: @escaping AppOpener = ActionRunner.defaultAppOpener
+        appOpener: @escaping AppOpener = ActionRunner.defaultAppOpener,
+        frontmostApplicationProvider: @escaping ApplicationProvider = { NSWorkspace.shared.frontmostApplication },
+        rememberedApplicationProvider: ApplicationProvider? = nil,
+        bundleIdentifierProvider: @escaping BundleIdentifierProvider = { Bundle.main.bundleIdentifier },
+        onPerformWindowArrangement: WindowArrangementHandler? = nil
     ) {
         self.scheduler = scheduler
         self.eventPoster = eventPoster
@@ -90,6 +101,10 @@ class ActionRunner: ActionContext {
         self.processLauncher = processLauncher
         self.urlOpener = urlOpener
         self.appOpener = appOpener
+        self.frontmostApplicationProvider = frontmostApplicationProvider
+        self.rememberedApplicationProvider = rememberedApplicationProvider
+        self.bundleIdentifierProvider = bundleIdentifierProvider
+        self.onPerformWindowArrangement = onPerformWindowArrangement
     }
 
     var eventSourceTag: Int64 {
@@ -115,12 +130,18 @@ class ActionRunner: ActionContext {
         }
     }
 
-    private static func logRememberedFrontAppIfChanged(_ app: NSRunningApplication, prefix: String = "ActionRunner remembered front app") {
+    static func logRememberedFrontAppIfChanged(_ app: NSRunningApplication, prefix: String = "ActionRunner remembered front app") {
         let key = "\(app.bundleIdentifier ?? "no-bundle-id"):\(app.processIdentifier)"
-        guard key != lastLoggedExternalAppKey else {
+        let shouldLog: Bool = stateLock.withLock {
+            if _lastLoggedExternalAppKey == key {
+                return false
+            }
+            _lastLoggedExternalAppKey = key
+            return true
+        }
+        guard shouldLog else {
             return
         }
-        lastLoggedExternalAppKey = key
         let message = "\(prefix): \(describe(app))"
         tapMouseLog(message)
     }
@@ -150,26 +171,37 @@ class ActionRunner: ActionContext {
         reason: String,
         continuation: @escaping (NSRunningApplication?) -> Void
     ) {
-        let frontmostBeforeActivation = NSWorkspace.shared.frontmostApplication
+        let frontmostBeforeActivation = frontmostApplication()
         if let frontmost = frontmostBeforeActivation,
-           frontmost.bundleIdentifier == Bundle.main.bundleIdentifier,
+           frontmost.bundleIdentifier == appBundleIdentifier,
            let target = rememberedExternalApplication()
         {
             log("ActionRunner activating \(Self.describe(target)) \(reason)")
             target.activate()
             scheduler.schedule(after: 0.025) { [weak self] in
-                continuation(self?.rememberedExternalApplication() ?? NSWorkspace.shared.frontmostApplication)
+                continuation(self?.rememberedExternalApplication() ?? self?.frontmostApplication())
             }
         } else {
             continuation(frontmostBeforeActivation)
         }
     }
 
+    func frontmostApplication() -> NSRunningApplication? {
+        frontmostApplicationProvider()
+    }
+
     func rememberedExternalApplication() -> NSRunningApplication? {
+        if let provider = rememberedApplicationProvider {
+            return provider()
+        }
         guard let target = Self.lastExternalApp, !target.isTerminated else {
             return nil
         }
         return target
+    }
+
+    var appBundleIdentifier: String? {
+        bundleIdentifierProvider()
     }
 
     func describeApplication(_ app: NSRunningApplication?) -> String {
