@@ -139,8 +139,11 @@ final class EventTapDragTests: XCTestCase {
             "I7: dragForwarded phải false với rung tay dưới ngưỡng"
         )
 
-        // UP sau wobble: session có thể mở hoặc đóng nếu có single resolution
+        // UP sau wobble: session ở trạng thái .pending (t1 chưa hết) → handleSessionButtonUp case .pending
+        // → trả nil (consumed = true) và đóng session qua runSingleResolution.
         let up = try XCTUnwrap(makeMouseUp(.rightMouseUp, at: wobblePt))
-        ctrl.handleForTesting(type: .rightMouseUp, event: up)
+        let upConsumed = ctrl.handleForTesting(type: .rightMouseUp, event: up)
+        XCTAssertTrue(upConsumed, "I7: UP sau wobble dưới ngưỡng phải bị consume (session xử lý, không pass native)")
+        XCTAssertNil(ctrl.activeSessions[.right], "I7: session phải đóng sau UP")
     }
 }

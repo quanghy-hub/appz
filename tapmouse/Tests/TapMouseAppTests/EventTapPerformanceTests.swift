@@ -108,12 +108,13 @@ final class EventTapPerformanceTests: XCTestCase {
         XCTAssertLessThan(mx, 20_000_000, "max scrollWheel phải < 20 ms")
     }
 
-    // MARK: - Case (c): leftMouseDragged trong forwarded drag
+    // MARK: - Case (c): rightMouseDragged trong forwarded drag (GA3: dùng .right vì left không thể là hold-combo primary)
 
     func testPerf_c_leftMouseDraggedForwarded() throws {
         let scheduler = ManualScheduler()
         let poster = CapturingEventPoster()
-        // Dùng right hold layer (không phải left), left drag đi qua tự do
+        // GA3 fix: dùng .right hold layer để session được tạo và đi qua session path.
+        // .left có canBeHoldComboPrimary=false → không tạo session → chỉ đo pass-through, không phải session path.
         let holdSettings = makeHoldSettings(button: .right, enabled: true, tapActionDelayMS: 250)
         let ctrl = makeController(
             holdSettings: holdSettings,
@@ -121,19 +122,25 @@ final class EventTapPerformanceTests: XCTestCase {
             poster: poster
         )
 
-        // Bắt đầu left session và vượt ngưỡng để dragForwarded = true
+        // Bắt đầu right session và vượt ngưỡng để dragForwarded = true
         let origin = CGPoint(x: 200, y: 200)
-        let downEv = try XCTUnwrap(makeMouseDown(.leftMouseDown, at: origin))
-        ctrl.handleForTesting(type: .leftMouseDown, event: downEv)
+        let downEv = try XCTUnwrap(makeMouseDown(.rightMouseDown, at: origin))
+        ctrl.handleForTesting(type: .rightMouseDown, event: downEv)
         let threshPt = CGPoint(x: origin.x + 15, y: origin.y)
-        let threshEv = try XCTUnwrap(makeMouseDrag(.leftMouseDragged, at: threshPt))
-        ctrl.handleForTesting(type: .leftMouseDragged, event: threshEv)
+        let threshEv = try XCTUnwrap(makeMouseDrag(.rightMouseDragged, at: threshPt))
+        ctrl.handleForTesting(type: .rightMouseDragged, event: threshEv)
+
+        // Xác nhận dragForwarded = true (tức là đang đo đúng session path)
+        XCTAssertTrue(
+            ctrl.activeSessions[.right]?.dragForwarded == true,
+            "GA3: phải vượt ngưỡng drag trước khi đo — dragForwarded phải true"
+        )
 
         // Warm-up (dragForwarded = true từ đây)
         for i in 0 ..< Self.warmup {
             let pt = CGPoint(x: threshPt.x + CGFloat(i % 50), y: threshPt.y)
-            if let ev = makeMouseDrag(.leftMouseDragged, at: pt) {
-                _ = ctrl.handleForTesting(type: .leftMouseDragged, event: ev)
+            if let ev = makeMouseDrag(.rightMouseDragged, at: pt) {
+                _ = ctrl.handleForTesting(type: .rightMouseDragged, event: ev)
             }
         }
 
@@ -142,16 +149,16 @@ final class EventTapPerformanceTests: XCTestCase {
         samples.reserveCapacity(Self.count)
         for i in 0 ..< Self.count {
             let pt = CGPoint(x: threshPt.x + CGFloat(i % 100), y: threshPt.y)
-            guard let ev = makeMouseDrag(.leftMouseDragged, at: pt) else { continue }
+            guard let ev = makeMouseDrag(.rightMouseDragged, at: pt) else { continue }
             let t0 = DispatchTime.now().uptimeNanoseconds
-            _ = ctrl.handleForTesting(type: .leftMouseDragged, event: ev)
+            _ = ctrl.handleForTesting(type: .rightMouseDragged, event: ev)
             let dt = DispatchTime.now().uptimeNanoseconds - t0
             samples.append(dt)
         }
 
-        let (_, p99, mx) = measure(label: "leftDragged-forwarded", samples: samples)
-        XCTAssertLessThan(p99, 1_000_000, "p99 leftDragged-forwarded phải < 1 ms")
-        XCTAssertLessThan(mx, 20_000_000, "max leftDragged-forwarded phải < 20 ms")
+        let (_, p99, mx) = measure(label: "rightDragged-forwarded", samples: samples)
+        XCTAssertLessThan(p99, 1_000_000, "p99 rightDragged-forwarded phải < 1 ms")
+        XCTAssertLessThan(mx, 20_000_000, "max rightDragged-forwarded phải < 20 ms")
     }
 
     // MARK: - Case (d): rapid down/up pairs cho primary button
