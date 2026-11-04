@@ -4,10 +4,10 @@ import XCTest
 final class ConfigStoreTests: XCTestCase {
     private var tempURL: URL!
 
-    override func setUp() {
-        super.setUp()
+    override func setUpWithError() throws {
+        try super.setUpWithError()
         let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try? FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
         tempURL = tmpDir.appendingPathComponent("config.json")
     }
 
@@ -51,13 +51,15 @@ final class ConfigStoreTests: XCTestCase {
         try FileManager.default.createDirectory(at: tempURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try badData.write(to: tempURL)
         XCTAssertThrowsError(try store.load()) { error in
-            guard let storeError = error as? ConfigStoreError else { return XCTFail("Expected ConfigStoreError, got \(error)") }
-            if case let .decodeFailed(_, backupURL) = storeError {
-                // backup should exist if write succeeded
-                if let url = backupURL {
-                    XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
-                }
+            guard let storeError = error as? ConfigStoreError else {
+                XCTFail("Expected ConfigStoreError, got \(error)")
+                return
             }
+            guard case let .decodeFailed(_, backupURL) = storeError, let url = backupURL else {
+                XCTFail("Expected decodeFailed with backupURL, got \(storeError)")
+                return
+            }
+            XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
         }
     }
 
@@ -84,12 +86,14 @@ final class ConfigStoreTests: XCTestCase {
         let json = """
         {"general":{"launchAtLogin":false},"holdCombo":{"layers":[]},
         "buttonActions":{"profiles":[]},"trackpad":{"mappings":[{"gesture":{"fingerCount":3,"kind":"tap"},
-        "enabled":true,"action":{"catalogAction":{"actionId":"mission_control"}}}]}}
+        "enabled":true,"action":{"kind":"catalogAction","actionId":"mission_control"}}]}}
         """
         let store = ConfigStore(fileURL: tempURL)
         try FileManager.default.createDirectory(at: tempURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(json.utf8).write(to: tempURL)
         let loaded = try store.load()
-        XCTAssertFalse(loaded.trackpad.mappings.isEmpty)
+        let mapping = loaded.trackpad.mappings.first { $0.gesture == TrackpadGestureID(fingerCount: .three, kind: .tap) }
+        XCTAssertEqual(mapping?.enabled, true)
+        XCTAssertEqual(mapping?.action, .catalogAction(actionId: "mission_control"))
     }
 }
