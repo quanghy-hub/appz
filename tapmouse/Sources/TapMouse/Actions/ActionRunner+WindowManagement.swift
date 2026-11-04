@@ -24,15 +24,30 @@ extension ActionRunner {
             return
         }
 
-        guard let currentFrame = frame(of: window) else {
+        guard let currentAXFrame = frame(of: window) else {
             log("ActionRunner window arrangement skipped: could not read window frame")
             return
         }
 
-        let screenFrame = visibleScreenFrame(for: currentFrame)
-        let targetFrame = arrangedFrame(current: currentFrame, screen: screenFrame, arrangement: arrangement)
-        setFrame(targetFrame, for: window)
-        log("ActionRunner arranged window \(arrangement): frame=\(NSStringFromRect(targetFrame)) target=\(describeApplication(targetApp))")
+        let primaryScreenHeight = NSScreen.screens.first?.frame.height ?? 900
+        let screens = NSScreen.screens.map {
+            WindowFrameMath.Screen(frame: $0.frame, visibleFrame: $0.visibleFrame)
+        }
+        let currentCocoa = WindowFrameMath.axToCocoa(currentAXFrame, primaryScreenHeight: primaryScreenHeight)
+        let chosenScreen = WindowFrameMath.bestScreen(forCocoaFrame: currentCocoa, screens: screens)
+        let visibleFrame = chosenScreen?.visibleFrame
+            ?? NSScreen.main?.visibleFrame
+            ?? NSScreen.screens.first?.visibleFrame
+            ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+
+        let targetCocoa = WindowFrameMath.arrangedFrame(
+            current: currentCocoa,
+            visibleFrame: visibleFrame,
+            arrangement: arrangement
+        )
+        let targetAX = WindowFrameMath.cocoaToAx(targetCocoa, primaryScreenHeight: primaryScreenHeight)
+        setFrame(targetAX, for: window)
+        log("ActionRunner arranged window \(arrangement): frame=\(NSStringFromRect(targetAX)) target=\(describeApplication(targetApp))")
     }
 
     func clickFrontmostWindowButton(_ attribute: String) -> Bool {
@@ -127,51 +142,6 @@ extension ActionRunner {
         return NSRect(origin: position, size: size)
     }
 
-    private func visibleScreenFrame(for windowFrame: NSRect) -> NSRect {
-        let midpoint = NSPoint(x: windowFrame.midX, y: windowFrame.midY)
-        if let screen = NSScreen.screens.first(where: { $0.frame.contains(midpoint) }) {
-            return screen.visibleFrame
-        }
-        return NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-    }
-
-    private func arrangedFrame(current: NSRect, screen: NSRect, arrangement: WindowArrangement) -> NSRect {
-        switch arrangement {
-        case .leftHalf:
-            NSRect(x: screen.minX, y: screen.minY, width: screen.width / 2, height: screen.height)
-        case .rightHalf:
-            NSRect(x: screen.midX, y: screen.minY, width: screen.width / 2, height: screen.height)
-        case .topHalf:
-            NSRect(x: screen.minX, y: screen.midY, width: screen.width, height: screen.height / 2)
-        case .bottomHalf:
-            NSRect(x: screen.minX, y: screen.minY, width: screen.width, height: screen.height / 2)
-        case .maximize:
-            screen
-        case .center:
-            NSRect(
-                x: screen.midX - current.width / 2,
-                y: screen.midY - current.height / 2,
-                width: current.width,
-                height: current.height
-            ).clamped(to: screen)
-        case .resizeLarger:
-            resizedFrame(current: current, screen: screen, scale: 1.15)
-        case .resizeSmaller:
-            resizedFrame(current: current, screen: screen, scale: 0.85)
-        }
-    }
-
-    private func resizedFrame(current: NSRect, screen: NSRect, scale: CGFloat) -> NSRect {
-        let width = min(max(current.width * scale, 320), screen.width)
-        let height = min(max(current.height * scale, 220), screen.height)
-        return NSRect(
-            x: current.midX - width / 2,
-            y: current.midY - height / 2,
-            width: width,
-            height: height
-        ).clamped(to: screen)
-    }
-
     private func setFrame(_ frame: NSRect, for window: AXUIElement) {
         var position = CGPoint(x: frame.minX, y: frame.minY)
         var size = CGSize(width: frame.width, height: frame.height)
@@ -181,20 +151,5 @@ extension ActionRunner {
         if let sizeValue = AXValueCreate(.cgSize, &size) {
             AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeValue)
         }
-    }
-}
-
-private extension NSRect {
-    func clamped(to bounds: NSRect) -> NSRect {
-        var rect = self
-        if rect.width > bounds.width {
-            rect.size.width = bounds.width
-        }
-        if rect.height > bounds.height {
-            rect.size.height = bounds.height
-        }
-        rect.origin.x = min(max(rect.minX, bounds.minX), bounds.maxX - rect.width)
-        rect.origin.y = min(max(rect.minY, bounds.minY), bounds.maxY - rect.height)
-        return rect
     }
 }
