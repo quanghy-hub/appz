@@ -77,9 +77,23 @@ public struct HoldLayer: Codable, Hashable, Identifiable, Sendable {
 }
 
 public struct HoldComboTiming: Codable, Hashable, Sendable {
-    public var tapActionDelayMS: Int
-    public var scrollStepThreshold: Int
-    public var scrollRepeatIntervalMS: Int
+    public var tapActionDelayMS: Int {
+        didSet {
+            tapActionDelayMS = Self.clamped(tapActionDelayMS, min: 200, max: 800)
+        }
+    }
+
+    public var scrollStepThreshold: Int {
+        didSet {
+            scrollStepThreshold = Swift.max(1, scrollStepThreshold)
+        }
+    }
+
+    public var scrollRepeatIntervalMS: Int {
+        didSet {
+            scrollRepeatIntervalMS = Self.clamped(scrollRepeatIntervalMS, min: 20, max: 1000)
+        }
+    }
 
     public init(
         tapActionDelayMS: Int = 250,
@@ -87,8 +101,8 @@ public struct HoldComboTiming: Codable, Hashable, Sendable {
         scrollRepeatIntervalMS: Int = 80
     ) {
         self.tapActionDelayMS = Self.clamped(tapActionDelayMS, min: 200, max: 800)
-        self.scrollStepThreshold = scrollStepThreshold
-        self.scrollRepeatIntervalMS = scrollRepeatIntervalMS
+        self.scrollStepThreshold = Swift.max(1, scrollStepThreshold)
+        self.scrollRepeatIntervalMS = Self.clamped(scrollRepeatIntervalMS, min: 20, max: 1000)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -99,10 +113,13 @@ public struct HoldComboTiming: Codable, Hashable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        try self.init(
-            tapActionDelayMS: container.decodeIfPresent(Int.self, forKey: .tapActionDelayMS) ?? 250,
-            scrollStepThreshold: container.decodeIfPresent(Int.self, forKey: .scrollStepThreshold) ?? 1,
-            scrollRepeatIntervalMS: container.decodeIfPresent(Int.self, forKey: .scrollRepeatIntervalMS) ?? 80
+        let rawTapActionDelayMS = try container.decodeIfPresent(Int.self, forKey: .tapActionDelayMS) ?? 250
+        let rawScrollStepThreshold = try container.decodeIfPresent(Int.self, forKey: .scrollStepThreshold) ?? 1
+        let rawScrollRepeatIntervalMS = try container.decodeIfPresent(Int.self, forKey: .scrollRepeatIntervalMS) ?? 80
+        self.init(
+            tapActionDelayMS: rawTapActionDelayMS,
+            scrollStepThreshold: rawScrollStepThreshold,
+            scrollRepeatIntervalMS: rawScrollRepeatIntervalMS
         )
     }
 
@@ -112,6 +129,14 @@ public struct HoldComboTiming: Codable, Hashable, Sendable {
 
     public mutating func setTapActionDelayMS(_ value: Int) {
         tapActionDelayMS = Self.clamped(value, min: 200, max: 800)
+    }
+
+    public mutating func setScrollStepThreshold(_ value: Int) {
+        scrollStepThreshold = Swift.max(1, value)
+    }
+
+    public mutating func setScrollRepeatIntervalMS(_ value: Int) {
+        scrollRepeatIntervalMS = Self.clamped(value, min: 20, max: 1000)
     }
 
     public static func clamped(_ value: Int, min: Int, max: Int) -> Int {

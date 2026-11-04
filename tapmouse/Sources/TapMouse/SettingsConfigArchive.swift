@@ -13,11 +13,7 @@ enum SettingsConfigArchive {
     }
 
     static func decode(_ data: Data) throws -> AppConfig {
-        var config = try JSONDecoder().decode(AppConfig.self, from: data)
-        config.holdCombo.layers = config.holdCombo.layers.normalizedForAllPrimaryButtons()
-        config.buttonActions.profiles = config.buttonActions.profiles.normalizedForAllButtons()
-        config.trackpad.mappings = config.trackpad.mappings.normalizedForAllTrackpadGestures()
-        return config
+        try JSONDecoder().decode(AppConfig.self, from: data)
     }
 
     static func shellCommands(in config: AppConfig) -> [String] {

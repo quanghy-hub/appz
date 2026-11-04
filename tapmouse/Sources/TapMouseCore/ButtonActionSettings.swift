@@ -193,9 +193,9 @@ public struct ButtonActionSettings: Codable, Hashable, Sendable {
 }
 
 public struct ButtonActionTiming: Codable, Hashable, Sendable {
-    public var doubleClickWindowMS: Int
-    public var minimumDoubleClickIntervalMS: Int
-    public var longHoldDelayMS: Int
+    public private(set) var doubleClickWindowMS: Int
+    public private(set) var minimumDoubleClickIntervalMS: Int
+    public private(set) var longHoldDelayMS: Int
 
     public init(
         doubleClickWindowMS: Int = 320,
@@ -254,6 +254,10 @@ public struct ButtonActionTiming: Codable, Hashable, Sendable {
             minimumDoubleClickIntervalMS,
             doubleClickWindowMS: doubleClickWindowMS
         )
+    }
+
+    public mutating func setLongHoldDelayMS(_ value: Int) {
+        longHoldDelayMS = Self.clamped(value, min: 250, max: 1500)
     }
 
     public static func clamped(_ value: Int, min: Int, max: Int) -> Int {
