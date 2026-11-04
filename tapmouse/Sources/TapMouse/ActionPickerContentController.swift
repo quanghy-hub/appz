@@ -6,14 +6,21 @@ import UniformTypeIdentifiers
 @MainActor
 final class ActionPickerContentController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     private let completion: @MainActor (UserAction?) -> Void
-    private let searchField = NSSearchField()
+    let searchField = NSSearchField()
     private let tableView = NSTableView()
     private let scrollView = NSScrollView()
-    private var filteredDefinitions = ActionLibrary.shared.definitions
+    private(set) var filteredDefinitions = ActionLibrary.shared.definitions
+    private let scheduler: any Scheduler
+    private var pendingSearchTask: ScheduledTask?
+    private(set) var reloadCount: Int = 0
 
     var closeWindow: (() -> Void)?
 
-    init(completion: @escaping @MainActor (UserAction?) -> Void) {
+    init(
+        scheduler: any Scheduler = MainQueueScheduler.shared,
+        completion: @escaping @MainActor (UserAction?) -> Void
+    ) {
+        self.scheduler = scheduler
         self.completion = completion
         super.init(nibName: nil, bundle: nil)
     }
@@ -72,7 +79,10 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
     }
 
     func controlTextDidChange(_: Notification) {
-        reloadActions()
+        pendingSearchTask?.cancel()
+        pendingSearchTask = scheduler.schedule(after: 0.150) { [weak self] in
+            self?.reloadActions()
+        }
     }
 
     @objc private func chooseSelectedAction() {
@@ -101,35 +111,50 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
         panel.allowedContentTypes = [.applicationBundle]
         panel.allowsMultipleSelection = false
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        guard panel.runModal() == .OK,
-              let url = panel.url,
-              let bundle = Bundle(url: url),
-              let bundleIdentifier = bundle.bundleIdentifier
-        else {
-            return
+
+        let handleResponse: @MainActor (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard let self,
+                  response == .OK,
+                  let url = panel.url,
+                  let bundle = Bundle(url: url),
+                  let bundleIdentifier = bundle.bundleIdentifier
+            else {
+                return
+            }
+
+            let displayName = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+                ?? bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
+                ?? url.deletingPathExtension().lastPathComponent
+            self.completion(.openApp(bundleIdentifier: bundleIdentifier, displayName: displayName))
+            self.closeWindow?()
         }
 
-        let displayName = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
-            ?? bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
-            ?? url.deletingPathExtension().lastPathComponent
-        completion(.openApp(bundleIdentifier: bundleIdentifier, displayName: displayName))
-        closeWindow?()
+        if let window = view.window {
+            panel.beginSheetModal(for: window, completionHandler: handleResponse)
+        } else {
+            let response = panel.runModal()
+            handleResponse(response)
+        }
     }
 
     @objc private func openURLAction() {
-        guard let value = promptString(title: "Open URL", placeholder: "https://example.com") else {
-            return
+        promptString(title: "Open URL", placeholder: "https://example.com") { [weak self] value in
+            guard let self, let value else {
+                return
+            }
+            self.completion(.openURL(value))
+            self.closeWindow?()
         }
-        completion(.openURL(value))
-        closeWindow?()
     }
 
     @objc private func shellCommandAction() {
-        guard let value = promptString(title: "Run Script", placeholder: "say hello") else {
-            return
+        promptString(title: "Run Script", placeholder: "say hello") { [weak self] value in
+            guard let self, let value else {
+                return
+            }
+            self.completion(.shellCommand(value))
+            self.closeWindow?()
         }
-        completion(.shellCommand(value))
-        closeWindow?()
     }
 
     @objc private func clearAction() {
@@ -232,6 +257,7 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
     }
 
     private func reloadActions() {
+        reloadCount += 1
         filteredDefinitions = ActionLibrary.shared.search(searchField.stringValue)
         tableView.reloadData()
         if !filteredDefinitions.isEmpty {
@@ -244,7 +270,11 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
         chooseButton.isEnabled = filteredDefinitions.indices.contains(tableView.selectedRow)
     }
 
-    private func promptString(title: String, placeholder: String) -> String? {
+    private func promptString(
+        title: String,
+        placeholder: String,
+        completion: @escaping @MainActor (String?) -> Void
+    ) {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = "Enter a value for this action."
@@ -255,18 +285,47 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
         field.placeholderString = placeholder
         alert.accessoryView = field
 
-        guard alert.runModal() == .alertFirstButtonReturn else {
-            return nil
+        let handleResponse: @MainActor (NSApplication.ModalResponse) -> Void = { response in
+            guard response == .alertFirstButtonReturn else {
+                completion(nil)
+                return
+            }
+
+            let value = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            completion(value.isEmpty ? nil : value)
         }
 
-        let value = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        return value.isEmpty ? nil : value
+        if let window = view.window {
+            alert.beginSheetModal(for: window, completionHandler: handleResponse)
+        } else {
+            let response = alert.runModal()
+            handleResponse(response)
+        }
     }
+}
+
+func tapMouseModifier(from modifier: AppzKeyModifier) -> KeyModifier {
+    switch modifier {
+    case .command:
+        .command
+    case .control:
+        .control
+    case .option:
+        .option
+    case .shift:
+        .shift
+    case .function:
+        .function
+    }
+}
+
+func tapMouseModifiers(from modifiers: [AppzKeyModifier]) -> [KeyModifier] {
+    modifiers.map(tapMouseModifier(from:))
 }
 
 private extension AppzShortcut {
     var toKeyboardShortcut: KeyboardShortcut {
-        let mods: [KeyModifier] = modifiers.compactMap { KeyModifier(rawValue: $0.rawValue) }
+        let mods: [KeyModifier] = tapMouseModifiers(from: modifiers)
         return KeyboardShortcut(modifiers: mods, keyCode: keyCode, keyLabel: keyLabel)
     }
 }
