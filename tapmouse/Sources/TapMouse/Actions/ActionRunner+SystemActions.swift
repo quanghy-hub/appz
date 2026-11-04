@@ -209,7 +209,6 @@ extension ActionRunner {
     }
 
     func runShellCommand(_ command: String) {
-        log("ActionRunner running shell command: \(command)")
         DispatchQueue.global(qos: .userInitiated).async {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/bin/zsh")

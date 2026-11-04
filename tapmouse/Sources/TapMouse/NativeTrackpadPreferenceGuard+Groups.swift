@@ -50,14 +50,14 @@ extension NativeTrackpadPreferenceGuard {
                             key: "com.apple.trackpad.threeFingerTapGesture",
                             valueType: .int,
                             disabledValue: "0",
-                            restoredFallbackValue: "0"
+                            restoredFallbackValue: "2"
                         ),
                         PreferenceWrite(
                             domain: "NSGlobalDomain",
                             key: "com.apple.trackpad.threeFingerTapGesture",
                             valueType: .int,
                             disabledValue: "0",
-                            restoredFallbackValue: "0",
+                            restoredFallbackValue: "2",
                             currentHost: true
                         )
                     ]

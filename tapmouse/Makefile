@@ -6,6 +6,10 @@ EXTRA_BUILD_TARGETS := build-checks
 
 include ../shared/make/app.mk
 
+# Thêm/xóa file nguồn phải tạo lại .xcodeproj: thêm thư mục và file Swift vào điều kiện của project.pbxproj
+# (app.mk chỉ so với project.yml nên project cũ sẽ không thấy file mới).
+$(PROJECT)/project.pbxproj: $(shell find Sources Tests \( -name '*.swift' -o -type d \) 2>/dev/null)
+
 .PHONY: test test-fast check build-checks coverage
 
 # pipefail: không để `| tail` nuốt exit code của xcodebuild (test fail vẫn phải làm make fail).
