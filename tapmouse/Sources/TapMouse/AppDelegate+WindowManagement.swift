@@ -40,6 +40,7 @@ extension AppDelegate {
         }
         let screenFrame = window.screen?.visibleFrame
             ?? NSScreen.main?.visibleFrame
+            ?? NSScreen.screens.first?.visibleFrame
             ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         window.setFrame(settingsFrame(current: window.frame, screen: screenFrame, arrangement: arrangement), display: true, animate: true)
     }
