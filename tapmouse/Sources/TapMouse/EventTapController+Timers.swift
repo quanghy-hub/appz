@@ -11,11 +11,10 @@ extension EventTapController {
     func scheduleT1(for session: PrimaryPressSession) {
         let button = session.button
         let t1 = holdComboSettings.timing.tapActionDelay
-        let workItem = DispatchWorkItem { [weak self] in
+        let task = sessionScheduler.schedule(after: t1) { [weak self] in
             self?.handleT1Expired(button: button)
         }
-        session.t1WorkItem = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + t1, execute: workItem)
+        session.t1WorkItem = task
     }
 
     func handleT1Expired(button: MouseButton) {
@@ -33,11 +32,10 @@ extension EventTapController {
             return
         }
         let button = session.button
-        let workItem = DispatchWorkItem { [weak self] in
+        let task = sessionScheduler.schedule(after: buttonClickRecognizer.longHoldDelay) { [weak self] in
             self?.handleLongHoldFired(button: button)
         }
-        session.longHoldWorkItem = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + buttonClickRecognizer.longHoldDelay, execute: workItem)
+        session.longHoldWorkItem = task
     }
 
     func handleLongHoldFired(button: MouseButton) {
@@ -89,7 +87,7 @@ extension EventTapController {
     func scheduleWatchdog(for session: PrimaryPressSession) {
         session.watchdogWorkItem?.cancel()
         let button = session.button
-        let workItem = DispatchWorkItem { [weak self, weak session] in
+        let task = sessionScheduler.schedule(after: 1.0) { [weak self, weak session] in
             guard let self, let session, session.state != .closed else { return }
             let elapsed = session.dragForwarded
                 ? Date().timeIntervalSince(session.lastActivity)
@@ -100,8 +98,7 @@ extension EventTapController {
             }
             self.scheduleWatchdog(for: session)
         }
-        session.watchdogWorkItem = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: workItem)
+        session.watchdogWorkItem = task
     }
 
     func clearStalePrimary(_ button: MouseButton) {

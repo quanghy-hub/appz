@@ -55,10 +55,10 @@ final class PrimaryPressSession {
     let createdAt = Date()
     var lastActivity = Date()
     var nativeUpEvent: CGEvent?
-    var t1WorkItem: DispatchWorkItem?
-    var t2WorkItem: DispatchWorkItem?
-    var longHoldWorkItem: DispatchWorkItem?
-    var watchdogWorkItem: DispatchWorkItem?
+    var t1WorkItem: (any ScheduledTask)?
+    var t2WorkItem: (any ScheduledTask)?
+    var longHoldWorkItem: (any ScheduledTask)?
+    var watchdogWorkItem: (any ScheduledTask)?
     var didDrag = false
     var dragForwarded = false
     var longHoldFired = false
@@ -112,6 +112,8 @@ final class EventTapController {
     var trustCache: AccessibilityTrustCache
     /// Scheduler dùng để hẹn giờ replay UP (40ms). Injectable cho tests.
     var replayScheduler: Scheduler
+    /// Scheduler dùng để hẹn giờ session (t1, t2, longHold, watchdog). Injectable cho tests.
+    var sessionScheduler: Scheduler
     /// Poster dùng để gửi CGEvent. Default = `event.post(tap: .cgSessionEventTap)`.
     /// Injectable để tests capture event mà không cần hệ thống.
     var eventPoster: (CGEvent) -> Void
@@ -126,7 +128,8 @@ final class EventTapController {
         mappingEngine: MappingEngine,
         actionRunner: ActionRunner,
         trustCacheScheduler: Scheduler = MainQueueScheduler.shared,
-        replayScheduler: Scheduler = MainQueueScheduler.shared
+        replayScheduler: Scheduler = MainQueueScheduler.shared,
+        sessionScheduler: Scheduler = MainQueueScheduler.shared
     ) {
         self.holdComboSettings = holdComboSettings
         self.mouseScrollSettings = mouseScrollSettings
@@ -137,6 +140,7 @@ final class EventTapController {
         self.mappingEngine = mappingEngine
         self.actionRunner = actionRunner
         self.replayScheduler = replayScheduler
+        self.sessionScheduler = sessionScheduler
         // eventPoster default: post vào cgSessionEventTap.
         // Chỉ chạy trên main thread (cùng run loop event tap), không có data race.
         self.eventPoster = { $0.post(tap: .cgSessionEventTap) }
@@ -253,6 +257,14 @@ final class EventTapController {
             center.removeObserver(obs)
         }
         workspaceObservers.removeAll()
+    }
+
+    /// Entry point nội bộ dành cho test: bỏ qua proxy thật (không cài tap), dùng ManualScheduler.
+    func handleForTesting(type: CGEventType, event: CGEvent) -> Bool {
+        // Proxy không được dùng trong handle() (tham số _) nên giá trị không quan trọng;
+        // dùng giá trị khác 0 để tránh force-unwrap.
+        guard let dummyProxy = OpaquePointer(bitPattern: 1) else { return false }
+        return handle(proxy: dummyProxy, type: type, event: event) == nil
     }
 
     fileprivate func handle(proxy _: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
