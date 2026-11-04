@@ -57,8 +57,6 @@ public struct AppConfig: Codable, Hashable, Sendable {
 
 public final class ConfigStore: @unchecked Sendable {
     public let fileURL: URL
-    private let encoder: JSONEncoder
-    private let decoder: JSONDecoder
 
     private static let backupDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -71,9 +69,6 @@ public final class ConfigStore: @unchecked Sendable {
 
     public init(fileURL: URL = ConfigStore.defaultFileURL()) {
         self.fileURL = fileURL
-        encoder = JSONEncoder()
-        decoder = JSONDecoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     }
 
     public static func defaultFileURL() -> URL {
@@ -87,20 +82,46 @@ public final class ConfigStore: @unchecked Sendable {
             .appendingPathComponent("config.json")
     }
 
+    private var previousFileURL: URL {
+        fileURL.deletingLastPathComponent().appendingPathComponent("config.previous.json")
+    }
+
+    private func makeEncoder() -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return encoder
+    }
+
+    private func makeDecoder() -> JSONDecoder {
+        JSONDecoder()
+    }
+
     public func load() throws -> AppConfig {
-        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+        if !FileManager.default.fileExists(atPath: fileURL.path) {
+            if FileManager.default.fileExists(atPath: previousFileURL.path),
+               let previousData = try? Data(contentsOf: previousFileURL),
+               let previousConfig = try? makeDecoder().decode(AppConfig.self, from: previousData)
+            {
+                return previousConfig
+            }
             return .default
         }
 
         let data = try Data(contentsOf: fileURL)
         do {
-            var config = try decoder.decode(AppConfig.self, from: data)
-            config.holdCombo.layers = config.holdCombo.layers.normalizedForAllPrimaryButtons()
-            config.buttonActions.profiles = config.buttonActions.profiles.normalizedForAllButtons()
-            config.trackpad.mappings = config.trackpad.mappings.normalizedForAllTrackpadGestures()
-            return config
+            return try makeDecoder().decode(AppConfig.self, from: data)
         } catch {
             let backupURL = try? writeBackup(data: data, prefix: "config-decode-failed")
+            try? pruneBackups()
+
+            if FileManager.default.fileExists(atPath: previousFileURL.path),
+               let previousData = try? Data(contentsOf: previousFileURL),
+               let previousConfig = try? makeDecoder().decode(AppConfig.self, from: previousData)
+            {
+                fputs("[TapMouse] Failed to decode config.json; fell back to config.previous.json: \(error)\n", stderr)
+                return previousConfig
+            }
+
             throw ConfigStoreError.decodeFailed(error, backupURL: backupURL)
         }
     }
@@ -108,18 +129,25 @@ public final class ConfigStore: @unchecked Sendable {
     public func save(_ config: AppConfig) throws {
         let directoryURL = fileURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        let data = try encoder.encode(config)
+        let data = try makeEncoder().encode(config)
         if let existingData = try? Data(contentsOf: fileURL), existingData != data {
-            try writePreviousBackup(data: existingData)
-            try writeBackup(data: existingData, prefix: "config")
-            try pruneBackups()
+            do {
+                try writePreviousBackup(data: existingData)
+            } catch {
+                fputs("[TapMouse] Could not write previous backup: \(error)\n", stderr)
+            }
+            do {
+                try writeBackup(data: existingData, prefix: "config")
+                try pruneBackups()
+            } catch {
+                fputs("[TapMouse] Could not write backup: \(error)\n", stderr)
+            }
         }
         try data.write(to: fileURL, options: [.atomic])
     }
 
     private func writePreviousBackup(data: Data) throws {
-        let previousURL = fileURL.deletingLastPathComponent().appendingPathComponent("config.previous.json")
-        try data.write(to: previousURL, options: [.atomic])
+        try data.write(to: previousFileURL, options: [.atomic])
     }
 
     @discardableResult
@@ -143,11 +171,11 @@ public final class ConfigStore: @unchecked Sendable {
             includingPropertiesForKeys: [.contentModificationDateKey],
             options: [.skipsHiddenFiles]
         )
-        let sortedBackupURLs = backupURLs.sorted { left, right in
-            let leftDate = (try? left.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-            let rightDate = (try? right.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-            return leftDate > rightDate
+        let datedURLs = backupURLs.map { url in
+            let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return (url: url, date: date)
         }
+        let sortedBackupURLs = datedURLs.sorted { $0.date > $1.date }.map(\.url)
 
         for backupURL in sortedBackupURLs.dropFirst(maxCount) {
             do {
