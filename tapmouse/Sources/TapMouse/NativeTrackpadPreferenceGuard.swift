@@ -73,8 +73,9 @@ final class NativeTrackpadPreferenceGuard: @unchecked Sendable {
 
             for group in Self.preferenceGroups {
                 let shouldDisableNative = group.gestures.contains { gesture in
-                    guard let mapping = settings.mapping(for: gesture) else { return false }
-                    return mapping.suppressesNativeDefault || mapping.isActive
+                    // Chỉ gesture CÓ native default mới làm tắt cài đặt hệ thống (suppressesNativeDefault).
+                    // Gesture không có native default (vd. chạm 4 ngón) không đụng tới preference hệ thống.
+                    settings.mapping(for: gesture)?.suppressesNativeDefault == true
                 }
                 didWrite = sync(group, disableNative: shouldDisableNative) || didWrite
             }

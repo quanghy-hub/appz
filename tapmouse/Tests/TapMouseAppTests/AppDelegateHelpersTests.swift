@@ -4,7 +4,7 @@ import XCTest
 
 @MainActor
 final class AppDelegateHelpersTests: XCTestCase {
-    func testNativePreferenceSignatureIncludesFourFingerTap() {
+    func testNativePreferenceSignatureFourFingerTapDoesNotSuppressNativeDefault() {
         let fourFingerTap = TrackpadGestureID(fingerCount: .four, kind: .tap)
         var settings = TrackpadSettings.default
         settings.mappings = [
@@ -18,8 +18,8 @@ final class AppDelegateHelpersTests: XCTestCase {
         let signature = AppDelegateHelpers.nativePreferenceSignature(for: settings)
         XCTAssertEqual(
             signature[fourFingerTap],
-            true,
-            "4-finger tap must be tracked in preference signature because it exists in NativeTrackpadPreferenceGuard groups"
+            false,
+            "4-finger tap has no native default, so its signature entry must be false (does not suppress native default)"
         )
     }
 

@@ -166,7 +166,7 @@ final class NativeTrackpadPreferenceGuardTests: XCTestCase {
         )
     }
 
-    func testFourFingerTapDisablesNativePreferences() {
+    func testFourFingerTapDoesNotTouchNativePreferences() {
         guard let suiteName = Optional("test-\(UUID().uuidString)"),
               let testDefaults = UserDefaults(suiteName: suiteName)
         else {
@@ -175,31 +175,65 @@ final class NativeTrackpadPreferenceGuardTests: XCTestCase {
         }
         defer { testDefaults.removePersistentDomain(forName: suiteName) }
 
+        guard let group = NativeTrackpadPreferenceGuard.preferenceGroups.first(where: { $0.name == "Three/Four Finger Tap" }) else {
+            XCTFail("Three/Four Finger Tap preference group not found")
+            return
+        }
+
         let fakeBackend = FakePreferenceBackend()
         let guardInstance = NativeTrackpadPreferenceGuard(backend: fakeBackend, userDefaults: testDefaults)
 
         let fourFingerTap = TrackpadGestureID(fingerCount: .four, kind: .tap)
         var settings = TrackpadSettings.default
-        let mapping = TrackpadGestureMapping(
+        let fourFingerMapping = TrackpadGestureMapping(
             gesture: fourFingerTap,
             enabled: true,
             action: .catalogAction(actionId: "spotlight")
         )
-        settings.mappings = [mapping]
+        settings.mappings = [fourFingerMapping]
 
         guardInstance.sync(with: settings)
 
-        let exp = expectation(description: "sync applied")
+        let expFourFinger = expectation(description: "four-finger sync applied")
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
-            exp.fulfill()
+            expFourFinger.fulfill()
         }
-        wait(for: [exp], timeout: 1.0)
+        wait(for: [expFourFinger], timeout: 1.0)
 
-        XCTAssertEqual(
-            fakeBackend.read(domain: "com.apple.AppleMultitouchTrackpad", key: "ActuateDetents", currentHost: false),
-            "false",
-            "4-finger tap mapping should disable ActuateDetents in native preference guard"
+        // 4-finger tap has no native default, so none of the managed keys should be written
+        for write in group.writes {
+            let writtenValue = fakeBackend.read(domain: write.domain, key: write.key, currentHost: write.currentHost)
+            XCTAssertNil(
+                writtenValue,
+                "4-finger tap mapping should not write \(write.key) in \(write.domain) because it has no native default"
+            )
+        }
+
+        // 3-finger tap HAS a native default (Look Up), so it DOES disable its keys
+        let threeFingerTap = TrackpadGestureID(fingerCount: .three, kind: .tap)
+        let threeFingerMapping = TrackpadGestureMapping(
+            gesture: threeFingerTap,
+            enabled: true,
+            action: .catalogAction(actionId: "spotlight")
         )
+        settings.mappings = [threeFingerMapping]
+
+        guardInstance.sync(with: settings)
+
+        let expThreeFinger = expectation(description: "three-finger sync applied")
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
+            expThreeFinger.fulfill()
+        }
+        wait(for: [expThreeFinger], timeout: 1.0)
+
+        for write in group.writes {
+            let writtenValue = fakeBackend.read(domain: write.domain, key: write.key, currentHost: write.currentHost)
+            XCTAssertEqual(
+                writtenValue,
+                write.disabledValue,
+                "3-finger tap mapping should disable \(write.key) to \(write.disabledValue) in \(write.domain)"
+            )
+        }
     }
 
     func testRestoreAllWithZeroTimeoutDoesNotBlock() {

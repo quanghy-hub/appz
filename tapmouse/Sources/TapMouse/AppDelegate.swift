@@ -260,7 +260,7 @@ enum AppDelegateHelpers {
         Dictionary(
             settings.mappings
                 .filter { guardedGestures.contains($0.gesture) }
-                .map { ($0.gesture, $0.suppressesNativeDefault || $0.isActive) },
+                .map { ($0.gesture, $0.suppressesNativeDefault) },
             uniquingKeysWith: { _, last in last }
         )
     }
