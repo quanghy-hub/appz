@@ -22,15 +22,18 @@ test: build ## Run TapMouseCoreChecks + full XCTest suite
 	echo "🧪 Running TapMouseCoreChecks..."; \
 	"$$TARGET_DIR/TapMouseCoreChecks"; \
 	echo "🧪 Running XCTest (TapMouseCoreTests)..."; \
-	$(XCODEBUILD) test -scheme TapMouseCoreTests -destination 'platform=macOS' 2>&1 | tail -25
+	$(XCODEBUILD) test -scheme TapMouseCoreTests -destination 'platform=macOS' 2>&1 | tail -25; \
+	echo "🧪 Running XCTest (TapMouseAppTests)..."; \
+	$(XCODEBUILD) test -scheme TapMouseAppTests -destination 'platform=macOS' 2>&1 | tail -25
 
 # Kết quả coverage ghi vào đường dẫn riêng theo PID nên không cần xoá bundle cũ.
 coverage: project ## Run XCTest with code coverage and print per-file report
 	@set -e; set -o pipefail; \
 	RESULT="$${TMPDIR:-/tmp}/tapmouse-coverage-$$$$.xcresult"; \
-	$(XCODEBUILD) test -scheme TapMouseCoreTests -destination 'platform=macOS' -enableCodeCoverage YES -resultBundlePath "$$RESULT" 2>&1 | tail -5; \
-	xcrun xccov view --report --only-targets "$$RESULT"; \
-	xcrun xccov view --report "$$RESULT" | awk '/\.swift/ {print}' | sort -k2 -n | head -80
+	$(XCODEBUILD) test -scheme TapMouseCoreTests -destination 'platform=macOS' -enableCodeCoverage YES -resultBundlePath "$$RESULT-core" 2>&1 | tail -3; \
+	$(XCODEBUILD) test -scheme TapMouseAppTests -destination 'platform=macOS' -enableCodeCoverage YES -resultBundlePath "$$RESULT-app" 2>&1 | tail -3; \
+	for r in core app; do echo "== $$r"; xcrun xccov view --report --only-targets "$$RESULT-$$r"; done; \
+	xcrun xccov view --report "$$RESULT-core" | awk '/\.swift/ {print}' | sort -k2 -n | head -60
 
 check: format lint test ## Run format, lint, and full test suite
 
@@ -39,4 +42,6 @@ build-checks:
 	echo "\033[1;34m🛠️ Building TapMouseCoreChecks...\033[0m"; \
 	$(XCODEBUILD) build -scheme TapMouseCoreChecks 2>&1 | tail -3; \
 	echo "\033[1;34m🛠️ Building TapMouseCoreTests...\033[0m"; \
-	$(XCODEBUILD) build-for-testing -scheme TapMouseCoreTests 2>&1 | tail -3
+	$(XCODEBUILD) build-for-testing -scheme TapMouseCoreTests 2>&1 | tail -3; \
+	echo "\033[1;34m🛠️ Building TapMouseAppTests...\033[0m"; \
+	$(XCODEBUILD) build-for-testing -scheme TapMouseAppTests 2>&1 | tail -3

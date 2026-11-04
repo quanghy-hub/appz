@@ -73,3 +73,33 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tapmouse.TapMouseCoreTests
         GENERATE_INFOPLIST_FILE: "YES"
+
+  # Test cho lớp app (event tap, recognizer, ActionRunner...): biên dịch trực tiếp Sources/TapMouse
+  # (trừ entry @main) vào bundle test nên không cần host app và không bao giờ cài event tap thật.
+  TapMouseAppTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Tests/TapMouseAppTests
+        name: TapMouseAppTests
+      - path: Sources/TapMouse
+        name: TapMouseApp
+        excludes:
+          - TapMouseApp.swift
+          - Info.plist
+          - TapMouse.entitlements
+    dependencies:
+      - target: TapMouseCore
+      - package: AppzKit
+        product: AppzPermissions
+      - package: AppzKit
+        product: AppzFoundation
+      - package: AppzKit
+        product: AppzUI
+      - package: AppzKit
+        product: AppzHotKey
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tapmouse.TapMouseAppTests
+        GENERATE_INFOPLIST_FILE: "YES"
