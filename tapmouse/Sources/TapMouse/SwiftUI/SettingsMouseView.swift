@@ -54,12 +54,7 @@ struct SettingsMouseView: View {
                 Toggle("Use as modifier", isOn: Binding(
                     get: { layer.enabled },
                     set: { newValue in
-                        if newValue, button.needsPrimaryWarning, !viewModel.confirmRiskyPrimaryButton(button) {
-                            return
-                        }
-                        var newConfig = viewModel.config
-                        newConfig.holdCombo.setLayerEnabled(newValue, for: button)
-                        viewModel.config = newConfig
+                        _ = viewModel.togglePrimaryModifier(button: button, enabled: newValue)
                     }
                 ))
             }

@@ -1,6 +1,10 @@
 import SwiftUI
 import TapMouseCore
 
+func resolvedTrackpadGestureToggleEnabled(shouldEnable: Bool, canRun: Bool) -> Bool {
+    shouldEnable && canRun
+}
+
 struct SettingsTrackpadView: View {
     @ObservedObject var viewModel: SettingsViewModel
 
@@ -124,7 +128,7 @@ struct SettingsTrackpadView: View {
                 var newConfig = viewModel.config
                 newConfig.trackpad.upsertMapping(
                     gesture: gesture,
-                    enabled: shouldEnable,
+                    enabled: resolvedTrackpadGestureToggleEnabled(shouldEnable: shouldEnable, canRun: canRun),
                     action: action
                 )
                 viewModel.config = newConfig
