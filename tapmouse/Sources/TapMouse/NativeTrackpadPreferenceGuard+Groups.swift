@@ -43,7 +43,7 @@ extension NativeTrackpadPreferenceGuard {
             PreferenceGroup(
                 name: "Look Up",
                 gestures: [TrackpadGestureID(fingerCount: .three, kind: .tap)],
-                writes: multitouchWrites(key: "TrackpadThreeFingerTapGesture", restoredFallbackValue: "0")
+                writes: multitouchWrites(key: "TrackpadThreeFingerTapGesture", restoredFallbackValue: "2")
                     + [
                         PreferenceWrite(
                             domain: "NSGlobalDomain",
