@@ -84,7 +84,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let previousConfig = config
         config = newConfig
 
-        if nativePreferenceSignature(for: previousConfig.trackpad) != nativePreferenceSignature(for: config.trackpad) {
+        if AppDelegateHelpers.shouldSyncNativePreferences(
+            previous: previousConfig.trackpad,
+            new: config.trackpad,
+            isPaused: runtimeManager.isPaused
+        ) {
             NativeTrackpadPreferenceGuard.sync(with: config.trackpad)
         }
 
@@ -263,6 +267,17 @@ enum AppDelegateHelpers {
                 .map { ($0.gesture, $0.suppressesNativeDefault) },
             uniquingKeysWith: { _, last in last }
         )
+    }
+
+    static func shouldSyncNativePreferences(
+        previous: TrackpadSettings,
+        new: TrackpadSettings,
+        isPaused: Bool,
+        guardedGestures: Set<TrackpadGestureID> = Self.guardedGestures
+    ) -> Bool {
+        guard !isPaused else { return false }
+        return nativePreferenceSignature(for: previous, guardedGestures: guardedGestures)
+            != nativePreferenceSignature(for: new, guardedGestures: guardedGestures)
     }
 
     static func resizedSettingsFrame(

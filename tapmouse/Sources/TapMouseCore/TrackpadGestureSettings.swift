@@ -304,8 +304,9 @@ public struct TrackpadSettings: Codable, Hashable, Sendable {
 
 public extension [TrackpadGestureMapping] {
     func normalizedForAllTrackpadGestures() -> [TrackpadGestureMapping] {
+        var consumed = Set<TrackpadGestureID>()
         var normalized = TrackpadGestureCatalog.allDefinitions.map { definition in
-            if var mapping = firstMapping(for: definition.gesture) {
+            if var mapping = firstMapping(for: definition.gesture, consumed: &consumed) {
                 mapping.gesture = definition.gesture
                 if mapping.action == nil, mapping.shortcut == nil {
                     mapping.action = TrackpadGestureCatalog.defaultAction(for: definition.gesture)
@@ -317,7 +318,7 @@ public extension [TrackpadGestureMapping] {
                 action: TrackpadGestureCatalog.defaultAction(for: definition.gesture)
             )
         }
-        var seen = Set(normalized.map(\.gesture))
+        var seen = Set(normalized.map(\.gesture)).union(consumed)
         for mapping in self where !seen.contains(mapping.gesture) {
             seen.insert(mapping.gesture)
             normalized.append(mapping)
@@ -325,12 +326,17 @@ public extension [TrackpadGestureMapping] {
         return normalized
     }
 
-    private func firstMapping(for gesture: TrackpadGestureID) -> TrackpadGestureMapping? {
+    private func firstMapping(
+        for gesture: TrackpadGestureID,
+        consumed: inout Set<TrackpadGestureID>
+    ) -> TrackpadGestureMapping? {
         if let mapping = first(where: { $0.gesture == gesture }) {
+            consumed.insert(mapping.gesture)
             return mapping
         }
         for alias in legacyAliases(for: gesture) {
             if let mapping = first(where: { $0.gesture == alias }) {
+                consumed.insert(alias)
                 return mapping
             }
         }

@@ -78,15 +78,26 @@ final class SettingsViewModelTests: XCTestCase {
         let runner = ActionRunner(scheduler: ManualScheduler())
         let viewModel = SettingsViewModel(config: AppConfig(), actionRunner: runner) { _ in }
 
-        viewModel.showActionPicker { _ in }
+        var firstCompletionInvoked = false
+        var secondCompletionInvoked = false
+
+        viewModel.showActionPicker { _ in
+            firstCompletionInvoked = true
+        }
         let first = viewModel.actionPickerWindowController
         XCTAssertNotNil(first)
         first?.window?.setIsVisible(true)
 
-        viewModel.showActionPicker { _ in }
+        viewModel.showActionPicker { _ in
+            secondCompletionInvoked = true
+        }
         let second = viewModel.actionPickerWindowController
-        XCTAssertTrue(first === second, "Opening action picker while visible should bring existing to front")
-        first?.close()
+        XCTAssertNotNil(second)
+        XCTAssertFalse(first === second, "Opening action picker while visible must present a new picker instead of reusing")
+        XCTAssertFalse(first?.window?.isVisible ?? true, "Previously visible picker window must be closed")
+        XCTAssertFalse(firstCompletionInvoked, "Closing the previous picker must not invoke its completion")
+
+        second?.close()
     }
 
     func testPermissionManagerMonitoringLifecycle() {

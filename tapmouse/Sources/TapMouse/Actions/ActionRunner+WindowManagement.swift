@@ -143,14 +143,21 @@ extension ActionRunner {
         return NSRect(origin: position, size: size)
     }
 
-    private func setFrame(_ frame: NSRect, for window: AXUIElement) {
+    func setFrame(
+        _ frame: NSRect,
+        for window: AXUIElement,
+        attributeSetter: (AXUIElement, CFString, CFTypeRef) -> AXError = { AXUIElementSetAttributeValue($0, $1, $2) }
+    ) {
         var position = CGPoint(x: frame.minX, y: frame.minY)
         var size = CGSize(width: frame.width, height: frame.height)
         if let positionValue = AXValueCreate(.cgPoint, &position) {
-            AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, positionValue)
+            _ = attributeSetter(window, kAXPositionAttribute as CFString, positionValue)
         }
         if let sizeValue = AXValueCreate(.cgSize, &size) {
-            AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeValue)
+            _ = attributeSetter(window, kAXSizeAttribute as CFString, sizeValue)
+        }
+        if let positionValue = AXValueCreate(.cgPoint, &position) {
+            _ = attributeSetter(window, kAXPositionAttribute as CFString, positionValue)
         }
     }
 }
