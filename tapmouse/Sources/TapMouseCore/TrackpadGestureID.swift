@@ -22,12 +22,12 @@ public struct TrackpadGestureID: Codable, Hashable, Identifiable, Sendable {
         if let edgeScope {
             if kind.isOneFingerSpecialPositionKind {
                 switch edgeScope {
-                case .edgeSwipeRight: return "\(fingerCount.displayName) Swipe Right"
-                case .edgeSwipeLeft: return "\(fingerCount.displayName) Swipe Left"
-                case .edgeSwipeUp: return "\(fingerCount.displayName) Swipe Up"
-                case .edgeSwipeDown: return "\(fingerCount.displayName) Swipe Down"
-                case .longPress: return "\(fingerCount.displayName) Long Press"
-                default: return "\(fingerCount.displayName) \(edgeScope.displayName)"
+                case .edgeSwipeRight: return "\(fingerCount.displayName) \(kind.displayName) Swipe Right"
+                case .edgeSwipeLeft: return "\(fingerCount.displayName) \(kind.displayName) Swipe Left"
+                case .edgeSwipeUp: return "\(fingerCount.displayName) \(kind.displayName) Swipe Up"
+                case .edgeSwipeDown: return "\(fingerCount.displayName) \(kind.displayName) Swipe Down"
+                case .longPress: return "\(fingerCount.displayName) \(kind.displayName) Long Press"
+                default: return "\(fingerCount.displayName) \(kind.displayName) \(edgeScope.displayName)"
                 }
             }
             return "\(fingerCount.displayName) \(edgeScope.displayName) \(kind.displayName)"
@@ -98,12 +98,8 @@ public struct TrackpadGestureID: Codable, Hashable, Identifiable, Sendable {
     }
 
     public var isScopedEdgePosition: Bool {
-        guard kind.isOneFingerSpecialPositionKind else {
+        guard kind.isOneFingerSpecialPositionKind, let edgeScope else {
             return false
-        }
-
-        guard let edgeScope else {
-            return fingerCount == .one
         }
 
         if edgeScope == .longPress {

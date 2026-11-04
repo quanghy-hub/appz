@@ -133,7 +133,7 @@ public struct TrackpadTuningSettings: Codable, Hashable, Sendable {
         let bottomHeight = Double(bottomEdgeHeightPercent) / 100.0
 
         if x <= leftWidth {
-            return verticalSpecialPositionKind(fingerCount: fingerCount, edge: .left, y: y)
+            return verticalSpecialPositionKind(fingerCount: fingerCount, y: y)
         }
 
         let usableLeft = leftWidth
@@ -157,11 +157,6 @@ public struct TrackpadTuningSettings: Codable, Hashable, Sendable {
         Swift.min(Swift.max(value, min), max)
     }
 
-    private enum VerticalSpecialEdge {
-        case left
-        case right
-    }
-
     private enum HorizontalSpecialEdge {
         case top
         case bottom
@@ -169,25 +164,12 @@ public struct TrackpadTuningSettings: Codable, Hashable, Sendable {
 
     private func verticalSpecialPositionKind(
         fingerCount: TrackpadFingerCount,
-        edge: VerticalSpecialEdge,
         y: Double
     ) -> TrackpadGestureKind? {
-        if edge == .left {
-            let zone = y >= 0.5 ? 2 : 0
-            switch (fingerCount, edge, zone) {
-            case (.one, .left, 2): return .leftEdgeForceTop
-            case (.one, .left, _): return .leftEdgeForceBottom
-            default: return nil
-            }
-        } else {
-            let zone = y >= 2.0 / 3.0 ? 2 : (y >= 1.0 / 3.0 ? 1 : 0)
-            switch (fingerCount, edge, zone) {
-            case (.one, .right, 2): return .rightEdgeForceTop
-            case (.one, .right, 1): return .rightEdgeForceMiddle
-            case (.one, .right, _): return .rightEdgeForceBottom
-            default: return nil
-            }
+        guard fingerCount == .one else {
+            return nil
         }
+        return y >= 0.5 ? .leftEdgeForceTop : .leftEdgeForceBottom
     }
 
     private func horizontalSpecialPositionKind(
