@@ -45,13 +45,6 @@ extension EventTapController {
             }
             return nil
 
-        case .waitCombo:
-            // B1 UP in WAIT_COMBO → CANCEL → replay native click
-            let downEvent = session.nativeDownEvent
-            closeSession(button)
-            postNativeClickTransaction(down: downEvent, up: event)
-            return nil
-
         case .consumedByCombo:
             // B1 UP after combo → close, no native replay
             closeSession(button)

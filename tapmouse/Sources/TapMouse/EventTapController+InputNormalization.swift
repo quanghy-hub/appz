@@ -85,11 +85,10 @@ extension EventTapController {
     private func schedulePendingRelease(_ button: MouseButton, event: CGEvent, gracePeriod: TimeInterval) {
         cancelPendingRelease(for: button)
         pendingReleaseEvents[button] = event
-        let workItem = DispatchWorkItem { [weak self] in
+        let task = replayScheduler.schedule(after: gracePeriod) { [weak self] in
             self?.flushPendingRelease(for: button)
         }
-        pendingReleaseWorkItems[button] = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + gracePeriod, execute: workItem)
+        pendingReleaseWorkItems[button] = task
     }
 
     private func flushPendingRelease(for button: MouseButton) {
@@ -98,6 +97,10 @@ extension EventTapController {
         }
         pendingReleaseWorkItems[button] = nil
         let decision = processLogicalButtonUp(button)
+        // Xoá sau khi dùng: pendingReleaseDecisions được set bửi processLogicalButtonUp và không
+        // bao giờ được xóa nếu không tường minh làm sạch ở đây. Giữ cũ sẽ lấn sật quyết định
+        // của cú bấm tiếp theo nếu cùng nút.
+        pendingReleaseDecisions.removeValue(forKey: button)
         pendingReleaseWasActivePrimary.remove(button)
         deliverPendingRelease(button, event: pendingReleaseEvents.removeValue(forKey: button), mappingDecision: decision)
     }
@@ -168,7 +171,20 @@ extension EventTapController {
         }
     }
 
-    func postNativeClickTransaction(down: CGEvent, up: CGEvent) {
+    func postNativeClickTransaction(down: CGEvent, up upArg: CGEvent) {
+        // Phòng thủ: nếu down và up là cùng một object, tạo bản sao độc lập cho up
+        // trước khi cần mutate type. Nếu copy thất bại thì bỏ qua transaction.
+        let up: CGEvent
+        if upArg === down {
+            guard let copied = down.copy() else {
+                TapMouseFileLog.shared.write("FSM replay skipped: failed to copy event for up")
+                return
+            }
+            up = copied
+        } else {
+            up = upArg
+        }
+
         down.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
         up.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
 
@@ -199,7 +215,7 @@ extension EventTapController {
             "FSM replay native click downUpGapMs=\((up.timestamp - down.timestamp) / 1_000_000)"
                 + " at=(\(Int(upLocation.x)),\(Int(upLocation.y))) (up deferred)"
         )
-        down.post(tap: .cgSessionEventTap)
+        eventPoster(down)
         // KHÔNG post down+up atomic cùng một batch: AppKit (NSMenu) xử lý cả hai
         // trong cùng một run-loop pass → menu tracking thoát ngay khi vừa mở,
         // để lại menu "zombie" không nhận click đóng. Tách UP sang pass sau để
@@ -208,9 +224,14 @@ extension EventTapController {
         // releaseSuppressedButtons không thấy được, không track sẽ thành DOWN
         // mồ côi nếu process chết trước 40ms → drag dính, chỉ Esc mới hủy.
         pendingReplayUps.append(up)
-        MainQueue.asyncAfter(TapMouseConstants.nativeClickUpSplitDelay) { [weak self] in
-            up.post(tap: .cgSessionEventTap)
-            self?.pendingReplayUps.removeAll(where: { $0 === up })
+        replayScheduler.schedule(after: TapMouseConstants.nativeClickUpSplitDelay) { [weak self] in
+            guard let self else { return }
+            // Post only nếu UP vẫn còn trong hàng chờ (chưa bị flushPendingReplayUps gọi trước).
+            let wasPresent = pendingReplayUps.contains(where: { $0 === up })
+            pendingReplayUps.removeAll(where: { $0 === up })
+            if wasPresent {
+                eventPoster(up)
+            }
         }
     }
 
@@ -221,7 +242,7 @@ extension EventTapController {
         guard !pendingReplayUps.isEmpty else { return }
         let count = pendingReplayUps.count
         for up in pendingReplayUps {
-            up.post(tap: .cgSessionEventTap)
+            eventPoster(up)
         }
         pendingReplayUps.removeAll()
         TapMouseFileLog.shared.write("FSM replay queue flushed \(count) deferred up(s) on reset/stop")

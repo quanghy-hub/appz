@@ -21,17 +21,17 @@ PENDING (Bắt đầu quan sát cử chỉ, hẹn giờ t1)
   v                      v                      v
 SHORT CLICK             COMBO               HOLD CHECK
   |                  (Chạy combo)               |
-  | Double ON?                         +--------+--------+
-  |                                    |                 |
-  | YES                                | HOLD (Đang đè)  | NO HOLD (Đã nhả)
-  v                                    v                 v
-CLICK_PENDING                         HOLD          WAIT_COMBO
-  |                                                       |
-  +-------------------+                                   +----------+
-  |                   |                                   |          |
-  | B1 DOWN < t2      | t2 expires                       | B2 DOWN  | B1 UP
-  v                   v                                   v          v
-SECOND_CLICK         SINGLE                             COMBO      CANCEL (Replay click gốc)
+  | Double ON?                                  | HOLD (B1 chưa nhả)
+  |                                             v
+  | YES                                        HOLD
+  v                                             |
+CLICK_PENDING                    B1 UP (I5): Long Hold đã chạy → close, không replay
+  |                                             Long Hold chưa chạy → single/native
+  +-------------------+
+  |                   |
+  | B1 DOWN < t2      | t2 expires
+  v                   v
+SECOND_CLICK         SINGLE
   |               (Click đơn)
   | B1 UP
   v
