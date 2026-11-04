@@ -33,11 +33,11 @@ test: build ## Run TapMouseCoreChecks + full XCTest suite
 # Kết quả coverage ghi vào đường dẫn riêng theo PID nên không cần xoá bundle cũ.
 coverage: project ## Run XCTest with code coverage and print per-file report
 	@set -e; set -o pipefail; \
-	RESULT="$${TMPDIR:-/tmp}/tapmouse-coverage-$$$$.xcresult"; \
-	$(XCODEBUILD) test -scheme TapMouseCoreTests -destination 'platform=macOS' -enableCodeCoverage YES -resultBundlePath "$$RESULT-core" 2>&1 | tail -3; \
-	$(XCODEBUILD) test -scheme TapMouseAppTests -destination 'platform=macOS' -enableCodeCoverage YES -resultBundlePath "$$RESULT-app" 2>&1 | tail -3; \
-	for r in core app; do echo "== $$r"; xcrun xccov view --report --only-targets "$$RESULT-$$r"; done; \
-	xcrun xccov view --report "$$RESULT-core" | awk '/\.swift/ {print}' | sort -k2 -n | head -60
+	RESULT="$${TMPDIR:-/tmp}/tapmouse-coverage-$$$$"; \
+	$(XCODEBUILD) test -scheme TapMouseCoreTests -destination 'platform=macOS' -enableCodeCoverage YES -resultBundlePath "$$RESULT-core.xcresult" 2>&1 | tail -3; \
+	$(XCODEBUILD) test -scheme TapMouseAppTests -destination 'platform=macOS' -enableCodeCoverage YES -resultBundlePath "$$RESULT-app.xcresult" 2>&1 | tail -3; \
+	for r in core app; do echo "== $$r"; xcrun xccov view --report --only-targets "$$RESULT-$$r.xcresult"; done; \
+	xcrun xccov view --report "$$RESULT-core.xcresult" | awk '/\.swift/ {print}' | sort -k2 -n | head -60
 
 check: format lint test ## Run format, lint, and full test suite
 
