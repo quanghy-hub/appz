@@ -6,28 +6,37 @@ EXTRA_BUILD_TARGETS := build-checks
 
 include ../shared/make/app.mk
 
-.PHONY: test test-fast check build-checks
+.PHONY: test test-fast check build-checks coverage
 
-test-fast: project ## Run TapMouseCoreChecks diagnostics (<0.1s feedback)
-	@TARGET_DIR=$$($(XCODEBUILD) -scheme TapMouseCoreChecks -configuration Debug -showBuildSettings 2>/dev/null | awk -F ' = ' '/ TARGET_BUILD_DIR / {print $$2}' | head -1); \
-	if [ ! -f "$$TARGET_DIR/TapMouseCoreChecks" ]; then \
-		echo "⚙️ Building TapMouseCoreChecks first..."; \
-		$(XCODEBUILD) build -scheme TapMouseCoreChecks; \
-	fi; \
+# pipefail: không để `| tail` nuốt exit code của xcodebuild (test fail vẫn phải làm make fail).
+test-fast: project ## Run TapMouseCoreChecks diagnostics (luôn build gia tăng, không chạy binary cũ)
+	@set -e; set -o pipefail; \
+	$(XCODEBUILD) build -scheme TapMouseCoreChecks 2>&1 | tail -3; \
+	TARGET_DIR=$$($(XCODEBUILD) -scheme TapMouseCoreChecks -configuration Debug -showBuildSettings 2>/dev/null | awk -F ' = ' '/ TARGET_BUILD_DIR / {print $$2}' | head -1); \
 	echo "🧪 Running TapMouseCoreChecks..."; \
 	"$$TARGET_DIR/TapMouseCoreChecks"
 
 test: build ## Run TapMouseCoreChecks + full XCTest suite
-	@TARGET_DIR=$$($(XCODEBUILD) -scheme TapMouseCoreChecks -configuration Debug -showBuildSettings 2>/dev/null | awk -F ' = ' '/ TARGET_BUILD_DIR / {print $$2}' | head -1); \
+	@set -e; set -o pipefail; \
+	TARGET_DIR=$$($(XCODEBUILD) -scheme TapMouseCoreChecks -configuration Debug -showBuildSettings 2>/dev/null | awk -F ' = ' '/ TARGET_BUILD_DIR / {print $$2}' | head -1); \
 	echo "🧪 Running TapMouseCoreChecks..."; \
 	"$$TARGET_DIR/TapMouseCoreChecks"; \
 	echo "🧪 Running XCTest (TapMouseCoreTests)..."; \
 	$(XCODEBUILD) test -scheme TapMouseCoreTests -destination 'platform=macOS' 2>&1 | tail -25
 
+# Kết quả coverage ghi vào đường dẫn riêng theo PID nên không cần xoá bundle cũ.
+coverage: project ## Run XCTest with code coverage and print per-file report
+	@set -e; set -o pipefail; \
+	RESULT="$${TMPDIR:-/tmp}/tapmouse-coverage-$$$$.xcresult"; \
+	$(XCODEBUILD) test -scheme TapMouseCoreTests -destination 'platform=macOS' -enableCodeCoverage YES -resultBundlePath "$$RESULT" 2>&1 | tail -5; \
+	xcrun xccov view --report --only-targets "$$RESULT"; \
+	xcrun xccov view --report "$$RESULT" | awk '/\.swift/ {print}' | sort -k2 -n | head -80
+
 check: format lint test ## Run format, lint, and full test suite
 
 build-checks:
-	@echo "\033[1;34m🛠️ Building TapMouseCoreChecks...\033[0m"
-	@$(XCODEBUILD) build -scheme TapMouseCoreChecks 2>&1 | tail -3
-	@echo "\033[1;34m🛠️ Building TapMouseCoreTests...\033[0m"
-	@$(XCODEBUILD) build-for-testing -scheme TapMouseCoreTests 2>&1 | tail -3
+	@set -e; set -o pipefail; \
+	echo "\033[1;34m🛠️ Building TapMouseCoreChecks...\033[0m"; \
+	$(XCODEBUILD) build -scheme TapMouseCoreChecks 2>&1 | tail -3; \
+	echo "\033[1;34m🛠️ Building TapMouseCoreTests...\033[0m"; \
+	$(XCODEBUILD) build-for-testing -scheme TapMouseCoreTests 2>&1 | tail -3
