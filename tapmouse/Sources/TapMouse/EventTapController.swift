@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import AppzPermissions
 import Foundation
+import os
 import TapMouseCore
 
 // MARK: - Mouse Gesture State Machine
@@ -86,6 +87,13 @@ final class PrimaryPressSession {
     }
 }
 
+/// Đo thời gian mỗi lần xử lý callback của event tap (Instruments > os_signpost, subsystem com.tapmouse.TapMouse).
+/// Callback chậm quá ngưỡng của hệ thống sẽ làm macOS tắt tap (tapDisabledByTimeout), nên đây là chỉ số cần theo dõi.
+private let tapSignposter = OSSignposter(subsystem: "com.tapmouse.TapMouse", category: "EventTap")
+
+/// Bộ điều khiển event tap. **Main thread only**: tap được gắn vào main run loop (`CFRunLoopGetMain()`)
+/// nên callback, timer (qua `Scheduler`) và mọi truy cập state đều chạy trên main thread; không có lock vì không có
+/// data race. Không được chặn lâu trong callback (không sleep, không IPC, không chạy Process).
 final class EventTapController {
     var holdComboSettings: HoldComboSettings
     private var mouseScrollSettings: MouseScrollSettings
@@ -268,6 +276,8 @@ final class EventTapController {
     }
 
     fileprivate func handle(proxy _: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        let signpost = tapSignposter.beginInterval("handle")
+        defer { tapSignposter.endInterval("handle", signpost) }
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             let reason = type == .tapDisabledByTimeout ? "timeout" : "user input"
             TapMouseFileLog.shared.write("Event tap disabled by \(reason) — events pass through raw until re-enabled")
