@@ -5,6 +5,9 @@ import TapMouseCore
 private let kTapMouseIOHIDEventFieldScrollX: UInt32 = (6 << 16) | 0
 private let kTapMouseIOHIDEventFieldScrollY: UInt32 = (6 << 16) | 1
 
+/// Hàm này trả về CFTypeRef? với convention CF "Copy" (+1 owned).
+/// Swift ARC tự động release kết quả — không có leak IOHIDEventRef.
+/// (Reviewer đã hỏi về leak: không cần thay đổi code, ARC xử lý đúng.)
 @_silgen_name("CGEventCopyIOHIDEvent")
 private func TapMouseCGEventCopyIOHIDEvent(_ event: CGEvent) -> CFTypeRef?
 
