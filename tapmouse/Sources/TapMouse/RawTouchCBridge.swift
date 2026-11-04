@@ -51,7 +51,8 @@ enum RawTouchBufferReader {
     private nonisolated(unsafe) static var cachedStride: Int?
 
     static func readPoints(from raw: UnsafeMutableRawPointer, count: Int, bufferByteCount: Int? = nil) -> [RawTouchPoint] {
-        let available = bufferByteCount ?? (count * MemoryLayout<MTContact>.stride)
+        // Chỉ giới hạn khi biết kích thước buffer thật (test dựng tay); callback của driver không cho biết nên không đoán.
+        let available = bufferByteCount ?? Int.max
         let stride = detectStride(raw: raw, count: count, available: available)
         var points: [RawTouchPoint] = []
         points.reserveCapacity(count)
