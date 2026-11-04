@@ -12,10 +12,8 @@ final class NativeLookUpSuppressor {
     // giữa một cú bấm đã tới app (trackpad Force Touch phát pressure suốt lúc ấn); nuốt dragged/UP
     // của nó làm kéo không ăn và dính chuột.
     private nonisolated(unsafe) static var _pressLedger = PressLedger()
-    private static var pendingSuppressClick: Bool {
-        get { pendingLock.lock(); defer { pendingLock.unlock() }; return _pendingSuppressClick }
-        set { pendingLock.lock(); defer { pendingLock.unlock() }; _pendingSuppressClick = newValue }
-    }
+    // Con trỏ event tap — dùng để re-enable khi hệ thống tắt tap.
+    private nonisolated(unsafe) static var _eventTap: CFMachPort?
 
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -48,6 +46,9 @@ final class NativeLookUpSuppressor {
         }
 
         eventTap = tap
+        Self.pendingLock.lock()
+        Self._eventTap = tap
+        Self.pendingLock.unlock()
         runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
         if let runLoopSource {
             CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
@@ -69,11 +70,19 @@ final class NativeLookUpSuppressor {
         Self._pendingSuppressClick = false
         Self._pendingSuppressTimestamp = 0
         Self._pressLedger.reset()
+        Self._eventTap = nil
         Self.pendingLock.unlock()
     }
 
-    fileprivate static func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+    static func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            // Re-enable tap để không bị mất suppression silently sau khi hệ thống tắt nó.
+            pendingLock.lock()
+            let tap = _eventTap
+            pendingLock.unlock()
+            if let tap {
+                CGEvent.tapEnable(tap: tap, enable: true)
+            }
             return Unmanaged.passUnretained(event)
         }
 

@@ -96,6 +96,9 @@ enum RawTouchBufferReader {
 
 let rawTouchContactCallback: MTContactCallback = { _, contacts, count, timestamp, _ in
     guard let contacts, count > 0 else {
+        // Publish activeFingerCount = 0 đồng bộ trước khi spawn Task,
+        // để CGEventTap (chạy trên main thread) đọc được giá trị mới nhay ngay.
+        RawTouchTrackpadRecognizer.activeFingerCount = 0
         Task { @MainActor in
             RawTouchTrackpadRecognizer.activeRecognizer?.endFrame()
         }
@@ -104,11 +107,17 @@ let rawTouchContactCallback: MTContactCallback = { _, contacts, count, timestamp
 
     let points = RawTouchBufferReader.readPoints(from: contacts, count: Int(count))
     guard !points.isEmpty else {
+        // Không parse được toả độ: cũng reset count.
+        RawTouchTrackpadRecognizer.activeFingerCount = 0
         Task { @MainActor in
             RawTouchTrackpadRecognizer.activeRecognizer?.endFrame()
         }
         return 0
     }
+
+    // Publish số ngón tay mới đồng bộ qua lock — CGEventTap có thể đọc ngay
+    // trước khi Task chạy trên MainActor.
+    RawTouchTrackpadRecognizer.activeFingerCount = points.count
 
     let frame = RawTouchFrame(
         timestamp: timestamp,

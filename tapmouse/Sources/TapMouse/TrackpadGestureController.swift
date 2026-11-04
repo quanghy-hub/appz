@@ -15,6 +15,9 @@ final class TrackpadGestureController {
     private var localMonitors: [Any] = []
     private let nativeLookUpSuppressor = NativeLookUpSuppressor()
     private var rawTouchRecognizer: RawTouchTrackpadRecognizer!
+    // Seam cho test: nếu set, thay thế rawTouchRecognizer.recentlyRecognizedDirectSwipe.
+    // Production: nil (dùng recognizer thật).
+    var recentRawSwipeOverride: (@MainActor (TrackpadGestureID) -> Bool)?
 
     private func makeRawTouchRecognizer() -> RawTouchTrackpadRecognizer {
         RawTouchTrackpadRecognizer(
@@ -177,10 +180,20 @@ final class TrackpadGestureController {
         }
     }
 
+    // MARK: - Test seams (internal, không dùng trong production path)
+
+    /// Chỉ dùng trong test: gọi executePublicSwipeCandidate với source .publicEvent
+    /// để kiểm tra dedupe mà không cần trigger NSEvent monitor thật.
+    func simulatePublicSwipe(_ gesture: TrackpadGestureID) {
+        executePublicSwipeCandidate(gesture, source: .publicEvent)
+    }
+
     private func executePublicSwipeCandidate(_ gesture: TrackpadGestureID, source: GestureEventSource) {
-        if source == .rawTouch,
-           rawTouchRecognizer.recentlyRecognizedDirectSwipe(gesture, within: 0.8)
-        {
+        // Khi raw touch recognizer đã nhận ra cùng direct swipe trong 0.8s, bỏ qua sự kiện
+        // public (NSEvent .swipe) trùng lặp — dù source luôn là .publicEvent từ handleSwipe.
+        let isRecentRawSwipe = recentRawSwipeOverride?(gesture)
+            ?? rawTouchRecognizer.recentlyRecognizedDirectSwipe(gesture, within: 0.8)
+        if isRecentRawSwipe {
             tapMouseLog("Trackpad swipe \(gesture.displayName) ignored: already recognized by raw touch")
             return
         }
