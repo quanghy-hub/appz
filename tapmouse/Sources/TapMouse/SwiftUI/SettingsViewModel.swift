@@ -36,6 +36,8 @@ final class SettingsViewModel: ObservableObject {
     let onChange: (AppConfig) -> Void
     var actionPickerWindowController: ActionPickerWindowController?
     var riskyPrimaryButtonConfirmer: ((MouseButton) -> Bool)?
+    var inlineErrorHandler: ((String) -> Void)?
+    var actionPickerPresenter: ((@escaping @MainActor (UserAction?) -> Void) -> Void)?
 
     private var isCommittingLocalChange = false
 
@@ -92,6 +94,10 @@ final class SettingsViewModel: ObservableObject {
     }
 
     func showInlineError(_ message: String) {
+        if let inlineErrorHandler {
+            inlineErrorHandler(message)
+            return
+        }
         let alert = NSAlert()
         alert.messageText = "TapMouse"
         alert.informativeText = message
@@ -104,9 +110,12 @@ final class SettingsViewModel: ObservableObject {
     }
 
     func showActionPicker(completion: @escaping @MainActor (UserAction?) -> Void) {
-        if let existing = actionPickerWindowController, let window = existing.window, window.isVisible {
-            existing.showWindow(nil)
+        if let actionPickerPresenter {
+            actionPickerPresenter(completion)
             return
+        }
+        if let existing = actionPickerWindowController, let window = existing.window, window.isVisible {
+            existing.close()
         }
         let picker = ActionPickerWindowController { [weak self] action in
             completion(action)

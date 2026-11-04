@@ -107,31 +107,12 @@ struct SettingsTrackpadView: View {
             captureMode: viewModel.config.trackpad.captureMode,
             canRun: canRun,
             toggleAction: { shouldEnable in
-                let current = viewModel.config.trackpad.mapping(for: gesture)
-                let action = current?.effectiveAction?.isExecutable == true ? current?.effectiveAction : TrackpadGestureCatalog
-                    .defaultAction(for: gesture)
-
-                if shouldEnable, action?.isExecutable != true {
-                    viewModel.showActionPicker { chosenAction in
-                        guard let chosenAction, chosenAction.isExecutable else { return }
-                        var updatedConfig = viewModel.config
-                        updatedConfig.trackpad.upsertMapping(
-                            gesture: gesture,
-                            enabled: canRun,
-                            action: chosenAction
-                        )
-                        viewModel.config = updatedConfig
-                    }
-                    return
-                }
-
-                var newConfig = viewModel.config
-                newConfig.trackpad.upsertMapping(
+                handleTrackpadGestureToggle(
                     gesture: gesture,
-                    enabled: resolvedTrackpadGestureToggleEnabled(shouldEnable: shouldEnable, canRun: canRun),
-                    action: action
+                    shouldEnable: shouldEnable,
+                    canRun: canRun,
+                    viewModel: viewModel
                 )
-                viewModel.config = newConfig
             },
             recordAction: {
                 viewModel.showActionPicker { action in
@@ -163,4 +144,41 @@ struct SettingsTrackpadView: View {
             gestures.contains($0.gesture) && $0.isActive && $0.gesture.canRun(captureMode: viewModel.config.trackpad.captureMode)
         }.count
     }
+}
+
+@MainActor
+func handleTrackpadGestureToggle(
+    gesture: TrackpadGestureID,
+    shouldEnable: Bool,
+    canRun: Bool,
+    viewModel: SettingsViewModel
+) {
+    let current = viewModel.config.trackpad.mapping(for: gesture)
+    let action = current?.effectiveAction?.isExecutable == true ? current?.effectiveAction : TrackpadGestureCatalog
+        .defaultAction(for: gesture)
+
+    if shouldEnable, action?.isExecutable != true {
+        viewModel.showActionPicker { chosenAction in
+            guard let chosenAction, chosenAction.isExecutable else {
+                viewModel.objectWillChange.send()
+                return
+            }
+            var updatedConfig = viewModel.config
+            updatedConfig.trackpad.upsertMapping(
+                gesture: gesture,
+                enabled: canRun,
+                action: chosenAction
+            )
+            viewModel.config = updatedConfig
+        }
+        return
+    }
+
+    var newConfig = viewModel.config
+    newConfig.trackpad.upsertMapping(
+        gesture: gesture,
+        enabled: resolvedTrackpadGestureToggleEnabled(shouldEnable: shouldEnable, canRun: canRun),
+        action: action
+    )
+    viewModel.config = newConfig
 }

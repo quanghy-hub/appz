@@ -115,36 +115,12 @@ struct SettingsEdgeView: View {
             captureMode: viewModel.config.trackpad.captureMode,
             canRun: canRun,
             toggleAction: { shouldEnable in
-                let current = viewModel.config.trackpad.mapping(for: gesture)
-                let action = current?.effectiveAction?.isExecutable == true ? current?.effectiveAction : TrackpadGestureCatalog
-                    .defaultAction(for: gesture)
-
-                if shouldEnable, !canRun {
-                    viewModel.showInlineError("\(gesture.displayName) is saved in the profile, but the selected capture mode cannot run it yet.")
-                    return
-                }
-                if shouldEnable, canRun, action?.isExecutable != true {
-                    // No action yet: open picker so user can set it up instead of blocking.
-                    viewModel.showActionPicker { chosenAction in
-                        guard let chosenAction, chosenAction.isExecutable else { return }
-                        var updatedConfig = viewModel.config
-                        updatedConfig.trackpad.upsertMapping(
-                            gesture: gesture,
-                            enabled: canRun,
-                            action: chosenAction
-                        )
-                        viewModel.config = updatedConfig
-                    }
-                    return
-                }
-
-                var newConfig = viewModel.config
-                newConfig.trackpad.upsertMapping(
+                handleEdgeGestureToggle(
                     gesture: gesture,
-                    enabled: shouldEnable && canRun && action?.isExecutable == true,
-                    action: action
+                    shouldEnable: shouldEnable,
+                    canRun: canRun,
+                    viewModel: viewModel
                 )
-                viewModel.config = newConfig
             },
             recordAction: {
                 viewModel.showActionPicker { action in
@@ -189,4 +165,47 @@ struct SettingsEdgeView: View {
             viewModel.config.trackpad.mapping(for: gesture)?.isActive == true
         }.count
     }
+}
+
+@MainActor
+func handleEdgeGestureToggle(
+    gesture: TrackpadGestureID,
+    shouldEnable: Bool,
+    canRun: Bool,
+    viewModel: SettingsViewModel
+) {
+    let current = viewModel.config.trackpad.mapping(for: gesture)
+    let action = current?.effectiveAction?.isExecutable == true ? current?.effectiveAction : TrackpadGestureCatalog
+        .defaultAction(for: gesture)
+
+    if shouldEnable, !canRun {
+        viewModel.objectWillChange.send()
+        viewModel.showInlineError("\(gesture.displayName) is saved in the profile, but the selected capture mode cannot run it yet.")
+        return
+    }
+    if shouldEnable, canRun, action?.isExecutable != true {
+        // No action yet: open picker so user can set it up instead of blocking.
+        viewModel.showActionPicker { chosenAction in
+            guard let chosenAction, chosenAction.isExecutable else {
+                viewModel.objectWillChange.send()
+                return
+            }
+            var updatedConfig = viewModel.config
+            updatedConfig.trackpad.upsertMapping(
+                gesture: gesture,
+                enabled: canRun,
+                action: chosenAction
+            )
+            viewModel.config = updatedConfig
+        }
+        return
+    }
+
+    var newConfig = viewModel.config
+    newConfig.trackpad.upsertMapping(
+        gesture: gesture,
+        enabled: shouldEnable && canRun && action?.isExecutable == true,
+        action: action
+    )
+    viewModel.config = newConfig
 }

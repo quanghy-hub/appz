@@ -99,4 +99,76 @@ final class AppDelegateHelpersTests: XCTestCase {
         XCTAssertEqual(frame.width, 820)
         XCTAssertEqual(frame.height, 440)
     }
+
+    func testShouldSyncNativePreferencesWhenRunningAndChangedReturnsTrue() {
+        let threeFingerTap = TrackpadGestureID(fingerCount: .three, kind: .tap)
+        var previous = TrackpadSettings.default
+        previous.mappings = [
+            TrackpadGestureMapping(gesture: threeFingerTap, enabled: false, action: nil)
+        ]
+        var new = TrackpadSettings.default
+        new.mappings = [
+            TrackpadGestureMapping(
+                gesture: threeFingerTap,
+                enabled: true,
+                action: .catalogAction(actionId: "mission-control")
+            )
+        ]
+
+        let shouldSync = AppDelegateHelpers.shouldSyncNativePreferences(
+            previous: previous,
+            new: new,
+            isPaused: false
+        )
+        XCTAssertTrue(shouldSync, "Signature changed while running must trigger preference sync")
+    }
+
+    func testShouldSyncNativePreferencesWhenPausedReturnsFalseEvenIfChanged() {
+        let threeFingerTap = TrackpadGestureID(fingerCount: .three, kind: .tap)
+        var previous = TrackpadSettings.default
+        previous.mappings = [
+            TrackpadGestureMapping(gesture: threeFingerTap, enabled: false, action: nil)
+        ]
+        var new = TrackpadSettings.default
+        new.mappings = [
+            TrackpadGestureMapping(
+                gesture: threeFingerTap,
+                enabled: true,
+                action: .catalogAction(actionId: "mission-control")
+            )
+        ]
+
+        let shouldSync = AppDelegateHelpers.shouldSyncNativePreferences(
+            previous: previous,
+            new: new,
+            isPaused: true
+        )
+        XCTAssertFalse(shouldSync, "Preference sync must be suppressed while paused to keep system defaults intact")
+    }
+
+    func testShouldSyncNativePreferencesWhenUnchangedReturnsFalse() {
+        let threeFingerTap = TrackpadGestureID(fingerCount: .three, kind: .tap)
+        var settings = TrackpadSettings.default
+        settings.mappings = [
+            TrackpadGestureMapping(
+                gesture: threeFingerTap,
+                enabled: true,
+                action: .catalogAction(actionId: "mission-control")
+            )
+        ]
+
+        let shouldSyncRunning = AppDelegateHelpers.shouldSyncNativePreferences(
+            previous: settings,
+            new: settings,
+            isPaused: false
+        )
+        XCTAssertFalse(shouldSyncRunning, "Unchanged signature while running should not sync")
+
+        let shouldSyncPaused = AppDelegateHelpers.shouldSyncNativePreferences(
+            previous: settings,
+            new: settings,
+            isPaused: true
+        )
+        XCTAssertFalse(shouldSyncPaused, "Unchanged signature while paused should not sync")
+    }
 }
