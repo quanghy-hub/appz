@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import TapMouseCore
 
@@ -19,7 +20,19 @@ final class SettingsViewModel: ObservableObject {
     @Published var selectedSpecialPosition: TrackpadGestureKind = .leftEdgeForceTop
 
     let actionRunner: ActionRunner
-    weak var trackpadGestureController: TrackpadGestureController?
+    private let trackpadGestureControllerProvider: (() -> TrackpadGestureController?)?
+    private weak var directTrackpadGestureController: TrackpadGestureController?
+    private var trackpadCancellable: AnyCancellable?
+
+    var trackpadGestureController: TrackpadGestureController? {
+        get {
+            trackpadGestureControllerProvider?() ?? directTrackpadGestureController
+        }
+        set {
+            directTrackpadGestureController = newValue
+        }
+    }
+
     let onChange: (AppConfig) -> Void
     var actionPickerWindowController: ActionPickerWindowController?
 
@@ -28,13 +41,22 @@ final class SettingsViewModel: ObservableObject {
     init(
         config: AppConfig,
         actionRunner: ActionRunner,
-        trackpadGestureController: TrackpadGestureController?,
+        trackpadGestureController: TrackpadGestureController? = nil,
+        trackpadGestureControllerProvider: (() -> TrackpadGestureController?)? = nil,
         onChange: @escaping (AppConfig) -> Void
     ) {
         self.config = config
         self.actionRunner = actionRunner
-        self.trackpadGestureController = trackpadGestureController
+        self.directTrackpadGestureController = trackpadGestureController
+        self.trackpadGestureControllerProvider = trackpadGestureControllerProvider
         self.onChange = onChange
+
+        self.trackpadCancellable = NotificationCenter.default
+            .publisher(for: RuntimeManager.trackpadControllerDidChangeNotification)
+            .sink { [weak self] notification in
+                self?.objectWillChange.send()
+                self?.directTrackpadGestureController = notification.object as? TrackpadGestureController
+            }
     }
 
     func updateConfigSilently(_ newConfig: AppConfig) {

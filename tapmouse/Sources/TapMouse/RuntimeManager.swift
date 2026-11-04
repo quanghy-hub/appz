@@ -4,12 +4,39 @@ import TapMouseCore
 
 @MainActor
 final class RuntimeManager {
+    static let trackpadControllerDidChangeNotification = Notification.Name(
+        "TapMouseRuntimeTrackpadControllerDidChange"
+    )
+
     let mappingEngine = MappingEngine()
     let actionRunner = ActionRunner()
 
     private var eventTapController: EventTapController?
-    private(set) var trackpadGestureController: TrackpadGestureController?
+    private(set) var trackpadGestureController: TrackpadGestureController? {
+        didSet {
+            NotificationCenter.default.post(
+                name: Self.trackpadControllerDidChangeNotification,
+                object: trackpadGestureController
+            )
+        }
+    }
+
     private(set) var isPaused = false
+
+    var trackpadGestureControllerProvider: () -> TrackpadGestureController? {
+        { [weak self] in self?.trackpadGestureController }
+    }
+
+    private let preferenceGuardSync: (TrackpadSettings) -> Void
+    private let preferenceGuardRestore: () -> Void
+
+    init(
+        preferenceGuardSync: @escaping (TrackpadSettings) -> Void = { NativeTrackpadPreferenceGuard.sync(with: $0) },
+        preferenceGuardRestore: @escaping () -> Void = { NativeTrackpadPreferenceGuard.restoreAll() }
+    ) {
+        self.preferenceGuardSync = preferenceGuardSync
+        self.preferenceGuardRestore = preferenceGuardRestore
+    }
 
     func startEventTap(config: AppConfig) {
         guard !isPaused else {
@@ -71,13 +98,13 @@ final class RuntimeManager {
         eventTapController = nil
         trackpadGestureController?.stop()
         trackpadGestureController = nil
-        NativeTrackpadPreferenceGuard.restoreAll()
+        preferenceGuardRestore()
     }
 
     func resume(config: AppConfig) {
         isPaused = false
         tapMouseLog("TapMouse resumed")
-        NativeTrackpadPreferenceGuard.sync(with: config.trackpad)
+        preferenceGuardSync(config.trackpad)
         startEventTap(config: config)
         startTrackpadGestures(config: config)
     }
