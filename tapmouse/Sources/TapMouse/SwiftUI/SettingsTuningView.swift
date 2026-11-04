@@ -2,6 +2,31 @@ import AppzFoundation
 import SwiftUI
 import TapMouseCore
 
+@MainActor
+protocol LaunchAtLoginControlling {
+    func setEnabled(_ enabled: Bool) throws
+}
+
+extension LaunchAtLoginManager: LaunchAtLoginControlling {}
+
+@MainActor
+func applyLaunchAtLoginToggle(
+    newValue: Bool,
+    config: inout AppConfig,
+    controller: LaunchAtLoginControlling = LaunchAtLoginManager.shared,
+    onError: (Error) -> Void
+) {
+    let previousValue = config.general.launchAtLogin
+    config.general.launchAtLogin = newValue
+
+    do {
+        try controller.setEnabled(newValue)
+    } catch {
+        config.general.launchAtLogin = previousValue
+        onError(error)
+    }
+}
+
 struct SettingsTuningView: View {
     @ObservedObject var viewModel: SettingsViewModel
 
@@ -127,14 +152,15 @@ struct SettingsTuningView: View {
                 get: { viewModel.config.general.launchAtLogin },
                 set: { newValue in
                     var newConfig = viewModel.config
-                    newConfig.general.launchAtLogin = newValue
+                    applyLaunchAtLoginToggle(
+                        newValue: newValue,
+                        config: &newConfig,
+                        controller: LaunchAtLoginManager.shared,
+                        onError: { error in
+                            viewModel.showInlineError("Could not update launch at login setting: \(error.localizedDescription)")
+                        }
+                    )
                     viewModel.config = newConfig
-
-                    do {
-                        try LaunchAtLoginManager.shared.setEnabled(newValue)
-                    } catch {
-                        viewModel.showInlineError("Could not update launch at login setting: \(error.localizedDescription)")
-                    }
                 }
             ))
 
@@ -341,12 +367,14 @@ struct SettingsTuningView: View {
         let df = DateFormatter()
         df.dateFormat = "yyyy-MM-dd"
         panel.nameFieldStringValue = "TapMouse-Backup-\(df.string(from: Date())).json"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
 
-        do {
-            try SettingsConfigArchive.encode(viewModel.config).write(to: url, options: [.atomic])
-        } catch {
-            viewModel.showInlineError("Could not backup config: \(error.localizedDescription)")
+            do {
+                try SettingsConfigArchive.encode(viewModel.config).write(to: url, options: [.atomic])
+            } catch {
+                viewModel.showInlineError("Could not backup config: \(error.localizedDescription)")
+            }
         }
     }
 
@@ -354,31 +382,33 @@ struct SettingsTuningView: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
         panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
 
-        do {
-            let data = try Data(contentsOf: url)
-            let loadedConfig = try SettingsConfigArchive.decode(data)
+            do {
+                let data = try Data(contentsOf: url)
+                let loadedConfig = try SettingsConfigArchive.decode(data)
 
-            let commands = SettingsConfigArchive.shellCommands(in: loadedConfig)
-            if !commands.isEmpty {
-                let preview = commands.prefix(3).map { "• \($0)" }.joined(separator: "\n")
-                let remainingCount = commands.count - min(commands.count, 3)
-                let remainder = remainingCount > 0 ? "\n… and \(remainingCount) more." : ""
-                let alert = NSAlert()
-                alert.messageText = "Restored configuration contains shell scripts"
-                alert.informativeText = "These scripts run with your user account when their mapping is triggered:\n\n\(preview)\(remainder)\n\nRestore only if you trust this file."
-                alert.alertStyle = .warning
-                alert.addButton(withTitle: "Restore")
-                alert.addButton(withTitle: "Cancel")
-                if alert.runModal() != .alertFirstButtonReturn {
-                    return
+                let commands = SettingsConfigArchive.shellCommands(in: loadedConfig)
+                if !commands.isEmpty {
+                    let preview = commands.prefix(3).map { "• \($0)" }.joined(separator: "\n")
+                    let remainingCount = commands.count - min(commands.count, 3)
+                    let remainder = remainingCount > 0 ? "\n… and \(remainingCount) more." : ""
+                    let alert = NSAlert()
+                    alert.messageText = "Restored configuration contains shell scripts"
+                    alert.informativeText = "These scripts run with your user account when their mapping is triggered:\n\n\(preview)\(remainder)\n\nRestore only if you trust this file."
+                    alert.alertStyle = .warning
+                    alert.addButton(withTitle: "Restore")
+                    alert.addButton(withTitle: "Cancel")
+                    if alert.runModal() != .alertFirstButtonReturn {
+                        return
+                    }
                 }
-            }
 
-            viewModel.config = loadedConfig
-        } catch {
-            viewModel.showInlineError("Could not restore config: \(error.localizedDescription)")
+                viewModel.config = loadedConfig
+            } catch {
+                viewModel.showInlineError("Could not restore config: \(error.localizedDescription)")
+            }
         }
     }
 }
@@ -440,6 +470,9 @@ struct DebouncedIntField: View {
         }
         .onAppear {
             text = "\(value)"
+        }
+        .onDisappear {
+            debounceWorkItem?.cancel()
         }
         .onChange(of: value) { _, newValue in
             if !isFocused {

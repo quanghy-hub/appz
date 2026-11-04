@@ -261,7 +261,7 @@ struct MappingRowView: View {
                 actionText: mapping.effectiveAction?.displayString(),
                 placeholder: "Record Shortcut",
                 onRecord: recordAction,
-                onClear: clearAction
+                onClear: mapping.effectiveAction != nil ? clearAction : nil
             )
         }
     }
@@ -292,7 +292,7 @@ struct ButtonActionRowView: View {
                 actionText: mapping.effectiveAction?.displayString(),
                 placeholder: "Record Shortcut",
                 onRecord: recordAction,
-                onClear: clearAction
+                onClear: mapping.effectiveAction != nil ? clearAction : nil
             )
         }
     }
