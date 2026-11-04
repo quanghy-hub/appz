@@ -122,7 +122,10 @@ extension ActionRunner {
             data1: data1,
             data2: -1
         )
-        evDown?.cgEvent?.post(tap: CGEventTapLocation.cghidEventTap)
+        if let cgDown = evDown?.cgEvent {
+            cgDown.setIntegerValueField(.eventSourceUserData, value: eventSourceTag)
+            eventPoster(cgDown, .tap(.cghidEventTap))
+        }
 
         let data2 = (Int(key) << 16) | (0xB << 8)
         let evUp = NSEvent.otherEvent(
@@ -136,7 +139,10 @@ extension ActionRunner {
             data1: data2,
             data2: -1
         )
-        evUp?.cgEvent?.post(tap: CGEventTapLocation.cghidEventTap)
+        if let cgUp = evUp?.cgEvent {
+            cgUp.setIntegerValueField(.eventSourceUserData, value: eventSourceTag)
+            eventPoster(cgUp, .tap(.cghidEventTap))
+        }
         log("ActionRunner posted media key: \(key)")
     }
 

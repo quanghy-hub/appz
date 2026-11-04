@@ -160,7 +160,7 @@ private extension KeyModifier {
         case .control:
             (explicitKeyCode == 59 || explicitKeyCode == 62) ? explicitKeyCode : 59
         case .function:
-            explicitKeyCode == 63 ? explicitKeyCode : 63
+            63
         }
     }
 }
