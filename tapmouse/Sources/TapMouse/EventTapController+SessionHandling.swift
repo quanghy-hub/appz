@@ -108,11 +108,10 @@ extension EventTapController {
             session.transition(to: .clickPending)
             TapMouseFileLog.shared.write("FSM short \(button.displayName) → clickPending (wait t2)")
             let t2 = buttonClickRecognizer.doubleClickWindow
-            let workItem = DispatchWorkItem { [weak self] in
+            let task = sessionScheduler.schedule(after: t2) { [weak self] in
                 self?.handleT2Expired(button: button)
             }
-            session.t2WorkItem = workItem
-            DispatchQueue.main.asyncAfter(deadline: .now() + t2, execute: workItem)
+            session.t2WorkItem = task
         } else {
             // Double OFF → fire single or replay native click
             TapMouseFileLog.shared.write("FSM short \(button.displayName) → single (double off)")
