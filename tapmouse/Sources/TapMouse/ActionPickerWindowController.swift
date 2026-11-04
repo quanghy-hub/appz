@@ -6,8 +6,11 @@ import UniformTypeIdentifiers
 final class ActionPickerWindowController: NSWindowController {
     private let contentController: ActionPickerContentController
 
-    init(completion: @escaping @MainActor (UserAction?) -> Void) {
-        contentController = ActionPickerContentController(completion: completion)
+    init(
+        scheduler: any Scheduler = MainQueueScheduler.shared,
+        completion: @escaping @MainActor (UserAction?) -> Void
+    ) {
+        contentController = ActionPickerContentController(scheduler: scheduler, completion: completion)
         let window = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: 440, height: 540),
             styleMask: [.titled, .closable],
