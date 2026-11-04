@@ -13,14 +13,18 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
     private let scheduler: any Scheduler
     private var pendingSearchTask: ScheduledTask?
     private(set) var reloadCount: Int = 0
+    private var didFinish = false
 
     var closeWindow: (() -> Void)?
+    var onCancel: (@MainActor () -> Void)?
 
     init(
         scheduler: any Scheduler = MainQueueScheduler.shared,
+        onCancel: (@MainActor () -> Void)? = nil,
         completion: @escaping @MainActor (UserAction?) -> Void
     ) {
         self.scheduler = scheduler
+        self.onCancel = onCancel
         self.completion = completion
         super.init(nibName: nil, bundle: nil)
     }
@@ -101,6 +105,7 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
             return
         }
 
+        didFinish = true
         completion(.catalogAction(actionId: filteredDefinitions[row].id))
         closeWindow?()
     }
@@ -111,6 +116,7 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
             return
         }
 
+        didFinish = true
         completion(.catalogAction(actionId: filteredDefinitions[row].id))
         closeWindow?()
     }
@@ -121,6 +127,7 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
                 return
             }
             let shortcut = appzShortcut.toKeyboardShortcut
+            self.didFinish = true
             self.completion(.customShortcut(shortcut))
             self.closeWindow?()
         }
@@ -145,6 +152,7 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
             let displayName = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
                 ?? bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
                 ?? url.deletingPathExtension().lastPathComponent
+            self.didFinish = true
             self.completion(.openApp(bundleIdentifier: bundleIdentifier, displayName: displayName))
             self.closeWindow?()
         }
@@ -162,6 +170,7 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
             guard let self, let value else {
                 return
             }
+            self.didFinish = true
             self.completion(.openURL(value))
             self.closeWindow?()
         }
@@ -172,18 +181,29 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
             guard let self, let value else {
                 return
             }
+            self.didFinish = true
             self.completion(.shellCommand(value))
             self.closeWindow?()
         }
     }
 
     @objc private func clearAction() {
+        didFinish = true
         completion(nil)
         closeWindow?()
     }
 
-    @objc private func cancel() {
+    @objc func cancel() {
+        guard !didFinish else { return }
+        didFinish = true
+        onCancel?()
         closeWindow?()
+    }
+
+    func handleWindowClose() {
+        guard !didFinish else { return }
+        didFinish = true
+        onCancel?()
     }
 
     private lazy var chooseButton: NSButton = {
@@ -193,13 +213,7 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
         return button
     }()
 
-    private func build() {
-        let title = NSTextField(labelWithString: "Choose Action")
-        title.font = .boldSystemFont(ofSize: 20)
-
-        searchField.placeholderString = "Search action..."
-        searchField.delegate = self
-
+    private func configureTableView() {
         let nameColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name"))
         nameColumn.title = "Action"
         nameColumn.width = 180
@@ -223,6 +237,16 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
         scrollView.documentView = tableView
         scrollView.hasVerticalScroller = true
         scrollView.borderType = .bezelBorder
+    }
+
+    private func build() {
+        let title = NSTextField(labelWithString: "Choose Action")
+        title.font = .boldSystemFont(ofSize: 20)
+
+        searchField.placeholderString = "Search action..."
+        searchField.delegate = self
+
+        configureTableView()
 
         let customButton = NSButton(title: "Record Shortcut...", target: self, action: #selector(recordCustomShortcut))
         let appButton = NSButton(title: "Open App...", target: self, action: #selector(openAppAction))
@@ -230,6 +254,7 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
         let scriptButton = NSButton(title: "Run Script...", target: self, action: #selector(shellCommandAction))
         let clearButton = NSButton(title: "Clear Action", target: self, action: #selector(clearAction))
         let cancelButton = NSButton(title: "Cancel", target: self, action: #selector(cancel))
+        cancelButton.keyEquivalent = "\u{1b}"
 
         let spacer1 = NSView()
         spacer1.translatesAutoresizingMaskIntoConstraints = false

@@ -22,6 +22,7 @@ extension ActionRunner {
                 self.log("ActionRunner window arrangement skipped: no focused window for \(self.describeApplication(targetApp))")
                 return
             }
+            self.configureAXMessagingTimeout(for: window)
 
             guard let currentAXFrame = self.frame(of: window) else {
                 self.log("ActionRunner window arrangement skipped: could not read window frame")
@@ -62,6 +63,7 @@ extension ActionRunner {
             log("ActionRunner AX window button action skipped: no focused window for \(describeApplication(targetApp))")
             return false
         }
+        configureAXMessagingTimeout(for: window)
 
         var buttonVal: CFTypeRef?
         let errButton = AXUIElementCopyAttributeValue(window, attribute as CFString, &buttonVal)
@@ -73,6 +75,7 @@ extension ActionRunner {
             return false
         }
         let buttonRef = unsafeDowncast(buttonVal, to: AXUIElement.self)
+        configureAXMessagingTimeout(for: buttonRef)
 
         let errAction = AXUIElementPerformAction(buttonRef, kAXPressAction as CFString)
         if errAction == .success {
