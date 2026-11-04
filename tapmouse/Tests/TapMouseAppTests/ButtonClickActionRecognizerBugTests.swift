@@ -197,15 +197,16 @@ final class ButtonClickActionRecognizerBugTests: XCTestCase {
     }
 
     /// B2 bổ sung: double armed (enabled, noAction) + single có action.
-    /// Click 2 trong window → không có double action → không fire action runner cho double.
-    func testB2_DoubleArmedNoActionDoubleClickDoesNotFireActionRunner() throws {
+    /// Click 2 trong window → double action nil → fallback: single action phải chạy đúng một lần (I4).
+    /// (Test này thay thế phiên bản cũ assert count==0, vốn encode behavior lỗi.)
+    func testB2_DoubleArmedNoActionDoubleClickFallbackRunsSingle() throws {
         // single enabled và có action; double enabled nhưng action=.noAction
         let settings = bugMakeSettings(
             button: button,
             singleEnabled: true,
             singleAction: singleAction,
             doubleEnabled: true,
-            doubleAction: nil, // .noAction
+            doubleAction: nil, // .noAction → activeAction(doubleClick) = nil
             doubleClickWindowMS: 300
         )
         let recognizer = makeRecognizer(settings: settings)
@@ -218,21 +219,23 @@ final class ButtonClickActionRecognizerBugTests: XCTestCase {
         recognizer.buttonDown(button, event: dn1)
         recognizer.buttonUp(button, event: up1)
 
-        // Double armđ → phải vào CLICK_PENDING
-        XCTAssertEqual(scheduler.pendingCount, 1, "B2: double armđ → phải có CLICK_PENDING")
+        // Double armed → phải vào CLICK_PENDING
+        XCTAssertEqual(scheduler.pendingCount, 1, "B2+: double armed → phải có CLICK_PENDING")
 
         // Click 2 trong window (không tiến clock, vẫn trong window)
         recognizer.buttonDown(button, event: dn2)
         recognizer.buttonUp(button, event: up2)
         etDrainMainQueue()
 
-        // Double được detect nhưng không có action thực (noAction) → không fire action runner
-        XCTAssertFalse(
-            stubRunner.ranActions.contains(singleAction),
-            "B2: double detect → single không fire"
+        // Double detect + doubleAction==nil → fallback SINGLE (I4): single action phải chạy
+        XCTAssertEqual(
+            stubRunner.ranActions.count, 1,
+            "B2+: fallback single phải chạy đúng một lần"
         )
-        // Single cũng không fire vì double đã consume cu click
-        XCTAssertEqual(stubRunner.ranActions.count, 0, "B2: double consume, không có action thực")
+        XCTAssertEqual(
+            stubRunner.ranActions.first, singleAction,
+            "B2+: action phải là singleAction"
+        )
     }
 
     // MARK: - B3: single-click-only button: bounce filter dùng firstClickUpDate sau reset

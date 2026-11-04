@@ -155,12 +155,24 @@ final class ButtonClickActionRecognizer {
            state.firstClickUpDate != nil,
            state.secondClickStartedInWindow
         {
+            // Lưu lại native events TRƯỚC khi reset state (cần cho fallback native click bên dưới).
+            let capturedDown = state.nativeDownEvent
+            let capturedUp = state.nativeUpEvent
             state.pendingSingleClick?.cancel()
             states[button] = ButtonState()
             if let doubleClickAction {
+                // Double có action thực → chạy double action.
                 MainQueue.async { [weak self] in
                     self?.actionRunner.run(doubleClickAction)
                 }
+            } else if let singleClickAction {
+                // Double armed nhưng không có action → fallback: chạy single action (I4).
+                MainQueue.async { [weak self] in
+                    self?.actionRunner.run(singleClickAction)
+                }
+            } else {
+                // Không có action nào → replay native click (I4: fallback SINGLE → native).
+                postNativeClick(button: button, down: capturedDown, up: capturedUp)
             }
             return true
         }
