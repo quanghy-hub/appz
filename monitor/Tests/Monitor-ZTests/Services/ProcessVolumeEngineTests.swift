@@ -123,15 +123,10 @@ private func makeBuildQueue() -> DispatchQueue {
 }
 
 /// Create an engine with a fake factory.
-/// NOTE: `tracker.buildCount` is incremented inside the factory (background queue),
-/// before the DispatchQueue.main.async completion stores the renderer in `engines`.
-/// After `eventually(buildCount >= n)`, the main actor suspension ensures the
-/// completion has also run.
 @MainActor
 private func makeEngine(
     tracker: RendererTracker,
     queue: DispatchQueue,
-    delay: TimeInterval = 0,
     failFirst: Int = 0,
     gate: BuildGate? = nil
 ) -> ProcessVolumeEngine {
@@ -158,9 +153,6 @@ private func makeEngine(
         queue: queue,
         rendererFactory: { ids, gain in
             gate?.enterAndWait()
-            if delay > 0 {
-                Thread.sleep(forTimeInterval: delay)
-            }
             if fail.shouldFail() {
                 tracker.recordNil()
                 return nil
@@ -172,20 +164,21 @@ private func makeEngine(
     )
 }
 
-/// Wait until `condition` is true or timeout, yielding the main actor between checks.
+/// Flushes pending asynchronous blocks between the background serial queue and main queue.
 @MainActor
-private func waitFor(timeout: TimeInterval = 2.0, _ condition: @Sendable () -> Bool) async -> Bool {
-    let deadline = Date().addingTimeInterval(timeout)
-    while Date() < deadline {
-        if condition() {
-            return true
+private func drain(queue: DispatchQueue) async {
+    for _ in 0 ..< 2 {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                continuation.resume()
+            }
         }
-        // Yield to allow pending DispatchQueue.main.async blocks to execute.
-        await Task.yield()
-        // Also give background queues a moment to dispatch their completions.
-        try? await Task.sleep(nanoseconds: 5_000_000) // 5 ms
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
+        }
     }
-    return condition()
 }
 
 @Suite("ProcessVolumeEngine Tests")
@@ -228,25 +221,22 @@ struct ProcessVolumeEngineTests {
 
     // A3: Passthrough volume (~1.0) builds nothing and stops an existing renderer
     @Test("Passthrough volume stops existing renderer and builds nothing")
-    func passthroughStopsExisting() async {
+    func passthroughStopsExisting() async throws {
         let tracker = RendererTracker()
         let q = makeBuildQueue()
         let engine = makeEngine(tracker: tracker, queue: q)
 
         engine.apply(volume: 0.5, targetID: "app:com.test", audioObjectIDs: [1, 2])
-        // Wait for factory to run AND main-queue completion to deliver the renderer
-        let built = await waitFor { tracker.buildCount >= 1 }
+        let built = await TestHelpers.eventually { tracker.buildCount >= 1 }
         #expect(built)
-        // Extra yield to ensure DispatchQueue.main.async (engines["t"] = r) has run
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 20_000_000)
-        guard let renderer = tracker.last else { return }
+        await drain(queue: q)
+        let renderer = try #require(tracker.last)
 
         // Apply passthrough: triggers stop(targetID:) which calls stopOffMain
         engine.apply(volume: 1.0, targetID: "app:com.test", audioObjectIDs: [1, 2])
-        // stopOffMain dispatches to background queue q; wait for it
-        let stopped = await waitFor { renderer.isStopped }
+        let stopped = await TestHelpers.eventually { renderer.isStopped }
         #expect(stopped)
+        #expect(tracker.buildCount == 1)
     }
 
     // A3: Non-passthrough builds exactly one renderer
@@ -257,69 +247,62 @@ struct ProcessVolumeEngineTests {
         let engine = makeEngine(tracker: tracker, queue: q)
 
         engine.apply(volume: 0.5, targetID: "t1", audioObjectIDs: [10])
-        let built = await waitFor { tracker.buildCount >= 1 }
+        let built = await TestHelpers.eventually { tracker.buildCount >= 1 }
         #expect(built)
         #expect(tracker.last?.gain == 0.5)
     }
 
     // A3: Second apply with same IDs updates gain without rebuilding
     @Test("Second apply with same IDs updates gain without rebuild")
-    func secondApplyUpdateGain() async {
+    func secondApplyUpdateGain() async throws {
         let tracker = RendererTracker()
         let q = makeBuildQueue()
         let engine = makeEngine(tracker: tracker, queue: q)
 
         engine.apply(volume: 0.5, targetID: "t1", audioObjectIDs: [10])
-        // Wait for the factory AND the main-queue delivery (engines["t1"] = renderer)
-        let built = await waitFor { tracker.buildCount >= 1 }
+        let built = await TestHelpers.eventually { tracker.buildCount >= 1 }
         #expect(built)
-        // Extra yield + sleep to ensure the DispatchQueue.main.async completion ran
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 20_000_000)
-        guard let renderer = tracker.last else { return }
+        await drain(queue: q)
+        let renderer = try #require(tracker.last)
 
         engine.apply(volume: 0.3, targetID: "t1", audioObjectIDs: [10])
-        // engines["t1"] is set, so this path is synchronous on main actor
         #expect(tracker.buildCount == 1)
         #expect(renderer.gain == Float(0.3))
     }
 
     // A3: NaN volume clamps to 1.0 (passthrough) and stops any existing renderer
     @Test("NaN volume clamps to passthrough and stops renderer")
-    func nanVolumeClampsToPassthrough() async {
+    func nanVolumeClampsToPassthrough() async throws {
         let tracker = RendererTracker()
         let q = makeBuildQueue()
         let engine = makeEngine(tracker: tracker, queue: q)
 
         engine.apply(volume: 0.5, targetID: "t1", audioObjectIDs: [1])
-        let built = await waitFor { tracker.buildCount >= 1 }
+        let built = await TestHelpers.eventually { tracker.buildCount >= 1 }
         #expect(built)
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 20_000_000)
-        guard let r = tracker.last else { return }
+        await drain(queue: q)
+        let r = try #require(tracker.last)
 
         engine.apply(volume: .nan, targetID: "t1", audioObjectIDs: [1])
-        // NaN -> clamp -> 1.0 -> passthrough -> stopOffMain -> q.async { r.stop() }
-        let stopped = await waitFor { r.isStopped }
+        let stopped = await TestHelpers.eventually { r.isStopped }
         #expect(stopped)
     }
 
     // A3: Infinite volume clamps to 1.0 (passthrough)
     @Test("Infinite volume clamps to passthrough")
-    func infiniteVolumeClampsToPassthrough() async {
+    func infiniteVolumeClampsToPassthrough() async throws {
         let tracker = RendererTracker()
         let q = makeBuildQueue()
         let engine = makeEngine(tracker: tracker, queue: q)
 
         engine.apply(volume: 0.5, targetID: "t1", audioObjectIDs: [1])
-        let built = await waitFor { tracker.buildCount >= 1 }
+        let built = await TestHelpers.eventually { tracker.buildCount >= 1 }
         #expect(built)
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 20_000_000)
-        guard let r = tracker.last else { return }
+        await drain(queue: q)
+        let r = try #require(tracker.last)
 
         engine.apply(volume: .infinity, targetID: "t1", audioObjectIDs: [1])
-        let stopped = await waitFor { r.isStopped }
+        let stopped = await TestHelpers.eventually { r.isStopped }
         #expect(stopped)
     }
 
@@ -331,7 +314,7 @@ struct ProcessVolumeEngineTests {
         let engine = makeEngine(tracker: tracker, queue: q)
 
         engine.apply(volume: 99.0, targetID: "t1", audioObjectIDs: [1])
-        let built = await waitFor { tracker.buildCount >= 1 }
+        let built = await TestHelpers.eventually { tracker.buildCount >= 1 }
         #expect(built)
         #expect(tracker.lastGain == Float(ProcessVolumeEngine.maxVolume))
     }
@@ -345,25 +328,20 @@ struct ProcessVolumeEngineTests {
 
         engine.apply(volume: 0.5, targetID: "t1", audioObjectIDs: [1])
         engine.apply(volume: 0.5, targetID: "t2", audioObjectIDs: [2])
-        let built = await waitFor { tracker.buildCount >= 2 }
+        let built = await TestHelpers.eventually { tracker.buildCount >= 2 }
         #expect(built)
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 20_000_000)
+        await drain(queue: q)
 
         engine.stopAll()
-        // stop() dispatched to background queue via stopOffMain
-        let allStopped = await waitFor { tracker.renderers.allSatisfy(\.isStopped) }
+        let allStopped = await TestHelpers.eventually { tracker.renderers.allSatisfy(\.isStopped) }
         #expect(allStopped)
     }
 
     // A3: Factory returning nil does not crash and allows retry on next apply
-    // J2g: use deterministic wait on observable state instead of fixed sleep;
-    // assert unconditionally that after a nil build the engine allows a fresh apply.
     @Test("Factory returning nil does not crash and allows retry")
     func factoryNilNoCrash() async {
         let tracker = RendererTracker()
         let q = makeBuildQueue()
-        // failFirst: 1 means first call returns nil, second succeeds
         let engine = makeEngine(tracker: tracker, queue: q, failFirst: 1)
 
         // First call: factory returns nil
@@ -386,183 +364,180 @@ struct ProcessVolumeEngineTests {
 
     // A3: Two quick applies for one target start only one build
     @Test("Two rapid applies for same target start only one build")
-    func twoRapidAppliesOnesBuild() async {
+    func twoRapidAppliesOnesBuild() async throws {
         let tracker = RendererTracker()
-        // Use a slow build to ensure second apply sees the in-flight token
         let q = makeBuildQueue()
-        let engine = makeEngine(tracker: tracker, queue: q, delay: 0.05)
+        let gate = BuildGate()
+        let engine = makeEngine(tracker: tracker, queue: q, gate: gate)
 
         engine.apply(volume: 0.5, targetID: "t1", audioObjectIDs: [1])
+        gate.waitUntilEntered()
+
         engine.apply(volume: 0.4, targetID: "t1", audioObjectIDs: [1])
-        // Allow build + main-queue delivery
-        let reached = await waitFor(timeout: 3.0) { tracker.buildCount >= 1 }
+        gate.open()
+
+        let reached = await TestHelpers.eventually { tracker.buildCount >= 1 }
         #expect(reached)
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 50_000_000)
-        // The second apply queued a pending request; total builds should be 1
+        await drain(queue: q)
+
+        let renderer = try #require(tracker.last)
         #expect(tracker.buildCount == 1)
+        #expect(renderer.gain == Float(0.4))
     }
 
     // A1: reconcile for inactive target stops engine
     @Test("reconcile removes inactive target engine")
-    func reconcileRemovesInactive() async {
+    func reconcileRemovesInactive() async throws {
         let tracker = RendererTracker()
         let q = makeBuildQueue()
         let engine = makeEngine(tracker: tracker, queue: q)
 
         engine.apply(volume: 0.5, targetID: "t1", audioObjectIDs: [1])
-        let built = await waitFor { tracker.buildCount >= 1 }
+        let built = await TestHelpers.eventually { tracker.buildCount >= 1 }
         #expect(built)
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 20_000_000)
-        guard let r = tracker.last else { return }
+        await drain(queue: q)
+        let r = try #require(tracker.last)
 
         // Reconcile with no active targets: stopOffMain dispatches to q
         engine.reconcile(activeTargets: [:])
-        let stopped = await waitFor { r.isStopped }
+        let stopped = await TestHelpers.eventually { r.isStopped }
         #expect(stopped)
     }
 
     // A1: reconcile for active target with same IDs keeps engine
     @Test("reconcile keeps active target with matching IDs")
-    func reconcileKeepsActive() async {
+    func reconcileKeepsActive() async throws {
         let tracker = RendererTracker()
         let q = makeBuildQueue()
         let engine = makeEngine(tracker: tracker, queue: q)
 
         engine.apply(volume: 0.5, targetID: "t1", audioObjectIDs: [1, 2])
-        let built = await waitFor { tracker.buildCount >= 1 }
+        let built = await TestHelpers.eventually { tracker.buildCount >= 1 }
         #expect(built)
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 20_000_000)
-        guard let r = tracker.last else { return }
+        await drain(queue: q)
+        let r = try #require(tracker.last)
 
         engine.reconcile(activeTargets: ["t1": [1, 2]])
-        try? await Task.sleep(nanoseconds: 100_000_000)
+        await drain(queue: q)
         #expect(!r.isStopped)
     }
 
     // A1: reconcile for active target with changed IDs stops old engine
     @Test("reconcile with changed IDs stops old renderer")
-    func reconcileChangedIDsStopsOld() async {
+    func reconcileChangedIDsStopsOld() async throws {
         let tracker = RendererTracker()
         let q = makeBuildQueue()
         let engine = makeEngine(tracker: tracker, queue: q)
 
         engine.apply(volume: 0.5, targetID: "t1", audioObjectIDs: [1])
-        let built = await waitFor { tracker.buildCount >= 1 }
+        let built = await TestHelpers.eventually { tracker.buildCount >= 1 }
         #expect(built)
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 20_000_000)
-        guard let first = tracker.last else { return }
+        await drain(queue: q)
+        let first = try #require(tracker.last)
 
         // Reconcile with changed IDs — the engine for [1] should be stopped
         engine.reconcile(activeTargets: ["t1": [2]])
-        let stopped = await waitFor { first.isStopped }
+        let stopped = await TestHelpers.eventually { first.isStopped }
         #expect(stopped)
     }
 
     // A1: after reconcile with changed IDs + new apply, a fresh renderer is built
     @Test("After reconcile with changed IDs, new apply builds fresh renderer with new IDs")
-    func reconcileChangedIDsThenApplyBuildsNew() async {
+    func reconcileChangedIDsThenApplyBuildsNew() async throws {
         let tracker = RendererTracker()
         let q = makeBuildQueue()
         let engine = makeEngine(tracker: tracker, queue: q)
 
         engine.apply(volume: 0.5, targetID: "t1", audioObjectIDs: [1])
-        let first = await waitFor { tracker.buildCount >= 1 }
+        let first = await TestHelpers.eventually { tracker.buildCount >= 1 }
         #expect(first)
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 20_000_000)
+        await drain(queue: q)
 
         engine.reconcile(activeTargets: ["t1": [2]])
         engine.apply(volume: 0.5, targetID: "t1", audioObjectIDs: [2])
-        let second = await waitFor { tracker.buildCount >= 2 }
+        let second = await TestHelpers.eventually { tracker.buildCount >= 2 }
         #expect(second)
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 20_000_000)
+        await drain(queue: q)
 
-        #expect(tracker.last?.audioObjectIDs == [2])
-        #expect(tracker.last?.isStopped == false)
+        let last = try #require(tracker.last)
+        #expect(last.audioObjectIDs == [2])
+        #expect(last.isStopped == false)
     }
 
     // A1: After in-flight build completes, active target has exactly one renderer
     @Test("After build completes, active target has exactly one renderer")
-    func buildCompletionLeavesOneRenderer() async {
+    func buildCompletionLeavesOneRenderer() async throws {
         let tracker = RendererTracker()
         let q = makeBuildQueue()
         let engine = makeEngine(tracker: tracker, queue: q)
 
         engine.apply(volume: 0.5, targetID: "t1", audioObjectIDs: [1])
-        let reached = await waitFor { tracker.buildCount >= 1 }
+        let reached = await TestHelpers.eventually { tracker.buildCount >= 1 }
         #expect(reached)
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 20_000_000)
+        await drain(queue: q)
 
-        // Should have exactly one renderer, not stopped
+        let last = try #require(tracker.last)
         #expect(tracker.buildCount == 1)
-        #expect(tracker.last?.isStopped == false)
+        #expect(last.isStopped == false)
     }
 
     // A1: When in-flight build completes but pending has different IDs,
     // the original renderer is discarded and a new build is started.
     @Test("Build with pending different IDs discards renderer and re-applies")
-    func buildCompletionPendingDifferentIDsRebuilds() async {
+    func buildCompletionPendingDifferentIDsRebuilds() async throws {
         let tracker = RendererTracker()
         let q = makeBuildQueue()
-        // Use a slow build so we can queue a pending request with different IDs
-        let engine = makeEngine(tracker: tracker, queue: q, delay: 0.05)
+        let gate = BuildGate()
+        let engine = makeEngine(tracker: tracker, queue: q, gate: gate)
 
-        // First apply: starts a slow build for [1]
+        // First apply: starts a build for [1]
         engine.apply(volume: 0.5, targetID: "t1", audioObjectIDs: [1])
         // Before the build completes, queue a pending request with different IDs [2]
-        // The second apply goes into pending because buildTokens["t1"] is set
+        gate.waitUntilEntered()
         engine.apply(volume: 0.5, targetID: "t1", audioObjectIDs: [2])
+        gate.open()
 
         // Wait for two builds: first for [1] (which gets discarded), second for [2]
-        let done = await waitFor(timeout: 3.0) { tracker.buildCount >= 2 }
+        let done = await TestHelpers.eventually { tracker.buildCount >= 2 }
         #expect(done)
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 50_000_000)
+        await drain(queue: q)
 
         // The first renderer (IDs=[1]) should have been stopped
-        let first = tracker.renderers.first
-        #expect(first?.isStopped == true)
+        let first = try #require(tracker.renderers.first)
+        #expect(first.isStopped == true)
         // The last renderer should have IDs=[2] and be active
-        #expect(tracker.last?.audioObjectIDs == [2])
-        #expect(tracker.last?.isStopped == false)
+        let last = try #require(tracker.last)
+        #expect(last.audioObjectIDs == [2])
+        #expect(last.isStopped == false)
     }
 
     // A1: When in-flight build completes but pending is passthrough,
     // the original renderer is discarded and no new build is started.
     @Test("Build with pending passthrough discards renderer and stops")
-    func buildCompletionPendingPassthroughDiscards() async {
+    func buildCompletionPendingPassthroughDiscards() async throws {
         let tracker = RendererTracker()
         let q = makeBuildQueue()
-        let engine = makeEngine(tracker: tracker, queue: q, delay: 0.05)
+        let gate = BuildGate()
+        let engine = makeEngine(tracker: tracker, queue: q, gate: gate)
 
         engine.apply(volume: 0.5, targetID: "t1", audioObjectIDs: [1])
-        // Before build completes, queue passthrough (1.0) as pending
-        engine.apply(volume: 0.5, targetID: "t1", audioObjectIDs: [1]) // puts in pending
-        // Actually to get into pending we need to call during the build; apply again:
-        engine.apply(volume: 1.0, targetID: "t1", audioObjectIDs: [1]) // passthrough
+        gate.waitUntilEntered()
 
         // The passthrough apply calls stop(targetID:) which removes the token.
         // The in-flight build completion will see token mismatch and stop the renderer.
-        let built = await waitFor(timeout: 2.0) { tracker.buildCount >= 1 }
+        engine.apply(volume: 1.0, targetID: "t1", audioObjectIDs: [1])
+        gate.open()
+
+        let built = await TestHelpers.eventually { tracker.buildCount >= 1 }
         #expect(built)
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 50_000_000)
-        guard let r = tracker.last else { return }
+        let r = try #require(tracker.last)
         // Renderer should be stopped since passthrough cancelled the build
-        let stopped = await waitFor(timeout: 2.0) { r.isStopped }
+        let stopped = await TestHelpers.eventually { r.isStopped }
         #expect(stopped)
     }
 
     // A1: stopAll during in-flight build clears tokens and pending,
     // and when build completes the renderer is immediately stopped.
-    // J2g: drive the fake factory with a gate so the build is deterministically in flight,
-    // and make the assertion unconditional.
     @Test("stopAll during in-flight build cleans up correctly")
     func stopAllDuringBuild() async {
         let tracker = RendererTracker()
