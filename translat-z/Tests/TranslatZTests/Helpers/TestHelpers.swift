@@ -17,6 +17,31 @@ enum TestHelpers {
         image.unlockFocus()
         return image
     }
+
+    static func makePNGImage(width: Int = 10, height: Int = 10) -> NSImage {
+        let image = NSImage(size: NSSize(width: width, height: height))
+        image.lockFocus()
+        NSColor.red.setFill()
+        NSRect(x: 0, y: 0, width: width, height: height).fill()
+        image.unlockFocus()
+        return image
+    }
+
+    @discardableResult
+    @MainActor
+    static func waitUntil(
+        timeout: TimeInterval = 3.0,
+        _ condition: () -> Bool
+    ) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() {
+                return true
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
+        return condition()
+    }
 }
 
 extension NSImage {
