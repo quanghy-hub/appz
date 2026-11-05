@@ -16,6 +16,8 @@ final class ClipboardHistoryDiskStore: @unchecked Sendable {
     private let ioQueue = DispatchQueue(label: "com.best.translatz.clipboardhistory.io", qos: .utility)
     private let pendingLock = NSLock()
     private var pendingImageData: [String: Data] = [:]
+    private var isQueueSuspended = false
+    var simulateImageWriteFailure = false
 
     init(storageDirectory: URL? = nil, fileManager: FileManager = .default) {
         self.fileManager = fileManager
@@ -34,6 +36,31 @@ final class ClipboardHistoryDiskStore: @unchecked Sendable {
 
     func waitForWriteToComplete() {
         ioQueue.sync {}
+    }
+
+    func suspendIOQueueForTesting() {
+        pendingLock.lock()
+        defer { pendingLock.unlock() }
+        guard !isQueueSuspended else { return }
+        ioQueue.suspend()
+        isQueueSuspended = true
+    }
+
+    func resumeIOQueueForTesting() {
+        pendingLock.lock()
+        defer { pendingLock.unlock() }
+        guard isQueueSuspended else { return }
+        ioQueue.resume()
+        isQueueSuspended = false
+    }
+
+    deinit {
+        pendingLock.lock()
+        if isQueueSuspended {
+            ioQueue.resume()
+            isQueueSuspended = false
+        }
+        pendingLock.unlock()
     }
 
     func createDirectories() -> ClipboardHistoryPersistenceIssue? {
@@ -186,6 +213,9 @@ final class ClipboardHistoryDiskStore: @unchecked Sendable {
             }
 
             do {
+                if simulateImageWriteFailure {
+                    throw CocoaError(.fileWriteNoPermission)
+                }
                 try data.write(to: url, options: .atomic)
                 try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
                 pendingLock.lock()
