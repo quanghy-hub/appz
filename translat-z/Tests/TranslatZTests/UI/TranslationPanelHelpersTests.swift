@@ -53,9 +53,7 @@ final class TranslationPanelHelpersTests: XCTestCase {
         let tracker = TranslationPanelCopiedState()
         tracker.markCopied(
             delay: 10.0,
-            customSleep: { _ in
-                try await Task.sleep(nanoseconds: 1_000_000_000)
-            }
+            customSleep: { _ in } // no-op: task is cancelled before it yields; @MainActor ensures no race
         )
 
         XCTAssertTrue(tracker.isCopied)
