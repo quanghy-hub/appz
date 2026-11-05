@@ -23,10 +23,24 @@ struct AudioMixerItem: Identifiable, Hashable {
         abs(volume - 1) < 0.005
     }
 
+    /// Map from bundle identifier to browser display name used in displayTitle.
+    private static let browserDisplayNames: [String: String] = [
+        "com.apple.Safari": "Safari",
+        "com.google.Chrome": "Chrome",
+        "com.google.Chrome.canary": "Chrome Canary",
+        "com.microsoft.edgemac": "Edge",
+        "com.brave.Browser": "Brave",
+        "company.thebrowser.Browser": "Arc",
+        "com.vivaldi.Vivaldi": "Vivaldi",
+        "com.operasoftware.Opera": "Opera",
+        "net.imput.helium": "Helium",
+        "org.chromium.Chromium": "Chromium"
+    ]
+
     /// Display title optimized for menu presentation
     var displayTitle: String {
         if kind == .browserTab, let bundleIdentifier {
-            return bundleIdentifier == "com.apple.Safari" ? "Safari" : "Chrome"
+            return Self.browserDisplayNames[bundleIdentifier] ?? "Browser"
         }
         return title
     }

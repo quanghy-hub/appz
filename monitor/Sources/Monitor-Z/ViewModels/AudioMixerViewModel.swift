@@ -10,10 +10,12 @@ final class AudioMixerViewModel: ObservableObject {
     let audioSessionCatalog: any AudioSessionProviding
     private var audioCommitTasks: [AudioMixerItem.ID: Task<Void, Never>] = [:]
     /// Debounce interval for slider volume commits to avoid CoreAudio thrashing
-    private let commitDebounceNanoseconds: UInt64 = 150_000_000
+    let commitDebounceNanoseconds: UInt64
+    private var didStop = false
 
-    init(audioSessionCatalog: any AudioSessionProviding) {
+    init(audioSessionCatalog: any AudioSessionProviding, commitDebounceNanoseconds: UInt64 = 150_000_000) {
         self.audioSessionCatalog = audioSessionCatalog
+        self.commitDebounceNanoseconds = commitDebounceNanoseconds
     }
 
     func refreshAudioMixer() {
@@ -37,8 +39,7 @@ final class AudioMixerViewModel: ObservableObject {
     }
 
     func setAudioVolume(_ volume: Double, for itemID: AudioMixerItem.ID, commitImmediately: Bool = false) {
-        // Optimistic update with rollback tracking
-        let previousVolume: Double? = audioMixerItems.first(where: { $0.id == itemID })?.volume
+        // Optimistic update
         if let index = audioMixerItems.firstIndex(where: { $0.id == itemID }) {
             audioMixerItems[index].volume = volume
         }
@@ -46,10 +47,11 @@ final class AudioMixerViewModel: ObservableObject {
         audioCommitTasks[itemID]?.cancel()
 
         let catalog = audioSessionCatalog
+        let debounce = commitDebounceNanoseconds
         audioCommitTasks[itemID] = Task { @MainActor [weak self] in
             if !commitImmediately {
                 do {
-                    try await Task.sleep(nanoseconds: self?.commitDebounceNanoseconds ?? 150_000_000)
+                    try await Task.sleep(nanoseconds: debounce)
                 } catch {
                     return
                 }
@@ -59,8 +61,6 @@ final class AudioMixerViewModel: ObservableObject {
             await catalog.setVolume(volume, for: item)
             // Clean up completed task to prevent accumulation
             audioCommitTasks.removeValue(forKey: itemID)
-            // Rollback on failure is handled implicitly by next refresh; explicit failure logging in catalog
-            _ = previousVolume
         }
     }
 
@@ -70,17 +70,20 @@ final class AudioMixerViewModel: ObservableObject {
             task.cancel()
         }
         audioCommitTasks.removeAll()
+        guard !didStop else { return }
+        didStop = true
         let catalog = audioSessionCatalog
         Task { await catalog.stop() }
     }
 
-    deinit {
-        let tasks = audioCommitTasks
-        let catalog = audioSessionCatalog
-        for task in tasks.values {
+    isolated deinit {
+        for task in audioCommitTasks.values {
             task.cancel()
         }
-        // Cannot await in deinit; fire-and-forget with lifecycle awareness
+        audioCommitTasks.removeAll()
+        guard !didStop else { return }
+        didStop = true
+        let catalog = audioSessionCatalog
         Task { await catalog.stop() }
     }
 }

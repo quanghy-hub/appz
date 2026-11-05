@@ -14,8 +14,8 @@ final class AudioVolumePreferenceStore {
         return clamp(defaults.double(forKey: key), maxVolume: maxVolume)
     }
 
-    func setVolume(_ volume: Double, for targetID: String) {
-        defaults.set(clamp(volume, maxVolume: ProcessVolumeEngine.maxVolume), forKey: keyPrefix + targetID)
+    func setVolume(_ volume: Double, for targetID: String, maxVolume: Double = ProcessVolumeEngine.maxVolume) {
+        defaults.set(clamp(volume, maxVolume: maxVolume), forKey: keyPrefix + targetID)
     }
 
     private func clamp(_ value: Double, maxVolume: Double) -> Double {

@@ -22,8 +22,24 @@ struct AudioMixerItemExtendedTests {
         #expect(tab.displayTitle == "Safari")
         tab = makeItem(kind: .browserTab, title: "YouTube", bundleID: "com.google.Chrome")
         #expect(tab.displayTitle == "Chrome")
-        tab = makeItem(kind: .browserTab, title: "YouTube", bundleID: "com.example.other")
-        #expect(tab.displayTitle == "Chrome") // fallback to Chrome for non-Safari
+        tab = makeItem(kind: .browserTab, title: "YouTube", bundleID: "com.google.Chrome.canary")
+        #expect(tab.displayTitle == "Chrome Canary")
+        tab = makeItem(kind: .browserTab, title: "YouTube", bundleID: "com.microsoft.edgemac")
+        #expect(tab.displayTitle == "Edge")
+        tab = makeItem(kind: .browserTab, title: "YouTube", bundleID: "com.brave.Browser")
+        #expect(tab.displayTitle == "Brave")
+        tab = makeItem(kind: .browserTab, title: "YouTube", bundleID: "company.thebrowser.Browser")
+        #expect(tab.displayTitle == "Arc")
+        tab = makeItem(kind: .browserTab, title: "YouTube", bundleID: "com.vivaldi.Vivaldi")
+        #expect(tab.displayTitle == "Vivaldi")
+        tab = makeItem(kind: .browserTab, title: "YouTube", bundleID: "com.operasoftware.Opera")
+        #expect(tab.displayTitle == "Opera")
+        tab = makeItem(kind: .browserTab, title: "YouTube", bundleID: "net.imput.helium")
+        #expect(tab.displayTitle == "Helium")
+        tab = makeItem(kind: .browserTab, title: "YouTube", bundleID: "org.chromium.Chromium")
+        #expect(tab.displayTitle == "Chromium")
+        tab = makeItem(kind: .browserTab, title: "YouTube", bundleID: "com.example.unknownbrowser")
+        #expect(tab.displayTitle == "Browser") // unknown bundle id -> generic fallback
     }
 
     @Test("displayTitle for app")
