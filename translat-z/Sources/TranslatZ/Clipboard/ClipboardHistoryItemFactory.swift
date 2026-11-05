@@ -6,20 +6,22 @@ enum ClipboardHistoryItemFactory {
     static func normalizedText(_ rawText: String) -> String? {
         guard !rawText.isEmpty else { return nil }
 
-        var text = rawText
-        if text.count > 50000 {
-            text = String(text.prefix(50000)) + "\n... (text truncated)"
+        if rawText.count > 50000 {
+            return String(rawText.prefix(50000))
         }
 
-        return text
+        return rawText
     }
 
-    static func textItem(text: String, origin: ClipboardHistoryOrigin) -> ClipboardHistoryItem {
-        ClipboardHistoryItem(
+    static func textItem(text rawText: String, origin: ClipboardHistoryOrigin, isTruncated: Bool? = nil) -> ClipboardHistoryItem {
+        let truncated = isTruncated ?? (rawText.count > 50000)
+        let text = rawText.count > 50000 ? String(rawText.prefix(50000)) : rawText
+        return ClipboardHistoryItem(
             id: UUID(),
             kind: .text,
             origin: origin,
             createdAt: Date(),
+            lastUsedAt: nil,
             preview: makeTextPreview(text),
             isPinned: false,
             text: text,
@@ -27,7 +29,8 @@ enum ClipboardHistoryItemFactory {
             imageWidth: nil,
             imageHeight: nil,
             filePath: nil,
-            contentHash: textHash(text, origin: origin)
+            contentHash: textHash(text, origin: origin),
+            isTruncated: truncated
         )
     }
 
@@ -38,6 +41,7 @@ enum ClipboardHistoryItemFactory {
             kind: .image,
             origin: nil,
             createdAt: Date(),
+            lastUsedAt: nil,
             preview: "Image \(Int(pixelSize.width))x\(Int(pixelSize.height))",
             isPinned: false,
             text: nil,
@@ -45,7 +49,8 @@ enum ClipboardHistoryItemFactory {
             imageWidth: pixelSize.width,
             imageHeight: pixelSize.height,
             filePath: nil,
-            contentHash: imageHash(data)
+            contentHash: imageHash(data),
+            isTruncated: false
         )
     }
 
@@ -56,6 +61,7 @@ enum ClipboardHistoryItemFactory {
             kind: isDirectory ? .folder : .file,
             origin: nil,
             createdAt: Date(),
+            lastUsedAt: nil,
             preview: displayName.isEmpty ? url.lastPathComponent : displayName,
             isPinned: false,
             text: nil,
@@ -63,7 +69,8 @@ enum ClipboardHistoryItemFactory {
             imageWidth: nil,
             imageHeight: nil,
             filePath: path,
-            contentHash: fileHash(path: path, isDirectory: isDirectory)
+            contentHash: fileHash(path: path, isDirectory: isDirectory),
+            isTruncated: false
         )
     }
 

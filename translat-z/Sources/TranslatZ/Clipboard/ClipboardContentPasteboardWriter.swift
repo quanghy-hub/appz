@@ -50,23 +50,59 @@ enum ClipboardContentPasteboardWriter {
             return nil
         }
 
+        let imageItems = contents.compactMap { content -> (NSImage, Data?)? in
+            if case let .image(image, data) = content {
+                return (image, data)
+            }
+            return nil
+        }
+
         if urlItems.count == contents.count {
             pasteboard.clearContents()
             return pasteboard.writeObjects(urlItems.map { $0 as NSURL })
         }
 
-        // Fallback: If mixed, collect all URLs (or write text as string if single text)
-        let mixedURLs = contents.compactMap { content -> URL? in
-            if case let .fileURL(url, _) = content {
-                return url
-            }
-            return nil
-        }
-        if !mixedURLs.isEmpty {
-            pasteboard.clearContents()
-            return pasteboard.writeObjects(mixedURLs.map { $0 as NSURL })
+        if imageItems.count == contents.count {
+            return false
         }
 
-        return false
+        let item = NSPasteboardItem()
+        var hasRepresentation = false
+
+        if !textItems.isEmpty {
+            let combinedText = textItems.joined(separator: "\n\n")
+            item.setString(combinedText, forType: .string)
+            hasRepresentation = true
+        }
+
+        if let firstImage = imageItems.first {
+            let pngData = firstImage.1 ?? firstImage.0.clipboardPNGData
+            if let pngData {
+                item.setData(pngData, forType: .png)
+                hasRepresentation = true
+            }
+            if let tiffData = firstImage.0.tiffRepresentation {
+                item.setData(tiffData, forType: .tiff)
+                hasRepresentation = true
+            }
+        }
+
+        if let firstURL = urlItems.first {
+            item.setString(firstURL.absoluteString, forType: .fileURL)
+            hasRepresentation = true
+        }
+
+        guard hasRepresentation else { return false }
+
+        pasteboard.clearContents()
+        if urlItems.count > 1 {
+            var objects: [NSPasteboardWriting] = [item]
+            for url in urlItems.dropFirst() {
+                objects.append(url as NSURL)
+            }
+            return pasteboard.writeObjects(objects)
+        } else {
+            return pasteboard.writeObjects([item])
+        }
     }
 }

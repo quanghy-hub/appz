@@ -14,6 +14,8 @@ final class ClipboardHistoryDiskStore: @unchecked Sendable {
     private let manifestURL: URL
     private let fileManager: FileManager
     private let ioQueue = DispatchQueue(label: "com.best.translatz.clipboardhistory.io", qos: .utility)
+    private let pendingLock = NSLock()
+    private var pendingImageData: [String: Data] = [:]
 
     init(storageDirectory: URL? = nil, fileManager: FileManager = .default) {
         self.fileManager = fileManager
@@ -37,6 +39,12 @@ final class ClipboardHistoryDiskStore: @unchecked Sendable {
     func createDirectories() -> ClipboardHistoryPersistenceIssue? {
         do {
             try fileManager.createDirectory(at: imageDirectory, withIntermediateDirectories: true)
+            try? fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: storageDirectory.path)
+            try? fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: imageDirectory.path)
+            var resourceValues = URLResourceValues()
+            resourceValues.isExcludedFromBackup = true
+            var url = storageDirectory
+            try? url.setResourceValues(resourceValues)
             return nil
         } catch {
             return .storageDirectoryUnavailable(error.localizedDescription)
@@ -80,9 +88,11 @@ final class ClipboardHistoryDiskStore: @unchecked Sendable {
         }
 
         let manifestURL = manifestURL
+        let fm = fileManager
         ioQueue.async {
             do {
                 try encodedData.write(to: manifestURL, options: .atomic)
+                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: manifestURL.path)
                 Task { @MainActor in
                     completion?(nil)
                 }
@@ -97,27 +107,111 @@ final class ClipboardHistoryDiskStore: @unchecked Sendable {
     }
 
     func image(for fileName: String) -> NSImage? {
-        NSImage(contentsOf: imageURL(for: fileName))
+        if let image = NSImage(contentsOf: imageURL(for: fileName)) {
+            return image
+        }
+        pendingLock.lock()
+        defer { pendingLock.unlock() }
+        if let data = pendingImageData[fileName] {
+            return NSImage(data: data)
+        }
+        return nil
     }
 
     func thumbnail(for fileName: String, maxPixelSize: CGFloat) -> NSImage? {
-        ClipboardImageThumbnailLoader.thumbnail(
+        if let thumb = ClipboardImageThumbnailLoader.thumbnail(
             at: imageURL(for: fileName),
             maxPixelSize: maxPixelSize
-        )
+        ) {
+            return thumb
+        }
+        pendingLock.lock()
+        defer { pendingLock.unlock() }
+        if let data = pendingImageData[fileName],
+           let image = NSImage(data: data)
+        {
+            return image
+        }
+        return nil
+    }
+
+    func loadThumbnailAsync(fileName: String, maxPixelSize: CGFloat, completion: @escaping @Sendable (NSImage?) -> Void) {
+        let url = imageURL(for: fileName)
+        ioQueue.async {
+            let image = ClipboardImageThumbnailLoader.thumbnail(
+                at: url,
+                maxPixelSize: maxPixelSize
+            )
+            completion(image)
+        }
     }
 
     func imageData(for fileName: String) -> Data? {
-        try? Data(contentsOf: imageURL(for: fileName))
+        if let data = try? Data(contentsOf: imageURL(for: fileName)) {
+            return data
+        }
+        pendingLock.lock()
+        defer { pendingLock.unlock() }
+        return pendingImageData[fileName]
     }
 
     func writeImageData(_ data: Data, fileName: String) throws {
         _ = createDirectories()
-        try data.write(to: imageURL(for: fileName), options: .atomic)
+        let url = imageURL(for: fileName)
+        try data.write(to: url, options: .atomic)
+        try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+
+    func writeImageDataAsync(
+        _ data: Data,
+        fileName: String,
+        completion: (@MainActor @Sendable (ClipboardHistoryPersistenceIssue?) -> Void)? = nil
+    ) {
+        pendingLock.lock()
+        pendingImageData[fileName] = data
+        pendingLock.unlock()
+
+        let url = imageURL(for: fileName)
+        let fm = fileManager
+        ioQueue.async { [weak self] in
+            guard let self else { return }
+            if let dirIssue = createDirectories() {
+                pendingLock.lock()
+                pendingImageData.removeValue(forKey: fileName)
+                pendingLock.unlock()
+                Task { @MainActor in
+                    completion?(dirIssue)
+                }
+                return
+            }
+
+            do {
+                try data.write(to: url, options: .atomic)
+                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+                pendingLock.lock()
+                pendingImageData.removeValue(forKey: fileName)
+                pendingLock.unlock()
+                Task { @MainActor in
+                    completion?(nil)
+                }
+            } catch {
+                pendingLock.lock()
+                pendingImageData.removeValue(forKey: fileName)
+                pendingLock.unlock()
+                Task { @MainActor in
+                    completion?(.storageDirectoryUnavailable(error.localizedDescription))
+                }
+            }
+        }
     }
 
     func imageExists(fileName: String) -> Bool {
-        fileManager.fileExists(atPath: imageURL(for: fileName).path)
+        if fileManager.fileExists(atPath: imageURL(for: fileName).path) {
+            return true
+        }
+        pendingLock.lock()
+        defer { pendingLock.unlock() }
+        return pendingImageData[fileName] != nil
     }
 
     func removeImageFile(fileName: String) -> ClipboardHistoryPersistenceIssue? {
@@ -139,8 +233,8 @@ final class ClipboardHistoryDiskStore: @unchecked Sendable {
 
     func cleanupOrphanedImages(validImageNames: Set<String>) {
         let imageDir = imageDirectory
+        let fm = fileManager
         ioQueue.async {
-            let fm = FileManager.default
             guard let enumerator = fm.enumerator(at: imageDir, includingPropertiesForKeys: nil) else { return }
             for case let fileURL as URL in enumerator {
                 let fileName = fileURL.lastPathComponent
@@ -155,6 +249,8 @@ final class ClipboardHistoryDiskStore: @unchecked Sendable {
         let formatter = ISO8601DateFormatter()
         let timestamp = formatter.string(from: Date()).replacingOccurrences(of: ":", with: "-")
         let backupURL = storageDirectory.appendingPathComponent("manifest.corrupt-\(timestamp).json")
-        try? fileManager.copyItem(at: manifestURL, to: backupURL)
+        guard let data = try? Data(contentsOf: manifestURL) else { return }
+        try? data.write(to: backupURL, options: .atomic)
+        try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backupURL.path)
     }
 }
