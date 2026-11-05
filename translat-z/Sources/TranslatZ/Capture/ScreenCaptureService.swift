@@ -1,7 +1,7 @@
 import AppKit
 
 public typealias ScreenCaptureContentRunner = ([String], URL) async -> Data?
-public typealias ScreenCapturePermissionChecker = () -> Bool
+public typealias ScreenCapturePermissionChecker = () -> ScreenCapturePermission.Decision
 public typealias ScreenCapturePermissionDeniedHandler = @MainActor () -> Void
 
 @MainActor
@@ -14,12 +14,24 @@ public final class ScreenCaptureService {
 
     public init(
         contentRunner: @escaping ScreenCaptureContentRunner = ScreenCaptureService.runScreencapture(arguments:temporaryURL:),
-        permissionChecker: @escaping ScreenCapturePermissionChecker = ScreenCapturePermission.requestAccessIfNeeded,
+        permissionChecker: @escaping ScreenCapturePermissionChecker = { ScreenCapturePermission.checkAccess() },
         onPermissionDenied: ScreenCapturePermissionDeniedHandler? = { PermissionWindowController.shared.show() }
     ) {
         self.contentRunner = contentRunner
         self.permissionChecker = permissionChecker
         self.onPermissionDenied = onPermissionDenied
+    }
+
+    public convenience init(
+        contentRunner: @escaping ScreenCaptureContentRunner = ScreenCaptureService.runScreencapture(arguments:temporaryURL:),
+        permissionChecker: @escaping () -> Bool,
+        onPermissionDenied: ScreenCapturePermissionDeniedHandler? = { PermissionWindowController.shared.show() }
+    ) {
+        self.init(
+            contentRunner: contentRunner,
+            permissionChecker: { permissionChecker() ? .proceed : .denied },
+            onPermissionDenied: onPermissionDenied
+        )
     }
 
     public func captureScreenRegionImage() async -> NSImage? {
@@ -43,7 +55,13 @@ public final class ScreenCaptureService {
     public static let windowContentOptions = ["-i", "-w", "-x"]
 
     private func captureContent(prefix: String, options: [String]) async -> (image: NSImage, data: Data?)? {
-        guard permissionChecker() else {
+        let decision = permissionChecker()
+        switch decision {
+        case .proceed:
+            break
+        case .promptShownWaitForUser:
+            return nil
+        case .denied:
             print("[TranslatZ] ScreenCapture permission denied — opening permission modal")
             await MainActor.run {
                 onPermissionDenied?()
@@ -75,23 +93,34 @@ public final class ScreenCaptureService {
         }
 
         cancellationMonitor.start()
-        return await withCheckedContinuation { continuation in
-            process.terminationHandler = { process in
-                let data = process.terminationStatus == 0 ? try? Data(contentsOf: temporaryURL) : nil
-                try? FileManager.default.removeItem(at: temporaryURL)
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                process.terminationHandler = { process in
+                    let data = process.terminationStatus == 0 ? try? Data(contentsOf: temporaryURL) : nil
+                    try? FileManager.default.removeItem(at: temporaryURL)
 
-                Task { @MainActor in
-                    cancellationMonitor.stop()
-                    continuation.resume(returning: data)
+                    Task { @MainActor in
+                        cancellationMonitor.stop()
+                        continuation.resume(returning: data)
+                    }
+                }
+
+                do {
+                    try process.run()
+                } catch {
+                    try? FileManager.default.removeItem(at: temporaryURL)
+                    Task { @MainActor in
+                        cancellationMonitor.stop()
+                    }
+                    continuation.resume(returning: nil)
                 }
             }
-
-            do {
-                try process.run()
-            } catch {
-                try? FileManager.default.removeItem(at: temporaryURL)
+        } onCancel: {
+            if process.isRunning {
+                process.terminate()
+            }
+            Task { @MainActor in
                 cancellationMonitor.stop()
-                continuation.resume(returning: nil)
             }
         }
     }
