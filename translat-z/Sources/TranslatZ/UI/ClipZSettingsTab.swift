@@ -95,8 +95,8 @@ struct ClipZSettingsTab: View {
                     AppzSettingsDivider()
 
                     AppzSettingsRow(
-                        title: "Bỏ qua nội dung từ trình quản lý mật khẩu",
-                        subtitle: "Những mục này không bao giờ được lưu vào lịch sử."
+                        title: String(localized: "ignore-concealed-title", defaultValue: "Bỏ qua nội dung từ trình quản lý mật khẩu"),
+                        subtitle: String(localized: "ignore-concealed-subtitle", defaultValue: "Những mục này không bao giờ được lưu vào lịch sử.")
                     ) {
                         Toggle("", isOn: $appSettings.ignoreConcealedClipboardItems)
                             .labelsHidden()

@@ -74,9 +74,10 @@ public enum SettingsLogic {
         if trimmed == "off" {
             return 0
         }
-        let cleaned = trimmed.replacingOccurrences(of: "s", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let num = Double(cleaned), !num.isNaN, !num.isInfinite else { return nil }
+        let stripped = trimmed.hasSuffix("s") ? String(trimmed.dropLast()) : trimmed
+        let cleaned = stripped.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty, cleaned.allSatisfy({ $0.isNumber || $0 == "." || $0 == "-" }), let num = Double(cleaned), !num.isNaN,
+              !num.isInfinite else { return nil }
         return clampAutoHideSeconds(num)
     }
 
