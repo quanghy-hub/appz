@@ -16,6 +16,19 @@ public final class ClipboardHistoryStore: ObservableObject {
         diskStore.waitForWriteToComplete()
     }
 
+    func suspendIOQueueForTesting() {
+        diskStore.suspendIOQueueForTesting()
+    }
+
+    func resumeIOQueueForTesting() {
+        diskStore.resumeIOQueueForTesting()
+    }
+
+    var simulateImageWriteFailureForTesting: Bool {
+        get { diskStore.simulateImageWriteFailure }
+        set { diskStore.simulateImageWriteFailure = newValue }
+    }
+
     public init(limit: Int = 100, storageDirectory: URL? = nil, fileManager: FileManager = .default) {
         self.limit = max(1, limit)
         thumbnailCache.countLimit = 100
@@ -202,15 +215,21 @@ private extension ClipboardHistoryStore {
 
         let fileName = "\(UUID().uuidString).png"
 
-        items.insert(ClipboardHistoryItemFactory.imageItem(image: image, data: data, fileName: fileName), at: 0)
+        let newItem = ClipboardHistoryItemFactory.imageItem(image: image, data: data, fileName: fileName)
+        let itemID = newItem.id
+
+        items.insert(newItem, at: 0)
         let removedItems = enforceLimit()
         save { [weak self] in
             self?.removeImageFiles(for: removedItems)
         }
 
         diskStore.writeImageDataAsync(data, fileName: fileName) { [weak self] issue in
+            guard let self else { return }
             if let issue {
-                self?.persistenceIssue = issue
+                persistenceIssue = issue
+                items.removeAll { $0.id == itemID }
+                save()
             }
         }
     }
@@ -286,6 +305,7 @@ private extension ClipboardHistoryStore {
     }
 
     func load() {
+        var didDropItems = false
         switch diskStore.loadManifest() {
         case .missing:
             return
@@ -301,13 +321,16 @@ private extension ClipboardHistoryStore {
                 guard let imageFileName = item.imageFileName else { return false }
                 return diskStore.imageExists(fileName: imageFileName)
             }
+            didDropItems = items.count < decoded.count
             let validImageNames = Set(items.compactMap(\.imageFileName))
             diskStore.cleanupOrphanedImages(validImageNames: validImageNames)
         }
 
         let removedItems = enforceLimit()
-        save { [weak self] in
-            self?.removeImageFiles(for: removedItems)
+        if didDropItems || !removedItems.isEmpty {
+            save { [weak self] in
+                self?.removeImageFiles(for: removedItems)
+            }
         }
     }
 
