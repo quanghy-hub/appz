@@ -46,6 +46,7 @@ final class ClipboardDiskStoreSecurityAndAtomicTests: XCTestCase {
 
         let diskStore = ClipboardHistoryDiskStore(storageDirectory: storageDir)
         let result = diskStore.loadManifest()
+        diskStore.waitForWriteToComplete()
 
         guard case .corrupt = result else {
             XCTFail("Expected corrupt result")

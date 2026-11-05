@@ -46,13 +46,17 @@ final class LiveScreencaptureProcess: ScreencaptureProcessHandle, @unchecked Sen
     }
 
     func run() throws {
-        process.terminationHandler = { [weak self] p in
-            self?._terminationHandler?(p.terminationStatus)
+        lock.lock()
+        let handler = _terminationHandler
+        lock.unlock()
+        process.terminationHandler = { p in
+            handler?(p.terminationStatus)
         }
         try process.run()
     }
 
     func terminate() {
+        guard process.isRunning else { return }
         process.terminate()
     }
 }

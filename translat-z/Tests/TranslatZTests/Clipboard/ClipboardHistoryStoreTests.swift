@@ -100,6 +100,7 @@ final class ClipboardHistoryStoreTests: XCTestCase {
         try? "{ invalid json".write(to: manifestURL, atomically: true, encoding: .utf8)
 
         let store = ClipboardHistoryStore(limit: 100, storageDirectory: directory)
+        store.waitForWriteToComplete()
         let files = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
 
         XCTAssertTrue(store.items.isEmpty)

@@ -14,8 +14,15 @@ enum ClipboardHistoryItemFactory {
     }
 
     static func textItem(text rawText: String, origin: ClipboardHistoryOrigin, isTruncated: Bool? = nil) -> ClipboardHistoryItem {
-        let truncated = isTruncated ?? (rawText.count > 50000)
-        let text = rawText.count > 50000 ? String(rawText.prefix(50000)) : rawText
+        let text: String
+        let truncated: Bool
+        if let isTruncated {
+            text = rawText
+            truncated = isTruncated
+        } else {
+            text = normalizedText(rawText) ?? rawText
+            truncated = rawText.count > 50000
+        }
         return ClipboardHistoryItem(
             id: UUID(),
             kind: .text,
