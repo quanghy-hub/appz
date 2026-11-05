@@ -41,7 +41,7 @@ final class ClipboardPanelAppKitViewLogicTests: XCTestCase {
             pasteTargetProcessIdentifier: 7777
         )
 
-        dummyImage = makePNGImage()
+        dummyImage = TestHelpers.makePNGImage()
     }
 
     override func tearDown() {
@@ -58,26 +58,6 @@ final class ClipboardPanelAppKitViewLogicTests: XCTestCase {
         try? FileManager.default.removeItem(at: tempDirectory)
         ClipboardPanel.onRequestTranslation = nil
         super.tearDown()
-    }
-
-    /// Create an NSImage that actually has PNG data (needed for store.add(.image))
-    private func makePNGImage(width: Int = 10, height: Int = 10) -> NSImage {
-        let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil,
-            pixelsWide: width,
-            pixelsHigh: height,
-            bitsPerSample: 8,
-            samplesPerPixel: 4,
-            hasAlpha: true,
-            isPlanar: false,
-            colorSpaceName: .deviceRGB,
-            bytesPerRow: 0,
-            bitsPerPixel: 0
-        )!
-        let data = rep.representation(using: .png, properties: [:])!
-        let image = NSImage(size: NSSize(width: width, height: height))
-        image.addRepresentation(NSBitmapImageRep(data: data)!)
-        return image
     }
 
     private func makeView() -> ClipboardPanelView {
@@ -258,22 +238,20 @@ final class ClipboardPanelAppKitViewLogicTests: XCTestCase {
         XCTAssertNil(viewedURLs)
     }
 
-    func testRunOCRForItem() async throws {
+    func testRunOCRForItem() throws {
         let view = makeView()
         store.add(.image(dummyImage, nil))
         store.waitForWriteToComplete()
         let imageItem = try XCTUnwrap(store.items.first(where: { $0.kind == .image }))
 
-        let expectation = expectation(description: "OCR item runs and saves text")
         view.runOCR(for: imageItem, recognizer: { _ in "Recognized from Item" })
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            XCTAssertNil(self.panelState.activeOCRItemID)
-            XCTAssertEqual(self.testPasteboard.string(forType: .string), "Recognized from Item")
-            expectation.fulfill()
+        let done = TestHelpers.waitUntil {
+            self.panelState.activeOCRItemID == nil && self.testPasteboard.string(forType: .string) == "Recognized from Item"
         }
-
-        await fulfillment(of: [expectation], timeout: 0.15)
+        XCTAssertTrue(done, "OCR item should finish and save recognized text")
+        XCTAssertNil(panelState.activeOCRItemID)
+        XCTAssertEqual(testPasteboard.string(forType: .string), "Recognized from Item")
     }
 
     func testPreviewItem() throws {

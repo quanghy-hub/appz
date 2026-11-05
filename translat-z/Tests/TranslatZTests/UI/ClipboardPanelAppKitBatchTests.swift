@@ -38,7 +38,7 @@ final class ClipboardPanelAppKitBatchTests: XCTestCase {
             pasteTargetProcessIdentifier: 4321
         )
 
-        dummyImage = makePNGImage()
+        dummyImage = TestHelpers.makePNGImage()
     }
 
     override func tearDown() {
@@ -64,25 +64,6 @@ final class ClipboardPanelAppKitBatchTests: XCTestCase {
             panel: panel,
             state: panelState
         )
-    }
-
-    private func makePNGImage(width: Int = 10, height: Int = 10) -> NSImage {
-        let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil,
-            pixelsWide: width,
-            pixelsHigh: height,
-            bitsPerSample: 8,
-            samplesPerPixel: 4,
-            hasAlpha: true,
-            isPlanar: false,
-            colorSpaceName: .deviceRGB,
-            bytesPerRow: 0,
-            bitsPerPixel: 0
-        )!
-        let data = rep.representation(using: .png, properties: [:])!
-        let image = NSImage(size: NSSize(width: width, height: height))
-        image.addRepresentation(NSBitmapImageRep(data: data)!)
-        return image
     }
 
     // MARK: - ClipboardPanelBatchPaste Tests
@@ -190,7 +171,7 @@ final class ClipboardPanelAppKitBatchTests: XCTestCase {
         XCTAssertEqual(sequentialPastedPairs?.count, 2)
     }
 
-    func testPasteSequentiallyExecution() async {
+    func testPasteSequentiallyExecution() {
         let view = makeView()
         store.add(.text("Sequential 1"))
         store.add(.image(dummyImage, nil))
@@ -213,8 +194,6 @@ final class ClipboardPanelAppKitBatchTests: XCTestCase {
             (item2, .image(dummyImage, nil))
         ]
 
-        let expectation = expectation(description: "sequential paste completes")
-
         view.pasteSequentially(
             pairs,
             pasteSimulator: {
@@ -228,14 +207,13 @@ final class ClipboardPanelAppKitBatchTests: XCTestCase {
             }
         )
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            XCTAssertTrue(activated)
-            XCTAssertEqual(pasteCount, 2)
-            XCTAssertTrue(self.panelState.selectedItemIDs.isEmpty)
-            XCTAssertNil(self.panelState.pendingPasteItemID)
-            expectation.fulfill()
+        let done = TestHelpers.waitUntil {
+            pasteCount == 2 && self.panelState.pendingPasteItemID == nil
         }
-
-        await fulfillment(of: [expectation], timeout: 0.15)
+        XCTAssertTrue(done, "Sequential paste should complete")
+        XCTAssertTrue(activated)
+        XCTAssertEqual(pasteCount, 2)
+        XCTAssertTrue(panelState.selectedItemIDs.isEmpty)
+        XCTAssertNil(panelState.pendingPasteItemID)
     }
 }
