@@ -1,5 +1,4 @@
 import Foundation
-@testable import TranslatZ
 
 @MainActor
 final class MockTranslationEngine: TranslationEngine {

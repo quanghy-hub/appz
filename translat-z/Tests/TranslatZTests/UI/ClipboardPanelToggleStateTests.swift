@@ -1,5 +1,4 @@
 import AppKit
-@testable import TranslatZ
 import XCTest
 
 final class ClipboardPanelToggleStateTests: XCTestCase {

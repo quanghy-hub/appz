@@ -50,7 +50,7 @@ public class SelectionManager {
     }
 
     public static func captureSelectedText(
-        pasteboard: NSPasteboard = .general,
+        pasteboard: NSPasteboard = .appGeneral,
         sourceProcessIdentifier: (@MainActor () -> pid_t?)? = nil,
         accessibilityCapture: (@MainActor () -> AccessibilityTextSelection?)? = nil,
         copySimulator: (@MainActor () -> Void)? = nil,
@@ -74,7 +74,7 @@ public class SelectionManager {
     }
 
     public static func captureSelection(
-        pasteboard: NSPasteboard = .general,
+        pasteboard: NSPasteboard = .appGeneral,
         sourceProcessIdentifier: (@MainActor () -> pid_t?)? = nil,
         accessibilityCapture: (@MainActor () -> AccessibilityTextSelection?)? = nil,
         copySimulator: (@MainActor () -> Void)? = nil,
@@ -171,7 +171,7 @@ public class SelectionManager {
     public static func pasteText(
         _ text: String,
         into processIdentifier: pid_t?,
-        pasteboard: NSPasteboard = .general,
+        pasteboard: NSPasteboard = .appGeneral,
         activator: (@MainActor (NSRunningApplication) -> Void)? = nil,
         pasteSimulator: (@MainActor () -> Void)? = nil,
         asyncScheduler: (@MainActor (TimeInterval, @escaping () -> Void) -> Void)? = nil
@@ -242,12 +242,12 @@ public class SelectionManager {
         }
     }
 
-    public static func copyText(_ text: String, pasteboard: NSPasteboard = .general) {
+    public static func copyText(_ text: String, pasteboard: NSPasteboard = .appGeneral) {
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
     }
 
-    public static func copyImage(_ image: NSImage, data: Data?, pasteboard: NSPasteboard = .general) {
+    public static func copyImage(_ image: NSImage, data: Data?, pasteboard: NSPasteboard = .appGeneral) {
         pasteboard.clearContents()
         if let data {
             pasteboard.setData(data, forType: .png)

@@ -24,6 +24,10 @@ final class ClipboardHistoryDiskStore: @unchecked Sendable {
 
         if let storageDirectory {
             self.storageDirectory = storageDirectory
+        } else if RuntimeEnvironment.isRunningUnderXCTest {
+            // Safety net: a test that forgets to pass a storage directory must never touch the user's real history.
+            self.storageDirectory = fileManager.temporaryDirectory
+                .appendingPathComponent("TranslatZ-xctest-\(ProcessInfo.processInfo.processIdentifier)/ClipboardHistory", isDirectory: true)
         } else {
             let baseURL = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? fileManager.temporaryDirectory

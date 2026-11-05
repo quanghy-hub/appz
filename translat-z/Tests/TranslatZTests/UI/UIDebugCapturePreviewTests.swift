@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-@testable import TranslatZ
 import XCTest
 
 @MainActor

@@ -1,6 +1,5 @@
 import Foundation
 import NaturalLanguage
-@testable import TranslatZ
 import XCTest
 
 final class LanguageDetectorTests: XCTestCase {

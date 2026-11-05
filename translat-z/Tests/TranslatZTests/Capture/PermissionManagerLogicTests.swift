@@ -1,6 +1,5 @@
 import AppKit
 import AppzPermissions
-@testable import TranslatZ
 import XCTest
 
 private struct MockChecker: PermissionChecking {

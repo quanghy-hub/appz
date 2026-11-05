@@ -224,7 +224,7 @@ struct FlatPanelView: View {
     }
 
     private func copyTranslation() {
-        let pasteboard = NSPasteboard.general
+        let pasteboard = NSPasteboard.appGeneral
         pasteboard.clearContents()
         pasteboard.setString(translatedText, forType: .string)
 

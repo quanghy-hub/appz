@@ -1,5 +1,4 @@
 import AppzHotKey
-@testable import TranslatZ
 import XCTest
 
 final class AppHotKeyRegistrationPlanTests: XCTestCase {

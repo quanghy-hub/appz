@@ -1,6 +1,5 @@
 import AppKit
 import ApplicationServices
-@testable import TranslatZ
 import XCTest
 
 @MainActor

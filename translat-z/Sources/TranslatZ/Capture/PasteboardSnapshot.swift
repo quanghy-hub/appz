@@ -4,7 +4,7 @@ struct PasteboardSnapshot {
     private let pasteboard: NSPasteboard
     private let items: [NSPasteboardItem]
 
-    init(pasteboard: NSPasteboard = .general) {
+    init(pasteboard: NSPasteboard = .appGeneral) {
         self.pasteboard = pasteboard
         items = pasteboard.pasteboardItems?.map(Self.copyItem) ?? []
     }

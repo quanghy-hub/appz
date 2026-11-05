@@ -175,7 +175,7 @@ private struct ClipboardPreviewPanelView: View {
     }
 
     private func copyContent() {
-        let pasteboard = NSPasteboard.general
+        let pasteboard = NSPasteboard.appGeneral
         pasteboard.clearContents()
 
         switch content {

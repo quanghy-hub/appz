@@ -1,7 +1,7 @@
 import AppKit
 
 enum ClipboardContentPasteboardWriter {
-    static func write(_ content: ClipboardContent, to pasteboard: NSPasteboard = .general) {
+    static func write(_ content: ClipboardContent, to pasteboard: NSPasteboard = .appGeneral) {
         pasteboard.clearContents()
 
         switch content {
@@ -23,7 +23,7 @@ enum ClipboardContentPasteboardWriter {
     }
 
     @discardableResult
-    static func write(_ contents: [ClipboardContent], to pasteboard: NSPasteboard = .general) -> Bool {
+    static func write(_ contents: [ClipboardContent], to pasteboard: NSPasteboard = .appGeneral) -> Bool {
         guard !contents.isEmpty else { return false }
         if contents.count == 1 {
             write(contents[0], to: pasteboard)

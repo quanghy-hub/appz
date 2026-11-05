@@ -1,5 +1,4 @@
 import Foundation
-@testable import TranslatZ
 import XCTest
 
 final class ClipboardPrivacySettingTests: XCTestCase {

@@ -1,6 +1,5 @@
 import Foundation
 import Security
-@testable import TranslatZ
 
 final class InMemorySecretBackend: SecretBackend, @unchecked Sendable {
     private let lock = NSLock()

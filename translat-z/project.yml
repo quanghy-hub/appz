@@ -37,11 +37,27 @@ targets:
     type: bundle.unit-test
     platform: macOS
     deploymentTarget: "14.0"
+    # Không dùng TEST_HOST: nếu test chạy trong chính TranslatZ.app thì app thật khởi động
+    # (hotkey, theo dõi clipboard, lịch sử Clipz thật) và test có thể ghi đè dữ liệu của người dùng.
+    # Nguồn app được biên dịch thẳng vào bundle test (giống TapMouse), trừ điểm vào của app.
     sources:
       - path: Tests/TranslatZTests
         name: TranslatZTests
+      - path: Sources/TranslatZ
+        name: TranslatZApp
+        excludes:
+          - Main.swift
+          - Info.plist
+          - Assets.xcassets
     dependencies:
-      - target: TranslatZ
+      - package: AppzKit
+        product: AppzPermissions
+      - package: AppzKit
+        product: AppzFoundation
+      - package: AppzKit
+        product: AppzUI
+      - package: AppzKit
+        product: AppzHotKey
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.best.TranslatZTests

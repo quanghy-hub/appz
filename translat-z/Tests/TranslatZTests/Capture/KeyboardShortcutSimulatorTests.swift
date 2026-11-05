@@ -1,5 +1,4 @@
 import ApplicationServices
-@testable import TranslatZ
 import XCTest
 
 final class KeyboardShortcutSimulatorTests: XCTestCase {

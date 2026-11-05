@@ -1,6 +1,5 @@
 import Foundation
 import Security
-@testable import TranslatZ
 import XCTest
 
 final class CredentialStoreTests: XCTestCase {

@@ -1,7 +1,6 @@
 import AppKit
 import AppzHotKey
 import Combine
-@testable import TranslatZ
 import XCTest
 
 @MainActor

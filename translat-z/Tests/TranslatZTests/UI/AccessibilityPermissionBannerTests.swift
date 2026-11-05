@@ -1,4 +1,3 @@
-@testable import TranslatZ
 import XCTest
 
 @MainActor

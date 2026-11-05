@@ -25,7 +25,7 @@ public class ClipboardManager: ObservableObject {
     public var shouldIgnoreConcealedItems: () -> Bool = { true }
     public var onNewItem: ((ClipboardContent) -> Void)?
 
-    public init(pasteboard: NSPasteboard = .general) {
+    public init(pasteboard: NSPasteboard = .appGeneral) {
         self.pasteboard = pasteboard
         lastChangeCount = pasteboard.changeCount
     }
