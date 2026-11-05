@@ -1,5 +1,19 @@
 import SwiftUI
 
+/// Converts a 0.0–1.0 usage fraction to a display percentage integer,
+/// clamped to 0...100 and using rounded() to avoid truncation bias.
+/// NaN and out-of-range inputs are clamped safely.
+func usageDisplayPercent(_ usage: Double) -> Int {
+    guard usage.isFinite else { return 0 }
+    return Int((usage * 100).rounded().clamped(to: 0 ... 100))
+}
+
+private extension Double {
+    func clamped(to range: ClosedRange<Double>) -> Double {
+        min(max(self, range.lowerBound), range.upperBound)
+    }
+}
+
 struct UsageBarPreview: View {
     let usage: Double
     let color: Color
@@ -31,7 +45,7 @@ struct UsageBarPreview: View {
             }
             .frame(minWidth: 60)
 
-            Text("\(Int(usage * 100))%\(suffix)")
+            Text("\(usageDisplayPercent(usage))%\(suffix)")
                 .font(.system(size: 10, weight: .medium, design: .monospaced))
                 .frame(width: suffix.isEmpty ? 34 : 48, alignment: .trailing)
         }

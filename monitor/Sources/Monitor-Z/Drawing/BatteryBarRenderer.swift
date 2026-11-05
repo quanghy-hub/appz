@@ -41,6 +41,10 @@ enum BatteryBarRenderer {
         }
     }
 
+    /// F2 NOTE: Intentionally different thresholds from MenuBarIconGenerator.drawVerticalBar.
+    /// Battery uses LOW-level thresholds: ≤10% = red, ≤20% = orange (warn when battery is depleted).
+    /// CPU/RAM bars use HIGH-usage thresholds (>90% red, >75% orange) to warn on overload.
+    /// The two semantics must NOT be merged into a shared function.
     private static func drawLevel(
         _ level: Double,
         in context: CGContext,
@@ -62,6 +66,7 @@ enum BatteryBarRenderer {
             width: barRect.width,
             height: fillHeight
         )
+        // LOW-battery thresholds: ≤10% → red, ≤20% → orange, else preferredColor
         let displayColor: NSColor = if level <= 0.1 {
             .systemRed
         } else if level <= 0.2 {
