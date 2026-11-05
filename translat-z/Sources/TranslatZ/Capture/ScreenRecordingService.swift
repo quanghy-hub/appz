@@ -34,7 +34,7 @@ public final class ScreenRecordingService {
 
     public init(
         fileManager: FileManager = .default,
-        processRunner: @escaping ScreenRecordingProcessRunner = ScreenRecordingService.runScreencapture(arguments:),
+        processRunner: @escaping ScreenRecordingProcessRunner = { await ScreenRecordingService.runScreencapture(arguments: $0) },
         dateProvider: @escaping () -> Date = Date.init
     ) {
         self.fileManager = fileManager
@@ -148,26 +148,27 @@ public final class ScreenRecordingService {
         ["-i", "-v", "-w", "-W", "-x", outputURL.path]
     }
 
-    public static func runScreencapture(arguments: [String]) async -> Int32 {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        process.arguments = arguments
+    public static func runScreencapture(
+        arguments: [String],
+        launcher: ScreencaptureProcessLaunching = ScreencaptureProcessLauncher.live
+    ) async -> Int32 {
+        var handle = launcher.makeProcess(arguments: arguments)
 
         return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                process.terminationHandler = { process in
-                    continuation.resume(returning: process.terminationStatus)
+            await withCheckedContinuation { (continuation: CheckedContinuation<Int32, Never>) in
+                handle.terminationHandler = { status in
+                    continuation.resume(returning: status)
                 }
 
                 do {
-                    try process.run()
+                    try handle.run()
                 } catch {
                     continuation.resume(returning: -1)
                 }
             }
         } onCancel: {
-            if process.isRunning {
-                process.terminate()
+            if handle.isRunning {
+                handle.terminate()
             }
         }
     }

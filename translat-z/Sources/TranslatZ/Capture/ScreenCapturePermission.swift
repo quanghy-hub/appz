@@ -34,8 +34,8 @@ public enum ScreenCapturePermission {
         return .denied
     }
 
-    public static func isGranted() -> Bool {
-        CGPreflightScreenCaptureAccess()
+    public static func isGranted(preflight: () -> Bool = CGPreflightScreenCaptureAccess) -> Bool {
+        preflight()
     }
 
     public static func checkAccess(
@@ -60,8 +60,12 @@ public enum ScreenCapturePermission {
     }
 
     @discardableResult
-    public static func requestAccessIfNeeded() -> Bool {
-        let decision = checkAccess()
+    public static func requestAccessIfNeeded(
+        userDefaults: UserDefaults = .standard,
+        preflight: () -> Bool = CGPreflightScreenCaptureAccess,
+        request: () -> Bool = CGRequestScreenCaptureAccess
+    ) -> Bool {
+        let decision = checkAccess(userDefaults: userDefaults, preflight: preflight, request: request)
         return decision == .proceed
     }
 }

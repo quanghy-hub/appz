@@ -5,7 +5,18 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var manager: TranslationManager
     @ObservedObject var appSettings: AppSettings
+    @ObservedObject var screenRecordingSettings: ScreenRecordingSettings
     @State private var selectedTab = 0
+
+    init(
+        manager: TranslationManager,
+        appSettings: AppSettings,
+        screenRecordingSettings: ScreenRecordingSettings = .shared
+    ) {
+        self.manager = manager
+        self.appSettings = appSettings
+        self.screenRecordingSettings = screenRecordingSettings
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -34,7 +45,10 @@ struct SettingsView: View {
                 case 0:
                     TranslatZSettingsTab(manager: manager, appSettings: appSettings)
                 case 1:
-                    ClipZSettingsTab(appSettings: appSettings)
+                    ClipZSettingsTab(
+                        appSettings: appSettings,
+                        screenRecordingSettings: screenRecordingSettings
+                    )
                 case 2:
                     APISettingsTab(manager: manager)
                 default:
