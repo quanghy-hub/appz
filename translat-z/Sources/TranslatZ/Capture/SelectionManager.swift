@@ -24,8 +24,47 @@ public struct AccessibilityTextSelection: Sendable {
 
 @MainActor
 public class SelectionManager {
-    public static func captureSelectedText() async -> String? {
-        if let selection = await captureSelection(),
+    public static var activateApp: @MainActor (NSRunningApplication) -> Void = { app in
+        if #available(macOS 14.0, *) {
+            NSApplication.shared.yieldActivation(to: app)
+            app.activate()
+        } else {
+            app.activate(options: [.activateIgnoringOtherApps])
+        }
+    }
+
+    public static var copySimulator: @MainActor () -> Void = {
+        KeyboardShortcutSimulator.copy()
+    }
+
+    public static var pasteSimulator: @MainActor () -> Void = {
+        KeyboardShortcutSimulator.paste()
+    }
+
+    public static var movePasteSimulator: @MainActor () -> Void = {
+        KeyboardShortcutSimulator.movePaste()
+    }
+
+    public static var asyncScheduler: @MainActor (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    public static func captureSelectedText(
+        pasteboard: NSPasteboard = .general,
+        sourceProcessIdentifier: (@MainActor () -> pid_t?)? = nil,
+        accessibilityCapture: (@MainActor () -> AccessibilityTextSelection?)? = nil,
+        copySimulator: (@MainActor () -> Void)? = nil,
+        sleeper: (@Sendable (UInt64) async throws -> Void)? = nil,
+        clock: (@Sendable () -> Date)? = nil
+    ) async -> String? {
+        if let selection = await captureSelection(
+               pasteboard: pasteboard,
+               sourceProcessIdentifier: sourceProcessIdentifier,
+               accessibilityCapture: accessibilityCapture,
+               copySimulator: copySimulator,
+               sleeper: sleeper,
+               clock: clock
+           ),
            case let .text(text) = selection.kind
         {
             return text
@@ -34,49 +73,79 @@ public class SelectionManager {
         return nil
     }
 
-    public static func captureSelection() async -> CapturedSelection? {
-        let sourcePID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+    public static func captureSelection(
+        pasteboard: NSPasteboard = .general,
+        sourceProcessIdentifier: (@MainActor () -> pid_t?)? = nil,
+        accessibilityCapture: (@MainActor () -> AccessibilityTextSelection?)? = nil,
+        copySimulator: (@MainActor () -> Void)? = nil,
+        sleeper: (@Sendable (UInt64) async throws -> Void)? = nil,
+        clock: (@Sendable () -> Date)? = nil
+    ) async -> CapturedSelection? {
+        let sourcePID = sourceProcessIdentifier?() ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
 
-        if let selectedText = captureSelectedTextWithAccessibility() {
-            return CapturedSelection(kind: .text(selectedText), sourceProcessIdentifier: sourcePID)
+        let accessibilityResult = (accessibilityCapture != nil) ? accessibilityCapture!() : captureTextSelectionWithAccessibility()
+        if let accessibilityResult, !accessibilityResult.text.isEmpty {
+            return CapturedSelection(kind: .text(accessibilityResult.text), sourceProcessIdentifier: sourcePID)
         }
 
-        // Carbon fires as soon as Option+D is pressed. A short pause gives the
-        // user time to release Option so the fallback copy event is plain Cmd+C.
-        try? await Task.sleep(nanoseconds: 120_000_000)
-
-        let pasteboard = NSPasteboard.general
         let snapshot = PasteboardSnapshot(pasteboard: pasteboard)
         defer {
             snapshot.restore()
         }
 
+        guard !Task.isCancelled else { return nil }
+
+        let sleepFn = sleeper ?? { try await Task.sleep(nanoseconds: $0) }
+
+        // Carbon fires as soon as Option+D is pressed. A short pause gives the
+        // user time to release Option so the fallback copy event is plain Cmd+C.
+        do {
+            try await sleepFn(120_000_000)
+        } catch {
+            return nil
+        }
+
+        guard !Task.isCancelled else { return nil }
+
         pasteboard.clearContents()
         let copyStartChangeCount = pasteboard.changeCount
 
         // 2. Simulate Command + C.
-        KeyboardShortcutSimulator.copy()
+        let doCopy = copySimulator ?? Self.copySimulator
+        doCopy()
 
         // 3. Wait for the pasteboard to change (up to 600ms).
-        let startTime = Date()
+        let now = clock ?? { Date() }
+        let startTime = now()
         var hasChanged = false
-        while Date().timeIntervalSince(startTime) < 0.6 {
+        while now().timeIntervalSince(startTime) < 0.6 {
+            if Task.isCancelled {
+                return nil
+            }
             if pasteboard.changeCount != copyStartChangeCount {
                 hasChanged = true
                 break
             }
             do {
-                try await Task.sleep(nanoseconds: 15_000_000) // Sleep 15ms.
+                try await sleepFn(15_000_000) // Sleep 15ms.
             } catch {
-                break
+                return nil
             }
         }
+
+        guard !Task.isCancelled else { return nil }
 
         let selectedText = hasChanged ? pasteboard.string(forType: .string) : nil
         let selectedImage = hasChanged ? PasteboardImageReader.image(from: pasteboard) : nil
 
         // Wait briefly before restoring to avoid racing the source app's pasteboard read.
-        try? await Task.sleep(nanoseconds: 50_000_000)
+        do {
+            try await sleepFn(50_000_000)
+        } catch {
+            return nil
+        }
+
+        guard !Task.isCancelled else { return nil }
 
         if let selectedText,
            !selectedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -99,78 +168,86 @@ public class SelectionManager {
         AccessibilitySelectionReader.captureSelectedText(requireSelectedRange: requireSelectedRange)
     }
 
-    public static func pasteText(_ text: String, into processIdentifier: pid_t?) {
-        let pasteboard = NSPasteboard.general
+    public static func pasteText(
+        _ text: String,
+        into processIdentifier: pid_t?,
+        pasteboard: NSPasteboard = .general,
+        activator: (@MainActor (NSRunningApplication) -> Void)? = nil,
+        pasteSimulator: (@MainActor () -> Void)? = nil,
+        asyncScheduler: (@MainActor (TimeInterval, @escaping () -> Void) -> Void)? = nil
+    ) {
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
 
         if let processIdentifier,
            let app = NSRunningApplication(processIdentifier: processIdentifier)
         {
-            if #available(macOS 14.0, *) {
-                app.activate(options: [])
-            } else {
-                app.activate(options: [.activateIgnoringOtherApps])
-            }
+            (activator ?? activateApp)(app)
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            KeyboardShortcutSimulator.paste()
+        let doPaste = pasteSimulator ?? Self.pasteSimulator
+        let schedule = asyncScheduler ?? Self.asyncScheduler
+        schedule(0.25) {
+            doPaste()
         }
     }
 
-    public static func pasteClipboard(into processIdentifier: pid_t?) {
+    public static func pasteClipboard(
+        into processIdentifier: pid_t?,
+        activator: (@MainActor (NSRunningApplication) -> Void)? = nil,
+        pasteSimulator: (@MainActor () -> Void)? = nil,
+        asyncScheduler: (@MainActor (TimeInterval, @escaping () -> Void) -> Void)? = nil
+    ) {
         let activationDelay: TimeInterval = 0.18
+        let doPaste = pasteSimulator ?? Self.pasteSimulator
+        let schedule = asyncScheduler ?? Self.asyncScheduler
 
         if let processIdentifier,
            let app = NSRunningApplication(processIdentifier: processIdentifier)
         {
-            if #available(macOS 14.0, *) {
-                app.activate(options: [])
-            } else {
-                app.activate(options: [.activateIgnoringOtherApps])
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + activationDelay) {
-                KeyboardShortcutSimulator.paste()
+            (activator ?? activateApp)(app)
+            schedule(activationDelay) {
+                doPaste()
             }
             return
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + activationDelay) {
-            KeyboardShortcutSimulator.paste()
+        schedule(activationDelay) {
+            doPaste()
         }
     }
 
-    public static func pasteClipboardAsMove(into processIdentifier: pid_t?) {
+    public static func pasteClipboardAsMove(
+        into processIdentifier: pid_t?,
+        activator: (@MainActor (NSRunningApplication) -> Void)? = nil,
+        movePasteSimulator: (@MainActor () -> Void)? = nil,
+        asyncScheduler: (@MainActor (TimeInterval, @escaping () -> Void) -> Void)? = nil
+    ) {
         let activationDelay: TimeInterval = 0.18
+        let doMovePaste = movePasteSimulator ?? Self.movePasteSimulator
+        let schedule = asyncScheduler ?? Self.asyncScheduler
 
         if let processIdentifier,
            let app = NSRunningApplication(processIdentifier: processIdentifier)
         {
-            if #available(macOS 14.0, *) {
-                app.activate(options: [])
-            } else {
-                app.activate(options: [.activateIgnoringOtherApps])
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + activationDelay) {
-                KeyboardShortcutSimulator.movePaste()
+            (activator ?? activateApp)(app)
+            schedule(activationDelay) {
+                doMovePaste()
             }
             return
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + activationDelay) {
-            KeyboardShortcutSimulator.movePaste()
+        schedule(activationDelay) {
+            doMovePaste()
         }
     }
 
-    public static func copyText(_ text: String) {
-        let pasteboard = NSPasteboard.general
+    public static func copyText(_ text: String, pasteboard: NSPasteboard = .general) {
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
     }
 
-    public static func copyImage(_ image: NSImage, data: Data?) {
-        let pasteboard = NSPasteboard.general
+    public static func copyImage(_ image: NSImage, data: Data?, pasteboard: NSPasteboard = .general) {
         pasteboard.clearContents()
         if let data {
             pasteboard.setData(data, forType: .png)

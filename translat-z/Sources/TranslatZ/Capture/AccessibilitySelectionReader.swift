@@ -2,18 +2,33 @@ import AppKit
 import ApplicationServices
 import AppzPermissions
 
-enum AccessibilitySelectionReader {
-    static func captureSelectedText(requireSelectedRange: Bool = false) -> AccessibilityTextSelection? {
-        guard MacPermissionType.accessibility.isGranted,
-              let frontmostApp = NSWorkspace.shared.frontmostApplication
-        else {
-            return nil
-        }
+public protocol AccessibilityElementProtocol: AnyObject, Sendable {
+    func setMessagingTimeout(_ timeout: Float) -> AXError
+    func copyFocusedElement() -> (any AccessibilityElementProtocol)?
+    func copySelectedText() -> String?
+    func copySelectedRange() -> CFRange?
+    func copyValue() -> String?
+}
 
-        let appElement = AXUIElementCreateApplication(frontmostApp.processIdentifier)
+public protocol AccessibilityClientProtocol: Sendable {
+    func applicationElement(for processIdentifier: pid_t) -> (any AccessibilityElementProtocol)?
+}
+
+final class RealAccessibilityElement: AccessibilityElementProtocol, @unchecked Sendable {
+    let element: AXUIElement
+
+    init(element: AXUIElement) {
+        self.element = element
+    }
+
+    func setMessagingTimeout(_ timeout: Float) -> AXError {
+        AXUIElementSetMessagingTimeout(element, timeout)
+    }
+
+    func copyFocusedElement() -> (any AccessibilityElementProtocol)? {
         var focusedElementRef: CFTypeRef?
         let focusedStatus = AXUIElementCopyAttributeValue(
-            appElement,
+            element,
             kAXFocusedUIElementAttribute as CFString,
             &focusedElementRef
         )
@@ -26,34 +41,26 @@ enum AccessibilitySelectionReader {
         }
         // swiftlint:disable:next force_cast
         let focusedElement = focusedElementValue as! AXUIElement
+        return RealAccessibilityElement(element: focusedElement)
+    }
 
-        let selectedRangeLength = selectedTextRangeLength(focusedElement)
-        if requireSelectedRange, (selectedRangeLength ?? 0) <= 0 {
-            return nil
-        }
-
+    func copySelectedText() -> String? {
         var selectedValue: CFTypeRef?
         let selectedStatus = AXUIElementCopyAttributeValue(
-            focusedElement,
+            element,
             kAXSelectedTextAttribute as CFString,
             &selectedValue
         )
 
         guard selectedStatus == .success,
-              let selectedText = selectedValue as? String,
-              !selectedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+              let selectedText = selectedValue as? String
         else {
             return nil
         }
-
-        return AccessibilityTextSelection(
-            text: selectedText,
-            processIdentifier: frontmostApp.processIdentifier,
-            selectedRangeLength: selectedRangeLength
-        )
+        return selectedText
     }
 
-    private static func selectedTextRangeLength(_ element: AXUIElement) -> Int? {
+    func copySelectedRange() -> CFRange? {
         var rangeValue: CFTypeRef?
         let rangeStatus = AXUIElementCopyAttributeValue(
             element,
@@ -76,7 +83,86 @@ enum AccessibilitySelectionReader {
         guard AXValueGetValue(axValue, .cfRange, &selectedRange) else {
             return nil
         }
+        return selectedRange
+    }
 
-        return selectedRange.length
+    func copyValue() -> String? {
+        var valueRef: CFTypeRef?
+        let valueStatus = AXUIElementCopyAttributeValue(
+            element,
+            kAXValueAttribute as CFString,
+            &valueRef
+        )
+        guard valueStatus == .success,
+              let text = valueRef as? String
+        else {
+            return nil
+        }
+        return text
+    }
+}
+
+final class RealAccessibilityClient: AccessibilityClientProtocol, @unchecked Sendable {
+    func applicationElement(for processIdentifier: pid_t) -> (any AccessibilityElementProtocol)? {
+        let appElement = AXUIElementCreateApplication(processIdentifier)
+        return RealAccessibilityElement(element: appElement)
+    }
+}
+
+@MainActor
+enum AccessibilitySelectionReader {
+    static var client: any AccessibilityClientProtocol = RealAccessibilityClient()
+
+    static func captureSelectedText(
+        requireSelectedRange: Bool = false,
+        isAccessibilityGranted: @autoclosure () -> Bool = MacPermissionType.accessibility.isGranted,
+        processIdentifier: pid_t? = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+        client: any AccessibilityClientProtocol = client
+    ) -> AccessibilityTextSelection? {
+        guard isAccessibilityGranted(),
+              let processIdentifier,
+              let appElement = client.applicationElement(for: processIdentifier)
+        else {
+            return nil
+        }
+        _ = appElement.setMessagingTimeout(0.25)
+
+        guard let focusedElement = appElement.copyFocusedElement() else {
+            return nil
+        }
+        _ = focusedElement.setMessagingTimeout(0.25)
+
+        let selectedRange = focusedElement.copySelectedRange()
+        let selectedRangeLength = selectedRange?.length
+
+        if requireSelectedRange, (selectedRangeLength ?? 0) <= 0 {
+            return nil
+        }
+
+        var selectedText = focusedElement.copySelectedText()
+
+        if selectedText == nil || selectedText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true,
+           let range = selectedRange,
+           range.length > 0,
+           range.location >= 0,
+           let fullText = focusedElement.copyValue()
+        {
+            let nsString = fullText as NSString
+            if range.location + range.length <= nsString.length {
+                selectedText = nsString.substring(with: NSRange(location: range.location, length: range.length))
+            }
+        }
+
+        guard let selectedText,
+              !selectedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            return nil
+        }
+
+        return AccessibilityTextSelection(
+            text: selectedText,
+            processIdentifier: processIdentifier,
+            selectedRangeLength: selectedRangeLength
+        )
     }
 }
