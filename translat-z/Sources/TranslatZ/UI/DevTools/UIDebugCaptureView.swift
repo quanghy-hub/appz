@@ -182,14 +182,20 @@ struct UIDebugCaptureView: View {
 
     private var selectedIssueBinding: Binding<UIDebugIssue>? {
         guard let selectedIssueID,
-              let index = issues.firstIndex(where: { $0.id == selectedIssueID })
+              issues.contains(where: { $0.id == selectedIssueID })
         else {
             return nil
         }
 
         return Binding(
-            get: { issues[index] },
-            set: { issues[index] = $0 }
+            get: {
+                issues.first(where: { $0.id == selectedIssueID }) ?? UIDebugIssue(number: 1)
+            },
+            set: { updated in
+                if let index = issues.firstIndex(where: { $0.id == selectedIssueID }) {
+                    issues[index] = updated
+                }
+            }
         )
     }
 

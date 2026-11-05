@@ -22,6 +22,10 @@ struct UIDebugCapturePreview: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: UIDebugCapturePreviewNSView, context: Context) {
+        if context.coordinator.selectedIssueID.wrappedValue != selectedIssueID {
+            context.coordinator.pendingCorner = nil
+            nsView.resetPendingCorner()
+        }
         context.coordinator.issues = $issues
         context.coordinator.selectedIssueID = $selectedIssueID
         nsView.image = image
@@ -44,20 +48,7 @@ struct UIDebugCapturePreview: NSViewRepresentable {
         func setSelectedIssueRect(from start: CGPoint, to end: CGPoint, in imageRect: CGRect) {
             guard let selectedID = selectedIssueID.wrappedValue,
                   let index = issues.wrappedValue.firstIndex(where: { $0.id == selectedID }) else { return }
-            issues.wrappedValue[index].normalizedRect = normalizedRect(from: start, to: end, in: imageRect)
-        }
-
-        private func normalizedRect(from start: CGPoint, to end: CGPoint, in imageRect: CGRect) -> CGRect {
-            let minX = min(start.x, end.x)
-            let minY = min(start.y, end.y)
-            let maxX = max(start.x, end.x)
-            let maxY = max(start.y, end.y)
-            return CGRect(
-                x: (minX - imageRect.minX) / imageRect.width,
-                y: (minY - imageRect.minY) / imageRect.height,
-                width: max((maxX - minX) / imageRect.width, 0.001),
-                height: max((maxY - minY) / imageRect.height, 0.001)
-            )
+            issues.wrappedValue[index].normalizedRect = UIDebugGeometry.normalizedRect(from: start, to: end, in: imageRect)
         }
     }
 }
@@ -70,10 +61,14 @@ final class UIDebugCapturePreviewNSView: NSView {
     var onRectangleChanged: ((CGPoint, CGPoint, CGRect) -> Void)?
     var onPendingCornerChanged: ((CGPoint?) -> Void)?
 
-    private var dragStart: CGPoint?
-    private var didDragRectangle = false
+    private var stateMachine = UIDebugDragStateMachine()
     private var dragTrackingTimer: Timer?
-    private let dragThreshold: CGFloat = 3
+
+    func resetPendingCorner() {
+        stateMachine.resetPendingCorner()
+        pendingCorner = nil
+        needsDisplay = true
+    }
 
     override var isFlipped: Bool {
         true
@@ -113,18 +108,17 @@ final class UIDebugCapturePreviewNSView: NSView {
             return
         }
 
-        dragStart = localPoint(from: event)
-        didDragRectangle = false
+        let point = localPoint(from: event)
+        stateMachine.startDrag(at: point)
         window?.makeFirstResponder(self)
         startDragTracking()
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let image,
-              let dragStart else { return }
+        guard let image, stateMachine.dragStart != nil else { return }
 
         let imageRect = fittedImageRect(for: image)
-        updateDrag(to: clamped(localPoint(from: event), to: imageRect), from: dragStart, in: imageRect)
+        updateDrag(to: clamped(localPoint(from: event), to: imageRect), in: imageRect)
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -148,7 +142,7 @@ final class UIDebugCapturePreviewNSView: NSView {
     @MainActor
     private func trackCurrentMousePosition() {
         guard let image,
-              let dragStart
+              stateMachine.dragStart != nil
         else {
             stopDragTracking()
             return
@@ -161,30 +155,39 @@ final class UIDebugCapturePreviewNSView: NSView {
             return
         }
 
-        updateDrag(to: current, from: dragStart, in: imageRect)
+        updateDrag(to: current, in: imageRect)
     }
 
-    private func updateDrag(to current: CGPoint, from start: CGPoint, in imageRect: CGRect) {
-        guard distance(from: start, to: current) >= dragThreshold else { return }
-
-        didDragRectangle = true
-        pendingCorner = nil
-        onPendingCornerChanged?(nil)
-        onRectangleChanged?(start, current, imageRect)
-        needsDisplay = true
+    private func updateDrag(to current: CGPoint, in imageRect: CGRect) {
+        let action = stateMachine.updateDrag(to: current)
+        switch action {
+        case let .updateDrag(start, current):
+            pendingCorner = nil
+            onPendingCornerChanged?(nil)
+            onRectangleChanged?(start, current, imageRect)
+            needsDisplay = true
+        default:
+            break
+        }
     }
 
     private func finishDrag(at point: CGPoint, in imageRect: CGRect) {
         stopDragTracking()
+        guard stateMachine.dragStart != nil else { return }
 
-        if let dragStart, didDragRectangle {
-            onRectangleChanged?(dragStart, point, imageRect)
-        } else {
-            handleCornerClick(at: point, in: imageRect)
+        let action = stateMachine.finishDrag(at: point)
+        switch action {
+        case let .setRectangle(start, end):
+            pendingCorner = nil
+            onPendingCornerChanged?(nil)
+            onRectangleChanged?(start, end, imageRect)
+        case let .setPendingCorner(corner):
+            pendingCorner = corner
+            onPendingCornerChanged?(corner)
+        case .none, .updateDrag:
+            break
         }
 
-        dragStart = nil
-        didDragRectangle = false
         needsDisplay = true
     }
 
@@ -200,21 +203,6 @@ final class UIDebugCapturePreviewNSView: NSView {
             stopDragTracking()
         }
         super.viewWillMove(toWindow: newWindow)
-    }
-
-    private func handleCornerClick(at point: CGPoint, in imageRect: CGRect) {
-        guard imageRect.contains(point) else { return }
-
-        if let pendingCorner {
-            if distance(from: pendingCorner, to: point) >= 6 {
-                onRectangleChanged?(pendingCorner, point, imageRect)
-            }
-            self.pendingCorner = nil
-            onPendingCornerChanged?(nil)
-        } else {
-            pendingCorner = point
-            onPendingCornerChanged?(point)
-        }
     }
 
     private func drawBackground() {
@@ -272,24 +260,11 @@ final class UIDebugCapturePreviewNSView: NSView {
     }
 
     private func fittedImageRect(for image: NSImage) -> CGRect {
-        let imageSize = image.size
-        guard imageSize.width > 0, imageSize.height > 0, bounds.width > 0, bounds.height > 0 else {
-            return .zero
-        }
-
-        let scale = min(bounds.width / imageSize.width, bounds.height / imageSize.height)
-        let width = imageSize.width * scale
-        let height = imageSize.height * scale
-        return CGRect(x: (bounds.width - width) / 2, y: (bounds.height - height) / 2, width: width, height: height)
+        UIDebugGeometry.fittedImageRect(imageSize: image.size, bounds: bounds)
     }
 
     private func denormalized(_ rect: CGRect, in imageRect: CGRect) -> CGRect {
-        CGRect(
-            x: imageRect.minX + rect.minX * imageRect.width,
-            y: imageRect.minY + rect.minY * imageRect.height,
-            width: rect.width * imageRect.width,
-            height: rect.height * imageRect.height
-        )
+        UIDebugGeometry.denormalized(rect, in: imageRect)
     }
 
     private func localPoint(from event: NSEvent) -> CGPoint {
@@ -303,13 +278,6 @@ final class UIDebugCapturePreviewNSView: NSView {
     }
 
     private func clamped(_ point: CGPoint, to rect: CGRect) -> CGPoint {
-        CGPoint(
-            x: min(max(point.x, rect.minX), rect.maxX),
-            y: min(max(point.y, rect.minY), rect.maxY)
-        )
-    }
-
-    private func distance(from first: CGPoint, to second: CGPoint) -> CGFloat {
-        hypot(first.x - second.x, first.y - second.y)
+        UIDebugGeometry.clamped(point, to: rect)
     }
 }

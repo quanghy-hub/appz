@@ -121,8 +121,8 @@ enum UIDebugCompositeRenderer {
     private static func drawHeader(layout: TableLayout, x: CGFloat, y: CGFloat) {
         NSColor(calibratedWhite: 0.94, alpha: 1).setFill()
         NSRect(x: x, y: y, width: layout.contentWidth, height: headerHeight).fill()
-        drawHorizontalLine(y: y)
-        drawHorizontalLine(y: y + headerHeight)
+        drawHorizontalLine(y: y, width: layout.contentWidth)
+        drawHorizontalLine(y: y + headerHeight, width: layout.contentWidth)
 
         var columnX = x
         for column in layout.columns {
@@ -136,7 +136,7 @@ enum UIDebugCompositeRenderer {
     private static func drawRow(issue: UIDebugIssue, layout: TableLayout, in rowRect: NSRect) {
         NSColor.white.setFill()
         rowRect.fill()
-        drawHorizontalLine(y: rowRect.minY)
+        drawHorizontalLine(y: rowRect.minY, width: layout.contentWidth)
 
         var columnX = rowRect.minX
         let values = tableValues(for: issue)
@@ -144,9 +144,9 @@ enum UIDebugCompositeRenderer {
             drawVerticalLine(x: columnX, y: rowRect.minY, height: rowRect.height)
             let textRect = NSRect(
                 x: columnX + rowPadding,
-                y: rowRect.minY + rowPadding + 4,
+                y: rowRect.minY + rowPadding,
                 width: column.width - rowPadding * 2,
-                height: rowRect.height - rowPadding * 2 - 4
+                height: rowRect.height - rowPadding * 2
             )
             drawText(value, in: textRect, bold: column.title == "#")
             columnX += column.width
@@ -191,9 +191,9 @@ enum UIDebugCompositeRenderer {
         NSString(string: text).draw(in: rect, withAttributes: attributes)
     }
 
-    private static func drawHorizontalLine(y: CGFloat) {
+    private static func drawHorizontalLine(y: CGFloat, width: CGFloat) {
         NSColor(calibratedWhite: 0.82, alpha: 1).setFill()
-        NSRect(x: outerPadding, y: y, width: maximumOutputWidth, height: 1).fill()
+        NSRect(x: outerPadding, y: y, width: width, height: 1).fill()
     }
 
     private static func drawVerticalLine(x: CGFloat, y: CGFloat, height: CGFloat) {
