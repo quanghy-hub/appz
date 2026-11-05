@@ -17,7 +17,8 @@ struct FlatPanelView: View {
     @MacroFreeState private var displayedTargetLanguage: Language?
     @MacroFreeState private var debounceTranslationTask: Task<Void, Never>?
     @MacroFreeState private var activeTranslationTask: Task<Void, Never>?
-    @MacroFreeState private var translationRequestID: Int = 0
+    @MacroFreeState private var requestGuard = TranslationRequestGuard()
+    @MacroFreeState private var copiedTracker = TranslationPanelCopiedState()
     @MacroFreeState private var panelFitTask: Task<Void, Never>?
 
     var body: some View {
@@ -61,15 +62,11 @@ struct FlatPanelView: View {
         .onReceive(TranslationPanelNotifier.shared.triggerSubject) { request in
             replaceSourceTextAndTranslate(request.text)
         }
-        .onReceive(NotificationCenter.default.publisher(for: .triggerTranslationNotification)) { notification in
-            if let text = notification.userInfo?["text"] as? String {
-                replaceSourceTextAndTranslate(text)
-            }
-        }
         .onDisappear {
             debounceTranslationTask?.cancel()
             activeTranslationTask?.cancel()
             panelFitTask?.cancel()
+            copiedTracker.cancel()
         }
     }
 
@@ -128,7 +125,7 @@ struct FlatPanelView: View {
     private func scheduleAutoTranslation() {
         debounceTranslationTask?.cancel()
         debounceTranslationTask = Task {
-            try? await Task.sleep(nanoseconds: 500_000_000) // 500ms debounce
+            try? await Task.sleep(nanoseconds: UIConstants.Timing.debounceTranslation)
             guard !Task.isCancelled else { return }
             triggerTranslation()
         }
@@ -167,7 +164,7 @@ struct FlatPanelView: View {
     private func invalidateActiveTranslation() {
         activeTranslationTask?.cancel()
         activeTranslationTask = nil
-        translationRequestID += 1
+        requestGuard.invalidate()
         isLoading = false
     }
 
@@ -190,8 +187,7 @@ struct FlatPanelView: View {
         }
 
         activeTranslationTask?.cancel()
-        translationRequestID += 1
-        let requestID = translationRequestID
+        let requestID = requestGuard.nextRequestID()
 
         isLoading = true
         errorMessage = nil
@@ -200,7 +196,7 @@ struct FlatPanelView: View {
             do {
                 let result = try await manager.translate(text: textToTranslate)
                 await MainActor.run {
-                    guard requestID == translationRequestID, !Task.isCancelled else { return }
+                    guard requestGuard.isValid(requestID: requestID, isCancelled: Task.isCancelled) else { return }
                     translatedText = result.text
                     fallbackNotice = result.fallbackNotice
                     displayedSourceLanguage = result.sourceLanguage
@@ -211,7 +207,7 @@ struct FlatPanelView: View {
                 }
             } catch {
                 await MainActor.run {
-                    guard requestID == translationRequestID, !Task.isCancelled else { return }
+                    guard requestGuard.isValid(requestID: requestID, isCancelled: Task.isCancelled) else { return }
                     errorMessage = error.localizedDescription
                     fallbackNotice = nil
                     isLoading = false
@@ -232,16 +228,15 @@ struct FlatPanelView: View {
         pasteboard.clearContents()
         pasteboard.setString(translatedText, forType: .string)
 
-        isCopied = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-            isCopied = false
-        }
+        copiedTracker.markCopied(delay: UIConstants.Timing.copiedReset, onStateChange: { state in
+            isCopied = state
+        })
     }
 
     private func schedulePanelFit() {
         panelFitTask?.cancel()
         panelFitTask = Task {
-            try? await Task.sleep(nanoseconds: 80_000_000)
+            try? await Task.sleep(nanoseconds: UIConstants.Timing.panelFit)
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 fitPanelToText()
