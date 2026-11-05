@@ -3,6 +3,15 @@ import SwiftUI
 
 struct ClipZSettingsTab: View {
     @ObservedObject var appSettings: AppSettings
+    @ObservedObject var screenRecordingSettings: ScreenRecordingSettings
+
+    init(
+        appSettings: AppSettings,
+        screenRecordingSettings: ScreenRecordingSettings = .shared
+    ) {
+        self.appSettings = appSettings
+        self.screenRecordingSettings = screenRecordingSettings
+    }
 
     var body: some View {
         ScrollView {
@@ -25,7 +34,6 @@ struct ClipZSettingsTab: View {
                             title: "Clipz shortcut:",
                             icon: "keyboard",
                             text: $appSettings.clipzShortcutText,
-                            shortcut: appSettings.clipzShortcut,
                             allowsClearing: true
                         )
 
@@ -35,7 +43,6 @@ struct ClipZSettingsTab: View {
                             title: "Capture shortcut:",
                             icon: "camera.viewfinder",
                             text: $appSettings.clipzCaptureShortcutText,
-                            shortcut: appSettings.clipzCaptureShortcut,
                             allowsClearing: true
                         )
 
@@ -45,7 +52,6 @@ struct ClipZSettingsTab: View {
                             title: "Window capture:",
                             icon: "macwindow",
                             text: $appSettings.clipzWindowCaptureShortcutText,
-                            shortcut: appSettings.clipzWindowCaptureShortcut,
                             allowsClearing: true
                         )
 
@@ -55,7 +61,6 @@ struct ClipZSettingsTab: View {
                             title: "OCR shortcut:",
                             icon: "text.viewfinder",
                             text: $appSettings.clipzOCRShortcutText,
-                            shortcut: appSettings.clipzOCRShortcut,
                             allowsClearing: true
                         )
 
@@ -65,7 +70,6 @@ struct ClipZSettingsTab: View {
                             title: "AI UI debug:",
                             icon: "ladybug",
                             text: $appSettings.uiDebugCaptureShortcutText,
-                            shortcut: appSettings.uiDebugCaptureShortcut,
                             allowsClearing: true
                         )
 
@@ -75,7 +79,6 @@ struct ClipZSettingsTab: View {
                             title: "AI debug window:",
                             icon: "window.badge.magnifyingglass",
                             text: $appSettings.uiDebugWindowCaptureShortcutText,
-                            shortcut: appSettings.uiDebugWindowCaptureShortcut,
                             allowsClearing: true
                         )
 
@@ -85,7 +88,6 @@ struct ClipZSettingsTab: View {
                             title: "Google selected:",
                             icon: "magnifyingglass",
                             text: $appSettings.searchSelectionShortcutText,
-                            shortcut: appSettings.searchSelectionShortcut,
                             allowsClearing: true
                         )
                     }
@@ -103,7 +105,7 @@ struct ClipZSettingsTab: View {
                 }
 
                 // Card 2: Screen Recording
-                ScreenRecordingSettingsSection(settings: ScreenRecordingSettings.shared)
+                ScreenRecordingSettingsSection(settings: screenRecordingSettings)
 
                 // Card 3: Storage & Appearance
                 if appSettings.enableClipboardHistory {
@@ -111,9 +113,12 @@ struct ClipZSettingsTab: View {
                         NumberSliderSettingRow(
                             title: "History capacity:",
                             icon: "tray.full",
-                            value: $appSettings.clipboardHistoryLimit,
-                            range: 10 ... 500,
-                            step: 10,
+                            value: Binding(
+                                get: { appSettings.clipboardHistoryLimit },
+                                set: { appSettings.clipboardHistoryLimit = SettingsLogic.clampHistoryLimit($0) }
+                            ),
+                            range: SettingsLogic.historyLimitRange,
+                            step: SettingsLogic.historyLimitStep,
                             suffix: "items"
                         )
 
@@ -122,9 +127,12 @@ struct ClipZSettingsTab: View {
                         NumberSliderSettingRow(
                             title: "Panel font size:",
                             icon: "textformat.size",
-                            value: $appSettings.clipzFontSize,
-                            range: 11 ... 20,
-                            step: 1,
+                            value: Binding(
+                                get: { appSettings.clipzFontSize },
+                                set: { appSettings.clipzFontSize = SettingsLogic.clampFontSize($0) }
+                            ),
+                            range: SettingsLogic.fontSizeRange,
+                            step: SettingsLogic.fontSizeStep,
                             suffix: "pt"
                         )
                     }

@@ -1,4 +1,3 @@
-import AppzHotKey
 import AppzUI
 import SwiftUI
 
@@ -34,7 +33,6 @@ struct HotkeyToggleSettingRow: View {
     var icon: String?
     @Binding var isOn: Bool
     @Binding var text: String
-    let shortcut: AppzShortcut?
 
     var body: some View {
         AppzSettingsRow(title: title, subtitle: subtitle, icon: icon) {
@@ -58,7 +56,6 @@ struct ShortcutSettingRow: View {
     var subtitle: String?
     var icon: String?
     @Binding var text: String
-    let shortcut: AppzShortcut?
     var allowsClearing: Bool = false
 
     var body: some View {
@@ -92,13 +89,7 @@ struct SecondsSliderSettingRow: View {
     }
 
     private var formattedSeconds: String {
-        if value == 0 {
-            return "Off"
-        }
-        if step < 1 {
-            return String(format: "%.1fs", value)
-        }
-        return "\(Int(value))s"
+        SettingsLogic.formatAutoHideSeconds(value, step: step)
     }
 }
 

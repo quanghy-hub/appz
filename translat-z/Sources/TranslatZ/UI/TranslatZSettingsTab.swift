@@ -56,6 +56,17 @@ struct TranslatZSettingsTab: View {
                     }
                     .disabled(manager.autoDetectLanguage)
                     .opacity(manager.autoDetectLanguage ? 0.55 : 1.0)
+
+                    AppzSettingsDivider()
+
+                    AppzSettingsRow(
+                        title: "Dùng cụm từ có sẵn khi trùng khớp",
+                        subtitle: "Dịch ngay không cần mạng với các cụm từ thông dụng en↔vi; mọi câu khác vẫn dùng engine đã chọn."
+                    ) {
+                        Toggle("", isOn: $manager.offlineTranslationEnabled)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                    }
                 }
 
                 // Card 3: Shortcuts & Timing
@@ -65,8 +76,7 @@ struct TranslatZSettingsTab: View {
                         subtitle: "Translate highlighted text instantly",
                         icon: "selection.pin.in.out",
                         isOn: $appSettings.enableSelectionTranslateHotkey,
-                        text: $appSettings.selectionTranslateShortcutText,
-                        shortcut: appSettings.selectionTranslateShortcut
+                        text: $appSettings.selectionTranslateShortcutText
                     )
 
                     AppzSettingsDivider()
@@ -76,8 +86,7 @@ struct TranslatZSettingsTab: View {
                         subtitle: "Translate word under cursor",
                         icon: "cursorarrow.rays",
                         isOn: $appSettings.enableHoverTranslateHotkey,
-                        text: $appSettings.hoverTranslateShortcutText,
-                        shortcut: appSettings.hoverTranslateShortcut
+                        text: $appSettings.hoverTranslateShortcutText
                     )
 
                     AppzSettingsDivider()
@@ -86,8 +95,11 @@ struct TranslatZSettingsTab: View {
                         title: "Auto-hide window:",
                         subtitle: "Close popup after inactive seconds",
                         icon: "timer",
-                        value: $appSettings.translationPanelAutoHideSeconds,
-                        range: 0 ... 30
+                        value: Binding(
+                            get: { appSettings.translationPanelAutoHideSeconds },
+                            set: { appSettings.translationPanelAutoHideSeconds = SettingsLogic.clampAutoHideSeconds($0) }
+                        ),
+                        range: SettingsLogic.autoHideSecondsRange
                     )
                 }
 

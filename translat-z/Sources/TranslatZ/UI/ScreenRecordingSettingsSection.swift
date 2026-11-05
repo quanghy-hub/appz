@@ -4,6 +4,21 @@ import SwiftUI
 
 struct ScreenRecordingSettingsSection: View {
     @ObservedObject var settings: ScreenRecordingSettings
+    var onDirectoryChosen: (URL) -> Void
+
+    init(
+        settings: ScreenRecordingSettings = .shared,
+        onDirectoryChosen: ((URL) -> Void)? = nil
+    ) {
+        self.settings = settings
+        if let onDirectoryChosen {
+            self.onDirectoryChosen = onDirectoryChosen
+        } else {
+            self.onDirectoryChosen = { [settings] url in
+                settings.outputDirectoryPath = url.path
+            }
+        }
+    }
 
     var body: some View {
         AppzSettingsCard(title: "Screen Recording", icon: "record.circle.fill") {
@@ -16,10 +31,10 @@ struct ScreenRecordingSettingsSection: View {
                         .truncationMode(.middle)
                         .frame(maxWidth: 180, alignment: .trailing)
 
-                    Button(action: chooseOutputDirectory) {
+                    Button(action: { chooseOutputDirectory() }, label: {
                         Text("Choose...")
                             .font(.system(size: 11))
-                    }
+                    })
                     .controlSize(.small)
                 }
             }
@@ -30,20 +45,18 @@ struct ScreenRecordingSettingsSection: View {
                 title: "Record window:",
                 subtitle: "Toggle window recording",
                 icon: "video.badge.waveform",
-                text: $settings.windowShortcutText,
-                shortcut: settings.windowShortcut
+                text: $settings.windowShortcutText
             )
         }
     }
 
     private var displayFolderPath: String {
-        if settings.outputDirectoryPath.isEmpty {
-            return "Downloads"
-        }
-        return (settings.outputDirectoryPath as NSString).lastPathComponent
+        SettingsLogic.displayFolderName(for: settings.outputDirectoryPath)
     }
 
-    private func chooseOutputDirectory() {
+    func chooseOutputDirectory(
+        runner: ((NSOpenPanel) -> (NSApplication.ModalResponse, URL?))? = nil
+    ) {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -51,8 +64,17 @@ struct ScreenRecordingSettingsSection: View {
         panel.canCreateDirectories = true
         panel.directoryURL = settings.resolvedOutputDirectoryURL()
 
+        if let runner {
+            let (response, url) = runner(panel)
+            if response == .OK, let url {
+                onDirectoryChosen(url)
+            }
+            return
+        }
+
+        NSApp.activate(ignoringOtherApps: true)
         if panel.runModal() == .OK, let url = panel.url {
-            settings.outputDirectoryPath = url.path
+            onDirectoryChosen(url)
         }
     }
 }
