@@ -453,23 +453,12 @@ struct BrowserAudioControllerTests {
             audibleCount: 1,
             url: "https://safari.com"
         )
-        let chromeLine = tabLine(
-            window: 1,
-            tab: 1,
-            pid: "",
-            title: "Chrome Tab",
-            mediaCount: 1,
-            audibleCount: 1,
-            url: "https://chrome.com"
-        )
-        var callCount = 0
         let runner = MockAppleScriptRunner()
         // Return different output per call: first call Safari, second call Chrome
         // MockAppleScriptRunner uses a single stubbedResult; we'll use audibleCount=1 so both pass the filter
         // We can't return different values per call with MockAppleScriptRunner,
         // so we return a single line that's valid for both parsers.
         runner.stubbedResult = .success(safariLine)
-        _ = callCount // suppress warning
         let controller = BrowserAudioController(
             scriptRunner: runner,
             isApplicationRunning: { _ in true }

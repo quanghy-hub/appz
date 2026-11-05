@@ -224,7 +224,7 @@ struct MediaPlayKeyMonitorLifecycleTests {
     // MARK: - Callback fires onPlayPressed via local handler
 
     @Test("Local handler fires onPlayPressed for valid play event")
-    func localHandlerFiresOnPlayPressedForValidData1() {
+    func localHandlerFiresOnPlayPressedForValidData1() throws {
         let fake = FakeNSEventMonitoring()
         let monitor = MediaPlayKeyMonitor(eventMonitoring: fake)
         var callCount = 0
@@ -232,16 +232,16 @@ struct MediaPlayKeyMonitorLifecycleTests {
         _ = monitor.start()
 
         let validData1 = makeData1(keyCode: 16, keyState: 0xA, isRepeat: 0)
-        guard let event = makeSystemDefinedEvent(data1: validData1) else {
-            // NSEvent constructor unavailable in this environment (sandboxed); skip gracefully.
-            return
-        }
+        let event = try #require(
+            makeSystemDefinedEvent(data1: validData1),
+            "NSEvent construction must succeed for play key-down"
+        )
         _ = fake.lastLocalHandler?(event)
         #expect(callCount == 1, "onPlayPressed must fire for a valid play event")
     }
 
     @Test("Local handler does not fire onPlayPressed for wrong key code")
-    func localHandlerDoesNotFireForWrongKeyCode() {
+    func localHandlerDoesNotFireForWrongKeyCode() throws {
         let fake = FakeNSEventMonitoring()
         let monitor = MediaPlayKeyMonitor(eventMonitoring: fake)
         var callCount = 0
@@ -249,13 +249,16 @@ struct MediaPlayKeyMonitorLifecycleTests {
         _ = monitor.start()
 
         let wrongData1 = makeData1(keyCode: 17, keyState: 0xA, isRepeat: 0)
-        guard let event = makeSystemDefinedEvent(data1: wrongData1) else { return }
+        let event = try #require(
+            makeSystemDefinedEvent(data1: wrongData1),
+            "NSEvent construction must succeed for wrong key code"
+        )
         _ = fake.lastLocalHandler?(event)
         #expect(callCount == 0, "onPlayPressed must NOT fire for wrong key code")
     }
 
     @Test("Local handler does not fire onPlayPressed for repeat press")
-    func localHandlerDoesNotFireForRepeat() {
+    func localHandlerDoesNotFireForRepeat() throws {
         let fake = FakeNSEventMonitoring()
         let monitor = MediaPlayKeyMonitor(eventMonitoring: fake)
         var callCount = 0
@@ -263,13 +266,16 @@ struct MediaPlayKeyMonitorLifecycleTests {
         _ = monitor.start()
 
         let repeatData1 = makeData1(keyCode: 16, keyState: 0xA, isRepeat: 1)
-        guard let event = makeSystemDefinedEvent(data1: repeatData1) else { return }
+        let event = try #require(
+            makeSystemDefinedEvent(data1: repeatData1),
+            "NSEvent construction must succeed for repeat press"
+        )
         _ = fake.lastLocalHandler?(event)
         #expect(callCount == 0, "onPlayPressed must NOT fire for a repeat press")
     }
 
     @Test("Local handler does not fire onPlayPressed for key-up state")
-    func localHandlerDoesNotFireForKeyUp() {
+    func localHandlerDoesNotFireForKeyUp() throws {
         let fake = FakeNSEventMonitoring()
         let monitor = MediaPlayKeyMonitor(eventMonitoring: fake)
         var callCount = 0
@@ -277,20 +283,26 @@ struct MediaPlayKeyMonitorLifecycleTests {
         _ = monitor.start()
 
         let upData1 = makeData1(keyCode: 16, keyState: 0xB, isRepeat: 0)
-        guard let event = makeSystemDefinedEvent(data1: upData1) else { return }
+        let event = try #require(
+            makeSystemDefinedEvent(data1: upData1),
+            "NSEvent construction must succeed for key-up state"
+        )
         _ = fake.lastLocalHandler?(event)
         #expect(callCount == 0, "onPlayPressed must NOT fire for key-up state")
     }
 
     @Test("Local handler returns event unmodified")
-    func localHandlerReturnsEventUnmodified() {
+    func localHandlerReturnsEventUnmodified() throws {
         let fake = FakeNSEventMonitoring()
         let monitor = MediaPlayKeyMonitor(eventMonitoring: fake)
         monitor.onPlayPressed = {}
         _ = monitor.start()
 
         let data1 = makeData1(keyCode: 16, keyState: 0xA, isRepeat: 0)
-        guard let event = makeSystemDefinedEvent(data1: data1) else { return }
+        let event = try #require(
+            makeSystemDefinedEvent(data1: data1),
+            "NSEvent construction must succeed"
+        )
         let returned = fake.lastLocalHandler?(event)
         #expect(returned === event, "Local handler must return the event unmodified")
     }
@@ -308,7 +320,7 @@ struct MediaPlayKeyMonitorLifecycleTests {
     // MARK: - Global handler fires onPlayPressed via Task
 
     @Test("Global handler schedules onPlayPressed on main actor for valid play event")
-    func globalHandlerSchedulesOnPlayPressed() async {
+    func globalHandlerSchedulesOnPlayPressed() async throws {
         let fake = FakeNSEventMonitoring()
         let monitor = MediaPlayKeyMonitor(eventMonitoring: fake)
         // Use a main-actor-isolated box to avoid Sendable capture issues.
@@ -322,7 +334,10 @@ struct MediaPlayKeyMonitorLifecycleTests {
         _ = monitor.start()
 
         let validData1 = makeData1(keyCode: 16, keyState: 0xA, isRepeat: 0)
-        guard let event = makeSystemDefinedEvent(data1: validData1) else { return }
+        let event = try #require(
+            makeSystemDefinedEvent(data1: validData1),
+            "NSEvent construction must succeed for valid play event"
+        )
         fake.lastGlobalHandler?(event)
 
         // The global handler schedules Task { @MainActor in } so we yield.
@@ -334,7 +349,7 @@ struct MediaPlayKeyMonitorLifecycleTests {
     }
 
     @Test("Global handler does not schedule onPlayPressed for wrong key")
-    func globalHandlerDoesNotScheduleForWrongKey() async {
+    func globalHandlerDoesNotScheduleForWrongKey() async throws {
         let fake = FakeNSEventMonitoring()
         let monitor = MediaPlayKeyMonitor(eventMonitoring: fake)
         actor Counter { var value = 0
@@ -347,7 +362,10 @@ struct MediaPlayKeyMonitorLifecycleTests {
         _ = monitor.start()
 
         let wrongData1 = makeData1(keyCode: 17, keyState: 0xA, isRepeat: 0)
-        guard let event = makeSystemDefinedEvent(data1: wrongData1) else { return }
+        let event = try #require(
+            makeSystemDefinedEvent(data1: wrongData1),
+            "NSEvent construction must succeed for wrong key code"
+        )
         fake.lastGlobalHandler?(event)
 
         // Brief yield; callback must NOT fire.
