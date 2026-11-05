@@ -34,8 +34,8 @@ build-verify: project ## Compile the app (Release) without installing it
 	echo "\033[1;34m🔨 Compiling $(APP) (Release, no install)...\033[0m"; \
 	$(XCODEBUILD) -scheme $(APP) -configuration Release build CODE_SIGNING_ALLOWED=NO 2>&1 | tail -5
 
-# `make lint` của app.mk không fail khi SwiftLint báo lỗi (lệnh trong recipe `if` không dừng); lint-strict dừng ở lỗi.
+# `make lint` của app.mk không fail khi SwiftLint báo lỗi (lệnh trong recipe `if` không dừng); lint-strict dừng ở lỗi và cả cảnh báo (--strict).
 lint-strict: format-check ## SwiftFormat check + SwiftLint, fails on lint errors
-	@set -e; if [ -n "$(SWIFTLINT)" ]; then $(SWIFTLINT) lint --quiet; else echo "SwiftLint not installed"; exit 1; fi
+	@set -e; if [ -n "$(SWIFTLINT)" ]; then $(SWIFTLINT) lint --quiet --strict; else echo "SwiftLint not installed"; exit 1; fi
 
 check: format lint-strict test build-verify ## Run format, strict lint, tests and a Release compile (does not install)
