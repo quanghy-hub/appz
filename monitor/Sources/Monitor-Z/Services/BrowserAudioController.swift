@@ -10,12 +10,15 @@ protocol BrowserAudioControlling: Sendable {
 
 final class BrowserAudioController: Sendable {
     private let scriptRunner: AppleScriptRunning
-    private let isApplicationRunning: @Sendable (String) -> Bool
+    /// Async so the live default can hop to the main actor: NSWorkspace.runningApplications is AppKit state.
+    private let isApplicationRunning: @Sendable (String) async -> Bool
 
     init(
         scriptRunner: AppleScriptRunning = InProcessAppleScriptRunner(),
-        isApplicationRunning: @escaping @Sendable (String) -> Bool = { bundleID in
-            NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == bundleID }
+        isApplicationRunning: @escaping @Sendable (String) async -> Bool = { bundleID in
+            await MainActor.run {
+                NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == bundleID }
+            }
         }
     ) {
         self.scriptRunner = scriptRunner
@@ -23,8 +26,8 @@ final class BrowserAudioController: Sendable {
     }
 
     func audibleTabs(matching audibleProcessIDs: Set<pid_t>) async -> [BrowserAudioTab] {
-        let safariRunning = isApplicationRunning("com.apple.Safari")
-        let chromeRunning = isApplicationRunning("com.google.Chrome")
+        let safariRunning = await isApplicationRunning("com.apple.Safari")
+        let chromeRunning = await isApplicationRunning("com.google.Chrome")
 
         async let safari = safariRunning ? safariTabs(matching: audibleProcessIDs) : []
         async let chrome = chromeRunning ? chromeTabs(matching: audibleProcessIDs) : []
