@@ -32,24 +32,22 @@ final class MusicBlockerViewModel: ObservableObject {
     init(musicBlockerService: MusicBlockerService) {
         self.musicBlockerService = musicBlockerService
 
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            self.musicBlockerService.onEvent = { [weak self] event in
-                Task { @MainActor in
-                    self?.status = event.message
-                    self?.hasError = event.isError
-                }
+        // Wire callbacks synchronously so no event is missed between init and first Task execution.
+        self.musicBlockerService.onEvent = { [weak self] event in
+            Task { @MainActor in
+                self?.status = event.message
+                self?.hasError = event.isError
             }
-            self.musicBlockerService.start(
-                isEnabled: isEnabled,
-                replacementValue: replacement
-            )
+        }
+        self.musicBlockerService.start(
+            isEnabled: isEnabled,
+            replacementValue: replacement
+        )
 
-            PermissionManager.shared.onAccessibilityGranted = { [weak self] in
-                guard let self else { return }
-                if isEnabled {
-                    self.musicBlockerService.setEnabled(true)
-                }
+        PermissionManager.shared.onAccessibilityGranted = { [weak self] in
+            guard let self else { return }
+            if isEnabled {
+                self.musicBlockerService.setEnabled(true)
             }
         }
     }
@@ -75,7 +73,10 @@ final class MusicBlockerViewModel: ObservableObject {
     }
 
     func cleanup() {
-        musicBlockerService.onEvent = nil
+        // Clear the accessibility-granted callback this VM registered.
+        PermissionManager.shared.onAccessibilityGranted = nil
+        // Stop the underlying service (observers, monitors, pending state).
+        musicBlockerService.cleanup()
     }
 
     nonisolated deinit {

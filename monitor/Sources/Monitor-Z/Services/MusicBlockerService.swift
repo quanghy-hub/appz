@@ -1,6 +1,64 @@
 import AppKit
 import os.log
 
+// MARK: - Workspace abstraction
+
+/// Abstraction over a running application object, enabling test injection.
+@MainActor
+protocol RunningApplicationProtocol: AnyObject {
+    var processIdentifier: pid_t { get }
+    var bundleIdentifier: String? { get }
+    var localizedName: String? { get }
+    var isTerminated: Bool { get }
+    @discardableResult
+    func terminate() -> Bool
+    @discardableResult
+    func forceTerminate() -> Bool
+}
+
+extension NSRunningApplication: RunningApplicationProtocol {}
+
+/// Abstraction over NSWorkspace for the music-blocker use-case, enabling test injection.
+@MainActor
+protocol WorkspaceProtocol: AnyObject {
+    var notificationCenter: NotificationCenter { get }
+    var runningApplications: [any RunningApplicationProtocol] { get }
+    func openApplication(
+        at applicationURL: URL,
+        configuration: NSWorkspace.OpenConfiguration,
+        completionHandler: (@Sendable (NSRunningApplication?, Error?) -> Void)?
+    )
+    @discardableResult
+    func open(_ url: URL) -> Bool
+}
+
+/// Concrete adapter that wraps `NSWorkspace.shared` and satisfies `WorkspaceProtocol`.
+final class LiveWorkspace: WorkspaceProtocol {
+    static let shared = LiveWorkspace()
+    private let ws = NSWorkspace.shared
+
+    var notificationCenter: NotificationCenter {
+        ws.notificationCenter
+    }
+
+    var runningApplications: [any RunningApplicationProtocol] {
+        ws.runningApplications
+    }
+
+    func openApplication(
+        at applicationURL: URL,
+        configuration: NSWorkspace.OpenConfiguration,
+        completionHandler: (@Sendable (NSRunningApplication?, Error?) -> Void)?
+    ) {
+        ws.openApplication(at: applicationURL, configuration: configuration, completionHandler: completionHandler)
+    }
+
+    @discardableResult
+    func open(_ url: URL) -> Bool {
+        ws.open(url)
+    }
+}
+
 /// Watches for Apple Music/iTunes launches and terminates them automatically.
 /// Optionally launches a replacement app or opens a website.
 /// Monitors media Play key presses to intercept music playback attempts.
@@ -38,8 +96,10 @@ final class MusicBlockerService {
         subsystem: Bundle.main.bundleIdentifier ?? "com.elegracer.monitor-z",
         category: "music-blocker"
     )
-    private let workspace: NSWorkspace
-    private let playKeyMonitor: MediaPlayKeyMonitor
+    private let workspace: WorkspaceProtocol
+    private let playKeyMonitor: PlayKeyMonitoring
+    /// Nanoseconds between graceful and force termination attempts. Injectable for testing.
+    private let graceDelayNanoseconds: Int
     private var isEnabled = false
     private var replacement: MusicReplacement?
     private var isObservingLaunches = false
@@ -47,11 +107,13 @@ final class MusicBlockerService {
     private var lastReplacementLaunchDate = Date.distantPast
 
     init(
-        workspace: NSWorkspace = .shared,
-        playKeyMonitor: MediaPlayKeyMonitor? = nil
+        workspace: WorkspaceProtocol = LiveWorkspace.shared,
+        playKeyMonitor: PlayKeyMonitoring? = nil,
+        graceDelayNanoseconds: Int = 500_000_000
     ) {
         self.workspace = workspace
         self.playKeyMonitor = playKeyMonitor ?? MediaPlayKeyMonitor()
+        self.graceDelayNanoseconds = graceDelayNanoseconds
         self.playKeyMonitor.onPlayPressed = { [weak self] in
             Task { @MainActor in self?.handlePlayKeyPress() }
         }
@@ -126,8 +188,8 @@ final class MusicBlockerService {
 
     private func blockRunningMusicApplications() {
         workspace.runningApplications
-            .filter(isBlockedApplication)
-            .forEach(block)
+            .filter { isBlockedApplication($0) }
+            .forEach { block($0) }
     }
 
     private func handlePlayKeyPress() {
@@ -138,8 +200,8 @@ final class MusicBlockerService {
     }
 
     /// Blocks the specified application using a 2-level asyncAfter flow:
-    /// Graceful termination first, followed by a forced termination if it hasn't exited after 500ms.
-    private func block(_ application: NSRunningApplication) {
+    /// Graceful termination first, followed by a forced termination if the grace delay elapses.
+    private func block(_ application: any RunningApplicationProtocol) {
         let processIdentifier = application.processIdentifier
         guard !application.isTerminated,
               pendingProcessIdentifiers.insert(processIdentifier).inserted
@@ -148,18 +210,19 @@ final class MusicBlockerService {
         }
 
         let applicationName = application.localizedName ?? "Music"
+        let delayNanos = graceDelayNanoseconds
         logger.info("Requesting termination for blocked application")
         _ = application.terminate()
 
-        Task { @MainActor [weak self, weak application] in
-            try? await Task.sleep(nanoseconds: 500_000_000)
-            guard let self, let application else { return }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delayNanos))
+            guard let self else { return }
             if !application.isTerminated {
                 logger.warning("Blocked application did not terminate gracefully; forcing termination")
                 _ = application.forceTerminate()
             }
 
-            try? await Task.sleep(nanoseconds: 500_000_000)
+            try? await Task.sleep(nanoseconds: UInt64(delayNanos))
             pendingProcessIdentifiers.remove(processIdentifier)
 
             guard application.isTerminated else {
@@ -173,7 +236,7 @@ final class MusicBlockerService {
         }
     }
 
-    private func isBlockedApplication(_ application: NSRunningApplication) -> Bool {
+    private func isBlockedApplication(_ application: any RunningApplicationProtocol) -> Bool {
         ["com.apple.Music", "com.apple.iTunes"].contains(application.bundleIdentifier)
     }
 
@@ -184,12 +247,18 @@ final class MusicBlockerService {
         guard now.timeIntervalSince(lastReplacementLaunchDate) >= 2 else { return }
         lastReplacementLaunchDate = now
 
-        // Validate replacement URL is still allowed (basic code-sign check for apps)
+        // Validate replacement URL is still accessible (existence + bundle identity check; unsigned apps are allowed)
         switch replacement.kind {
         case .application:
-            // Verify the app exists and is not a suspicious path
-            guard FileManager.default.fileExists(atPath: replacement.url.path) else {
-                onEvent?(.failed("Replacement app not found."))
+            // Verify the .app directory exists and has a readable bundle identifier
+            let resolvedURL = replacement.url.resolvingSymlinksInPath()
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: resolvedURL.path, isDirectory: &isDir),
+                  isDir.boolValue,
+                  resolvedURL.pathExtension.lowercased() == "app",
+                  Bundle(url: resolvedURL)?.bundleIdentifier != nil
+            else {
+                onEvent?(.failed("Replacement app not found or is not a valid bundle."))
                 return
             }
             let configuration = NSWorkspace.OpenConfiguration()
@@ -208,8 +277,10 @@ final class MusicBlockerService {
     }
 
     private func handleLaunchCompletion(_ error: Error?) {
-        guard error != nil else { return }
-        logger.error("Could not open replacement application")
+        guard let error else { return }
+        logger.error("Could not open replacement application: \(error.localizedDescription, privacy: .public)")
+        // Reset launch date so a retry is allowed immediately after a failed launch.
+        lastReplacementLaunchDate = .distantPast
         onEvent?(.failed("Could not open the replacement application."))
     }
 
@@ -218,6 +289,8 @@ final class MusicBlockerService {
             workspace.notificationCenter.removeObserver(self)
             isObservingLaunches = false
         }
+        isEnabled = false
+        pendingProcessIdentifiers.removeAll()
         playKeyMonitor.stop()
         onEvent = nil
     }

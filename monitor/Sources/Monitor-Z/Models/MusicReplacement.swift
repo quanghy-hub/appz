@@ -54,12 +54,19 @@ struct MusicReplacement: Equatable {
             throw ValidationError.unsupportedValue
         }
 
-        let applicationURL = URL(fileURLWithPath: trimmedValue).standardizedFileURL
+        // Resolve symlinks so the validation is performed on the real filesystem object.
+        let applicationURL = URL(fileURLWithPath: trimmedValue)
+            .standardizedFileURL
+            .resolvingSymlinksInPath()
         var isDirectory: ObjCBool = false
+        // Require: path exists, is a directory, has .app extension, and has a readable bundle identifier
+        // (unsigned apps are allowed; we do not require a code signature).
         guard fileManager.fileExists(atPath: applicationURL.path, isDirectory: &isDirectory) else {
             throw ValidationError.applicationDoesNotExist
         }
-        guard isDirectory.boolValue, applicationURL.pathExtension.lowercased() == "app" else {
+        guard isDirectory.boolValue, applicationURL.pathExtension.lowercased() == "app",
+              Bundle(url: applicationURL)?.bundleIdentifier != nil
+        else {
             throw ValidationError.applicationRequired
         }
 

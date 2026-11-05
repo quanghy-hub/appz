@@ -1,8 +1,17 @@
 import AppKit
 import IOKit
 
+/// Protocol seam for the media Play key monitor, enabling injection in tests.
 @MainActor
-final class MediaPlayKeyMonitor {
+protocol PlayKeyMonitoring: AnyObject {
+    var onPlayPressed: (() -> Void)? { get set }
+    @discardableResult
+    func start() -> Bool
+    func stop()
+}
+
+@MainActor
+final class MediaPlayKeyMonitor: PlayKeyMonitoring {
     var onPlayPressed: (() -> Void)?
 
     private var globalMonitor: Any?
@@ -28,7 +37,12 @@ final class MediaPlayKeyMonitor {
             return event
         }
 
-        return globalMonitor != nil && localMonitor != nil
+        // All-or-nothing: if either monitor failed to install, roll back and report failure.
+        guard globalMonitor != nil, localMonitor != nil else {
+            stop()
+            return false
+        }
+        return true
     }
 
     func stop() {
