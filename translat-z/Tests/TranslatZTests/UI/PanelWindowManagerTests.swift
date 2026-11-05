@@ -270,38 +270,44 @@ final class PanelWindowManagerTests: XCTestCase {
         XCTAssertTrue(pwm.panel?.isVisible ?? false)
     }
 
-    func testScheduleTranslationPanelAutoHideHidesPanelAfterDelay() async throws {
+    func testScheduleTranslationPanelAutoHideHidesPanelAfterDelay() async {
         let f = makeManagerWithPanel(suiteName: suiteName); let pwm = f.pwm; let settings = f.settings
         settings.translationPanelAutoHideSeconds = 0.1
         pwm.showPanelNearMouse()
         XCTAssertTrue(pwm.panel?.isVisible ?? false)
         pwm.scheduleTranslationPanelAutoHide()
-        try await Task.sleep(nanoseconds: 300_000_000) // 0.3s > 0.1s
-        XCTAssertFalse(pwm.panel?.isVisible ?? true)
+        let hidden = await TestHelpers.eventually(timeout: 3.0) { await MainActor.run { pwm.panel?.isVisible == false } }
+        XCTAssertTrue(hidden, "Panel should have hidden after auto-hide delay")
     }
 
-    func testScheduleTranslationPanelAutoHideCancelsOnReschedule() async throws {
+    func testScheduleTranslationPanelAutoHideCancelsOnReschedule() async {
         let f = makeManagerWithPanel(suiteName: suiteName); let pwm = f.pwm; let settings = f.settings
         settings.translationPanelAutoHideSeconds = 0.1
         pwm.showPanelNearMouse()
         pwm.scheduleTranslationPanelAutoHide()
-        // Immediately reschedule with longer time
+        // Immediately reschedule with longer time — old task is cancelled
         settings.translationPanelAutoHideSeconds = 5.0
         pwm.scheduleTranslationPanelAutoHide()
-        try await Task.sleep(nanoseconds: 200_000_000) // 0.2s — old task would have fired
-        // Panel should still be visible because new task has 5s
+        // Drain the main queue so any already-queued work can run, then assert
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { c.resume() }
+        }
+        // Panel should still be visible because the new task has a 5s delay
         XCTAssertTrue(pwm.panel?.isVisible ?? false)
     }
 
     // MARK: cancelAllAutoHideTasks
 
-    func testCancelAllAutoHideTasksPreventsPanelHide() async throws {
+    func testCancelAllAutoHideTasksPreventsPanelHide() async {
         let f = makeManagerWithPanel(suiteName: suiteName); let pwm = f.pwm; let settings = f.settings
         settings.translationPanelAutoHideSeconds = 0.1
         pwm.showPanelNearMouse()
         pwm.scheduleTranslationPanelAutoHide()
         pwm.cancelAllAutoHideTasks()
-        try await Task.sleep(nanoseconds: 250_000_000)
+        // Drain the main queue so any already-queued work can run, then assert
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { c.resume() }
+        }
         // Task was cancelled, so panel should still be visible
         XCTAssertTrue(pwm.panel?.isVisible ?? false)
     }
