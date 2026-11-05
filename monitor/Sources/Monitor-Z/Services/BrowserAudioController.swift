@@ -10,15 +10,21 @@ protocol BrowserAudioControlling: Sendable {
 
 final class BrowserAudioController: Sendable {
     private let scriptRunner: AppleScriptRunning
+    private let isApplicationRunning: @Sendable (String) -> Bool
 
-    init(scriptRunner: AppleScriptRunning = InProcessAppleScriptRunner()) {
+    init(
+        scriptRunner: AppleScriptRunning = InProcessAppleScriptRunner(),
+        isApplicationRunning: @escaping @Sendable (String) -> Bool = { bundleID in
+            NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == bundleID }
+        }
+    ) {
         self.scriptRunner = scriptRunner
+        self.isApplicationRunning = isApplicationRunning
     }
 
     func audibleTabs(matching audibleProcessIDs: Set<pid_t>) async -> [BrowserAudioTab] {
-        // Check running state on MainActor to satisfy AppKit threading requirements
-        let safariRunning = await MainActor.run { isRunning(bundleID: "com.apple.Safari") }
-        let chromeRunning = await MainActor.run { isRunning(bundleID: "com.google.Chrome") }
+        let safariRunning = isApplicationRunning("com.apple.Safari")
+        let chromeRunning = isApplicationRunning("com.google.Chrome")
 
         async let safari = safariRunning ? safariTabs(matching: audibleProcessIDs) : []
         async let chrome = chromeRunning ? chromeTabs(matching: audibleProcessIDs) : []
@@ -26,7 +32,9 @@ final class BrowserAudioController: Sendable {
     }
 
     func setVolume(_ volume: Double, for tab: BrowserAudioTab) async -> Bool {
-        switch tab.browserName {
+        // Reject NaN and infinite values before they reach script generation.
+        guard volume.isFinite else { return false }
+        return switch tab.browserName {
         case "Safari":
             await setSafariVolume(volume, windowIndex: tab.windowIndex, tabIndex: tab.tabIndex)
         case "Google Chrome":
@@ -84,11 +92,6 @@ final class BrowserAudioController: Sendable {
         output?
             .split(separator: "\n")
             .compactMap { BrowserAudioTab(line: String($0), browserName: browserName) } ?? []
-    }
-
-    @MainActor
-    private func isRunning(bundleID: String) -> Bool {
-        NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == bundleID }
     }
 }
 

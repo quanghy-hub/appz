@@ -1,6 +1,52 @@
 import AppKit
 import IOKit
 
+// MARK: - NSEvent monitor injection protocol
+
+/// Abstracts NSEvent global/local monitor registration so it can be replaced in tests.
+/// Opaque monitor tokens are represented as `AnyObject` (matching NSEvent's own return type).
+@MainActor
+protocol NSEventMonitoring {
+    /// Equivalent to `NSEvent.addGlobalMonitorForEvents(matching:handler:)`.
+    func addGlobalMonitor(
+        matching mask: NSEvent.EventTypeMask,
+        handler: @escaping (NSEvent) -> Void
+    ) -> AnyObject?
+
+    /// Equivalent to `NSEvent.addLocalMonitorForEvents(matching:handler:)`.
+    func addLocalMonitor(
+        matching mask: NSEvent.EventTypeMask,
+        handler: @escaping (NSEvent) -> NSEvent?
+    ) -> AnyObject?
+
+    /// Equivalent to `NSEvent.removeMonitor(_:)`.
+    func removeMonitor(_ monitorObject: AnyObject)
+}
+
+/// Live implementation that delegates to NSEvent class methods.
+@MainActor
+struct LiveNSEventMonitoring: NSEventMonitoring {
+    func addGlobalMonitor(
+        matching mask: NSEvent.EventTypeMask,
+        handler: @escaping (NSEvent) -> Void
+    ) -> AnyObject? {
+        NSEvent.addGlobalMonitorForEvents(matching: mask, handler: handler) as AnyObject?
+    }
+
+    func addLocalMonitor(
+        matching mask: NSEvent.EventTypeMask,
+        handler: @escaping (NSEvent) -> NSEvent?
+    ) -> AnyObject? {
+        NSEvent.addLocalMonitorForEvents(matching: mask, handler: handler) as AnyObject?
+    }
+
+    func removeMonitor(_ monitorObject: AnyObject) {
+        NSEvent.removeMonitor(monitorObject)
+    }
+}
+
+// MARK: - PlayKeyMonitoring protocol
+
 /// Protocol seam for the media Play key monitor, enabling injection in tests.
 @MainActor
 protocol PlayKeyMonitoring: AnyObject {
@@ -10,12 +56,19 @@ protocol PlayKeyMonitoring: AnyObject {
     func stop()
 }
 
+// MARK: - MediaPlayKeyMonitor
+
 @MainActor
 final class MediaPlayKeyMonitor: PlayKeyMonitoring {
     var onPlayPressed: (() -> Void)?
 
-    private var globalMonitor: Any?
-    private var localMonitor: Any?
+    private var globalMonitor: AnyObject?
+    private var localMonitor: AnyObject?
+    private let eventMonitoring: NSEventMonitoring
+
+    init(eventMonitoring: NSEventMonitoring = LiveNSEventMonitoring()) {
+        self.eventMonitoring = eventMonitoring
+    }
 
     @discardableResult
     func start() -> Bool {
@@ -23,14 +76,14 @@ final class MediaPlayKeyMonitor: PlayKeyMonitoring {
             return true
         }
 
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: .systemDefined) { [weak self] event in
+        globalMonitor = eventMonitoring.addGlobalMonitor(matching: .systemDefined) { [weak self] event in
             guard Self.isInitialPlayPress(data1: event.data1) else { return }
             Task { @MainActor in
                 self?.onPlayPressed?()
             }
         }
 
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: .systemDefined) { [weak self] event in
+        localMonitor = eventMonitoring.addLocalMonitor(matching: .systemDefined) { [weak self] event in
             if Self.isInitialPlayPress(data1: event.data1) {
                 self?.onPlayPressed?()
             }
@@ -47,11 +100,11 @@ final class MediaPlayKeyMonitor: PlayKeyMonitoring {
 
     func stop() {
         if let globalMonitor {
-            NSEvent.removeMonitor(globalMonitor)
+            eventMonitoring.removeMonitor(globalMonitor)
             self.globalMonitor = nil
         }
         if let localMonitor {
-            NSEvent.removeMonitor(localMonitor)
+            eventMonitoring.removeMonitor(localMonitor)
             self.localMonitor = nil
         }
     }
