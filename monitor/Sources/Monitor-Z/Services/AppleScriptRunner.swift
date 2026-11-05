@@ -43,12 +43,16 @@ struct OsaScriptRunner: AppleScriptRunning {
         let errorGroup = DispatchGroup()
         outputGroup.enter()
         errorGroup.enter()
+        // A DispatchGroup crashes on an unbalanced leave(); a handler already in flight when the timeout path tears
+        // down could leave a second time, so every leave goes through a once-only wrapper.
+        let outputLeave = OnceGroupLeave(outputGroup)
+        let errorLeave = OnceGroupLeave(errorGroup)
 
         outputPipe.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
             if data.isEmpty {
                 outputPipe.fileHandleForReading.readabilityHandler = nil
-                outputGroup.leave()
+                outputLeave.leave()
             } else {
                 outputData.append(data)
             }
@@ -58,7 +62,7 @@ struct OsaScriptRunner: AppleScriptRunning {
             let data = handle.availableData
             if data.isEmpty {
                 errorPipe.fileHandleForReading.readabilityHandler = nil
-                errorGroup.leave()
+                errorLeave.leave()
             } else {
                 errorData.append(data)
             }
@@ -75,8 +79,8 @@ struct OsaScriptRunner: AppleScriptRunning {
             // Balance the groups we entered before run() was attempted.
             outputPipe.fileHandleForReading.readabilityHandler = nil
             errorPipe.fileHandleForReading.readabilityHandler = nil
-            outputGroup.leave()
-            errorGroup.leave()
+            outputLeave.leave()
+            errorLeave.leave()
             throw error
         }
 
@@ -93,8 +97,8 @@ struct OsaScriptRunner: AppleScriptRunning {
             }
             // The groups may still be pending if the handlers never fired EOF;
             // leave them so callers are not stuck.
-            outputGroup.leave()
-            errorGroup.leave()
+            outputLeave.leave()
+            errorLeave.leave()
             throw NSError(domain: "OsaScriptRunner", code: -1, userInfo: [
                 NSLocalizedDescriptionKey: "osascript timed out after \(timeoutSeconds)s"
             ])
@@ -115,6 +119,25 @@ struct OsaScriptRunner: AppleScriptRunning {
         }
 
         return String(data: outputData.value, encoding: .utf8) ?? ""
+    }
+}
+
+/// Leaves a DispatchGroup at most once, whatever thread calls it.
+private final class OnceGroupLeave: @unchecked Sendable {
+    private let group: DispatchGroup
+    private let lock = NSLock()
+    private var didLeave = false
+
+    init(_ group: DispatchGroup) {
+        self.group = group
+    }
+
+    func leave() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !didLeave else { return }
+        didLeave = true
+        group.leave()
     }
 }
 

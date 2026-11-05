@@ -119,11 +119,9 @@ final class ProcessVolumeEngine {
         }
     }
 
-    /// A1 fix: reconcile correctly handles in-flight builds for still-active targets.
-    /// After reconcile + build completion:
-    /// - active target with same IDs: existing engine kept (or build completes normally)
-    /// - active target with changed IDs: build token cancelled; a new build is started via apply
-    /// - inactive target: engine stopped; in-flight build token invalidated
+    /// Drops engines whose target is no longer active or whose audio object IDs changed, and forgets in-flight builds
+    /// for targets that are gone. For a still-active target with an in-flight build, a queued request keeps the
+    /// freshest audio object IDs so the build completion rebuilds with them (see `startRendererBuild`).
     func reconcile(activeTargets: [String: [UInt32]]) {
         // Remove engines for targets no longer active OR whose audio object IDs changed
         for (targetID, engine) in Array(engines) where activeTargets[targetID] != engine.audioObjectIDs {
@@ -137,18 +135,10 @@ final class ProcessVolumeEngine {
             pendingRequests.removeValue(forKey: targetID)
         }
 
-        // A1: For still-active targets whose IDs changed and have an in-flight build,
-        // the token invalidation above will cause the build completion to discard the renderer.
-        // We must also clear any stale pendingRequests and re-queue with the current IDs.
-        // The build completion will see buildTokens[targetID] != token and discard the renderer,
-        // then nothing restarts it. We need to cancel the stale token and start a fresh build.
+        // Still-active target with an in-flight build and a queued request: refresh the IDs of that request.
         for (targetID, currentIDs) in activeTargets {
             guard buildTokens[targetID] != nil else { continue }
-            // There is an in-flight build. Check if the IDs it was built for differ.
-            // We stored the pending request to track what the latest desired state is.
-            // If the pending request IDs differ from currentIDs, update it.
             if let pending = pendingRequests[targetID], pending.audioObjectIDs != currentIDs {
-                // Update pending to use the latest IDs from reconcile
                 pendingRequests[targetID] = VolumeRequest(volume: pending.volume, audioObjectIDs: currentIDs)
             }
         }
