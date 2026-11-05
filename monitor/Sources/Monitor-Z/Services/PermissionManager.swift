@@ -66,7 +66,8 @@ public final class PermissionManager: ObservableObject {
         set { coordinator.onPermissionsChanged = newValue }
     }
 
-    public init() {
+    /// Internal init for testing and preview injection; use `PermissionManager.shared` in production.
+    init() {
         let appIdentity = AppIdentity(
             name: "Monitor-Z",
             subtitle: "Để bắt sự kiện phím Media và điều khiển trình phát nhạc mượt mà, vui lòng cấp quyền cho Monitor-Z.",

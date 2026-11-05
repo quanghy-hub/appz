@@ -93,7 +93,7 @@ private struct AudioMixerRow: View {
             .frame(height: 18)
             .disabled(!item.canSetVolume)
 
-            Text("\(Int(item.volume * 100))%")
+            Text("\(Self.volumePercent(item.volume))%")
                 .font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(width: 42, alignment: .trailing)
@@ -116,6 +116,12 @@ private struct AudioMixerRow: View {
                 .frame(width: 16)
         }
         .frame(height: Self.height)
+    }
+
+    /// G6: Pure function; uses rounded() so 0.994 -> 99, 0.995 -> 100; NaN/negative -> 0.
+    static func volumePercent(_ volume: Double) -> Int {
+        guard volume.isFinite, volume >= 0 else { return 0 }
+        return Int((volume * 100).rounded())
     }
 }
 
@@ -171,7 +177,11 @@ private struct AudioMixerAppIcon: View {
 
     var body: some View {
         Group {
-            if let image = icon {
+            // G5: use AppIconCache so icon lookups are not repeated on every render
+            if let image = AppIconCache.shared.icon(
+                processID: item.processID,
+                bundleIdentifier: item.bundleIdentifier
+            ) {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFit()
@@ -183,21 +193,5 @@ private struct AudioMixerAppIcon: View {
         }
         .frame(width: 28, height: 28)
         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-    }
-
-    private var icon: NSImage? {
-        if let processID = item.processID,
-           let appIcon = NSRunningApplication(processIdentifier: processID)?.icon
-        {
-            return appIcon
-        }
-
-        if let bundleIdentifier = item.bundleIdentifier,
-           let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier)
-        {
-            return NSWorkspace.shared.icon(forFile: appURL.path)
-        }
-
-        return nil
     }
 }

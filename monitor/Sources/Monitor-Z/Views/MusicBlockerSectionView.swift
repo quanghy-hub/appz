@@ -4,6 +4,7 @@ struct MusicBlockerSectionView: View {
     @EnvironmentObject private var musicBlockerVM: MusicBlockerViewModel
     @State private var isConfirmingEnable = false
     @State private var isEditingReplacement = false
+    @State private var clearError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -23,7 +24,12 @@ struct MusicBlockerSectionView: View {
 
                     if !musicBlockerVM.replacement.isEmpty {
                         Button("Clear") {
-                            _ = musicBlockerVM.saveReplacement("")
+                            // G7: surface failure instead of silently discarding the Result
+                            if case let .failure(error) = musicBlockerVM.saveReplacement("") {
+                                clearError = error.localizedDescription
+                            } else {
+                                clearError = nil
+                            }
                         }
                         .controlSize(.small)
                     }
@@ -39,6 +45,11 @@ struct MusicBlockerSectionView: View {
 
                 Text(musicBlockerVM.status)
                     .foregroundStyle(musicBlockerVM.hasError ? Color.red : Color.secondary)
+                if let clearError {
+                    Text(clearError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
             }
         }
         .font(.system(size: 11, design: .rounded))
