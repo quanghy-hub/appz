@@ -265,7 +265,7 @@ final class ClipboardStoreCoverageTests: XCTestCase {
         let storageDir = TestHelpers.temporaryDirectory()
         let diskStore = ClipboardHistoryDiskStore(storageDirectory: storageDir)
         let issue = diskStore.removeImageFile(fileName: "nonexistent.png")
-        XCTAssertNotNil(issue)
+        XCTAssertNil(issue)
     }
 
     func testStoreEnforceLimitDeletesImageFiles() async throws {

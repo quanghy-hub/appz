@@ -1,5 +1,11 @@
 import AppKit
 import Foundation
+import os.log
+
+private let clipboardLog = OSLog(
+    subsystem: Bundle.main.bundleIdentifier ?? "com.best.translatz",
+    category: "clipboard"
+)
 
 enum ClipboardHistoryManifestLoadResult {
     case missing
@@ -17,7 +23,19 @@ final class ClipboardHistoryDiskStore: @unchecked Sendable {
     private let pendingLock = NSLock()
     private var pendingImageData: [String: Data] = [:]
     private var isQueueSuspended = false
-    var simulateImageWriteFailure = false
+    private var _simulateImageWriteFailure = false
+    var simulateImageWriteFailure: Bool {
+        get {
+            pendingLock.lock()
+            defer { pendingLock.unlock() }
+            return _simulateImageWriteFailure
+        }
+        set {
+            pendingLock.lock()
+            defer { pendingLock.unlock() }
+            _simulateImageWriteFailure = newValue
+        }
+    }
 
     init(storageDirectory: URL? = nil, fileManager: FileManager = .default) {
         self.fileManager = fileManager
@@ -70,12 +88,22 @@ final class ClipboardHistoryDiskStore: @unchecked Sendable {
     func createDirectories() -> ClipboardHistoryPersistenceIssue? {
         do {
             try fileManager.createDirectory(at: imageDirectory, withIntermediateDirectories: true)
-            try? fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: storageDirectory.path)
-            try? fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: imageDirectory.path)
-            var resourceValues = URLResourceValues()
-            resourceValues.isExcludedFromBackup = true
-            var url = storageDirectory
-            try? url.setResourceValues(resourceValues)
+            setPermissions(0o700, atPath: storageDirectory.path)
+            setPermissions(0o700, atPath: imageDirectory.path)
+            do {
+                var resourceValues = URLResourceValues()
+                resourceValues.isExcludedFromBackup = true
+                var url = storageDirectory
+                try url.setResourceValues(resourceValues)
+            } catch {
+                os_log(
+                    .error,
+                    log: clipboardLog,
+                    "Failed to set excluded-from-backup on %{public}@: %{public}@",
+                    storageDirectory.path,
+                    error.localizedDescription
+                )
+            }
             return nil
         } catch {
             return .storageDirectoryUnavailable(error.localizedDescription)
@@ -120,10 +148,11 @@ final class ClipboardHistoryDiskStore: @unchecked Sendable {
 
         let manifestURL = manifestURL
         let fm = fileManager
-        ioQueue.async {
+        ioQueue.async { [weak self] in
+            guard let self else { return }
             do {
                 try encodedData.write(to: manifestURL, options: .atomic)
-                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: manifestURL.path)
+                setPermissions(0o600, atPath: manifestURL.path)
                 Task { @MainActor in
                     completion?(nil)
                 }
@@ -190,7 +219,7 @@ final class ClipboardHistoryDiskStore: @unchecked Sendable {
         _ = createDirectories()
         let url = imageURL(for: fileName)
         try data.write(to: url, options: .atomic)
-        try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        setPermissions(0o600, atPath: url.path)
     }
 
     func writeImageDataAsync(
@@ -221,7 +250,7 @@ final class ClipboardHistoryDiskStore: @unchecked Sendable {
                     throw CocoaError(.fileWriteNoPermission)
                 }
                 try data.write(to: url, options: .atomic)
-                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+                setPermissions(0o600, atPath: url.path)
                 pendingLock.lock()
                 pendingImageData.removeValue(forKey: fileName)
                 pendingLock.unlock()
@@ -249,10 +278,18 @@ final class ClipboardHistoryDiskStore: @unchecked Sendable {
     }
 
     func removeImageFile(fileName: String) -> ClipboardHistoryPersistenceIssue? {
+        let url = imageURL(for: fileName)
+        guard fileManager.fileExists(atPath: url.path) else {
+            return nil
+        }
         do {
-            try fileManager.removeItem(at: imageURL(for: fileName))
+            try fileManager.removeItem(at: url)
             return nil
         } catch {
+            let nsError = error as NSError
+            if nsError.domain == NSCocoaErrorDomain, nsError.code == NSFileNoSuchFileError {
+                return nil
+            }
             return .imageCleanupFailed(error.localizedDescription)
         }
     }
@@ -283,8 +320,36 @@ final class ClipboardHistoryDiskStore: @unchecked Sendable {
         let formatter = ISO8601DateFormatter()
         let timestamp = formatter.string(from: Date()).replacingOccurrences(of: ":", with: "-")
         let backupURL = storageDirectory.appendingPathComponent("manifest.corrupt-\(timestamp).json")
-        guard let data = try? Data(contentsOf: manifestURL) else { return }
-        try? data.write(to: backupURL, options: .atomic)
-        try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backupURL.path)
+        let manifestURL = manifestURL
+        ioQueue.async { [weak self] in
+            guard let self, let data = try? Data(contentsOf: manifestURL) else { return }
+            do {
+                try data.write(to: backupURL, options: .atomic)
+                setPermissions(0o600, atPath: backupURL.path)
+            } catch {
+                os_log(
+                    .error,
+                    log: clipboardLog,
+                    "Failed to write corrupt manifest backup to %{public}@: %{public}@",
+                    backupURL.path,
+                    error.localizedDescription
+                )
+            }
+        }
+    }
+
+    private func setPermissions(_ permissions: Int, atPath path: String) {
+        do {
+            try fileManager.setAttributes([.posixPermissions: permissions], ofItemAtPath: path)
+        } catch {
+            os_log(
+                .error,
+                log: clipboardLog,
+                "Failed to set permissions %o on %{public}@: %{public}@",
+                permissions,
+                path,
+                error.localizedDescription
+            )
+        }
     }
 }
