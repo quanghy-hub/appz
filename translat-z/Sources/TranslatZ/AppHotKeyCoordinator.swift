@@ -16,12 +16,25 @@ struct AppHotKeyActions {
 
 @MainActor
 final class AppHotKeyCoordinator {
+    private var lastPlan: AppHotKeyRegistrationPlan?
+
     func registerAll(
         manager: TranslationManager,
         appSettings: AppSettings,
         screenRecordingSettings: ScreenRecordingSettings,
-        actions: AppHotKeyActions
+        actions: AppHotKeyActions,
+        force: Bool = false
     ) {
+        let newPlan = AppHotKeyRegistrationPlan.make(
+            appSettings: appSettings,
+            screenRecordingSettings: screenRecordingSettings
+        )
+
+        if !force, let lastPlan, lastPlan == newPlan {
+            return
+        }
+        lastPlan = newPlan
+
         AppzGlobalHotKeyManager.shared.unregisterAll()
 
         let registrations = makeRegistrations(

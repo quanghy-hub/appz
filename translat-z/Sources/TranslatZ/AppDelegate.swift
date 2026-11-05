@@ -50,6 +50,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
 
         // 3. Monitor the clipboard
+        clipboardManager.shouldIgnoreConcealedItems = { [settings = appSettings] in settings.ignoreConcealedClipboardItems }
         setupClipboardMonitoring()
 
         // 4. Register global shortcuts.
@@ -262,6 +263,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc private func quitApp() {
+        applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+        NSApp.terminate(nil)
+    }
+
+    private var hasCleanedUpOnTerminate = false
+
+    func applicationWillTerminate(_: Notification) {
+        guard !hasCleanedUpOnTerminate else { return }
+        hasCleanedUpOnTerminate = true
+
         clipboardManager.stopMonitoring()
         if let clipboardPanel = windowManager.clipboardPanel {
             UserDefaults.standard.set(Double(clipboardPanel.frame.width), forKey: "clipboardPanelWidth")
@@ -273,7 +284,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // swiftlint:disable:next notification_center_detachment
         NotificationCenter.default.removeObserver(self)
         frontAppTracker.stop()
-        NSApp.terminate(nil)
     }
 
     func applicationSupportsSecureRestorableState(_: NSApplication) -> Bool {
