@@ -23,8 +23,6 @@ final class TranslationPanelNotifier: ObservableObject {
     func trigger(_ text: String) {
         let req = TranslationRequest(text: text)
         triggerSubject.send(req)
-        // Also post legacy notification for backward compat
-        NotificationCenter.default.post(name: .triggerTranslationNotification, object: nil, userInfo: ["text": text])
     }
 
     func request(_ text: String) {

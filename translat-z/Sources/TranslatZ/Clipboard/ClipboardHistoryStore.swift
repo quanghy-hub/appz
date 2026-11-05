@@ -8,6 +8,7 @@ public final class ClipboardHistoryStore: ObservableObject {
     @Published public private(set) var persistenceIssue: ClipboardHistoryPersistenceIssue?
 
     private let diskStore: ClipboardHistoryDiskStore
+    private let thumbnailCache = NSCache<NSString, NSImage>()
     private var limit: Int
     private var lastClearedItems: [ClipboardHistoryItem] = []
 
@@ -17,6 +18,7 @@ public final class ClipboardHistoryStore: ObservableObject {
 
     public init(limit: Int = 100, storageDirectory: URL? = nil, fileManager: FileManager = .default) {
         self.limit = max(1, limit)
+        thumbnailCache.countLimit = 100
         diskStore = ClipboardHistoryDiskStore(
             storageDirectory: storageDirectory,
             fileManager: fileManager
@@ -29,8 +31,8 @@ public final class ClipboardHistoryStore: ObservableObject {
     public func updateLimit(_ limit: Int) {
         self.limit = max(1, limit)
         let removedItems = enforceLimit()
-        save {
-            self.removeImageFiles(for: removedItems)
+        save { [weak self] in
+            self?.removeImageFiles(for: removedItems)
         }
     }
 
@@ -59,14 +61,14 @@ public final class ClipboardHistoryStore: ObservableObject {
     public func delete(_ item: ClipboardHistoryItem) {
         guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
         let removed = items.remove(at: index)
-        save {
-            self.removeImageFile(for: removed)
+        save { [weak self] in
+            self?.removeImageFile(for: removed)
         }
     }
 
     public func markUsed(_ item: ClipboardHistoryItem) {
         guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
-        items[index].createdAt = Date()
+        items[index].lastUsedAt = Date()
         sortItems()
         save()
     }
@@ -89,8 +91,8 @@ public final class ClipboardHistoryStore: ObservableObject {
         canUndoClear = false
         sortItems()
         let removedItems = enforceLimit()
-        save {
-            self.removeImageFiles(for: removedItems)
+        save { [weak self] in
+            self?.removeImageFiles(for: removedItems)
         }
     }
 
@@ -99,9 +101,44 @@ public final class ClipboardHistoryStore: ObservableObject {
         return diskStore.image(for: imageFileName)
     }
 
+    public func cachedThumbnail(for item: ClipboardHistoryItem, maxPixelSize: CGFloat = 96) -> NSImage? {
+        guard let imageFileName = item.imageFileName else { return nil }
+        let keyString = "\(imageFileName)-\(Int(maxPixelSize))"
+        return thumbnailCache.object(forKey: keyString as NSString)
+    }
+
     public func thumbnail(for item: ClipboardHistoryItem, maxPixelSize: CGFloat = 96) -> NSImage? {
         guard let imageFileName = item.imageFileName else { return nil }
-        return diskStore.thumbnail(for: imageFileName, maxPixelSize: maxPixelSize)
+        let keyString = "\(imageFileName)-\(Int(maxPixelSize))"
+        if let cached = thumbnailCache.object(forKey: keyString as NSString) {
+            return cached
+        }
+        guard let image = diskStore.thumbnail(for: imageFileName, maxPixelSize: maxPixelSize) else {
+            return nil
+        }
+        thumbnailCache.setObject(image, forKey: keyString as NSString)
+        return image
+    }
+
+    public func thumbnail(for item: ClipboardHistoryItem, maxPixelSize: CGFloat = 96) async -> NSImage? {
+        guard let imageFileName = item.imageFileName else { return nil }
+        let keyString = "\(imageFileName)-\(Int(maxPixelSize))"
+        if let cached = thumbnailCache.object(forKey: keyString as NSString) {
+            return cached
+        }
+        let loaded = await withCheckedContinuation { continuation in
+            diskStore.loadThumbnailAsync(fileName: imageFileName, maxPixelSize: maxPixelSize) { image in
+                continuation.resume(returning: image)
+            }
+        }
+        if let loaded {
+            thumbnailCache.setObject(loaded, forKey: keyString as NSString)
+        }
+        return loaded
+    }
+
+    public func loadThumbnail(for item: ClipboardHistoryItem, maxPixelSize: CGFloat = 96) async -> NSImage? {
+        await thumbnail(for: item, maxPixelSize: maxPixelSize)
     }
 
     public func content(for item: ClipboardHistoryItem) -> ClipboardContent? {
@@ -133,8 +170,10 @@ public final class ClipboardHistoryStore: ObservableObject {
 
         ClipboardContentPasteboardWriter.write(content)
     }
+}
 
-    private func addText(_ rawText: String, origin: ClipboardHistoryOrigin) {
+private extension ClipboardHistoryStore {
+    func addText(_ rawText: String, origin: ClipboardHistoryOrigin) {
         guard let text = ClipboardHistoryItemFactory.normalizedText(rawText) else { return }
 
         let hash = ClipboardHistoryItemFactory.textHash(text, origin: origin)
@@ -142,14 +181,14 @@ public final class ClipboardHistoryStore: ObservableObject {
             return
         }
 
-        items.insert(ClipboardHistoryItemFactory.textItem(text: text, origin: origin), at: 0)
+        items.insert(ClipboardHistoryItemFactory.textItem(text: text, origin: origin, isTruncated: rawText.count > 50000), at: 0)
         let removedItems = enforceLimit()
-        save {
-            self.removeImageFiles(for: removedItems)
+        save { [weak self] in
+            self?.removeImageFiles(for: removedItems)
         }
     }
 
-    private func addImage(_ image: NSImage, data rawData: Data?) {
+    func addImage(_ image: NSImage, data rawData: Data?) {
         guard let data = rawData ?? image.clipboardPNGData,
               !data.isEmpty
         else {
@@ -163,20 +202,20 @@ public final class ClipboardHistoryStore: ObservableObject {
 
         let fileName = "\(UUID().uuidString).png"
 
-        do {
-            try diskStore.writeImageData(data, fileName: fileName)
-        } catch {
-            return
-        }
-
         items.insert(ClipboardHistoryItemFactory.imageItem(image: image, data: data, fileName: fileName), at: 0)
         let removedItems = enforceLimit()
-        save {
-            self.removeImageFiles(for: removedItems)
+        save { [weak self] in
+            self?.removeImageFiles(for: removedItems)
+        }
+
+        diskStore.writeImageDataAsync(data, fileName: fileName) { [weak self] issue in
+            if let issue {
+                self?.persistenceIssue = issue
+            }
         }
     }
 
-    private func addFileURL(_ url: URL, isDirectory: Bool) {
+    func addFileURL(_ url: URL, isDirectory: Bool) {
         let normalizedURL = url.standardizedFileURL
         let path = normalizedURL.path
         guard !path.isEmpty else { return }
@@ -196,25 +235,27 @@ public final class ClipboardHistoryStore: ObservableObject {
             at: 0
         )
         let removedItems = enforceLimit()
-        save {
-            self.removeImageFiles(for: removedItems)
+        save { [weak self] in
+            self?.removeImageFiles(for: removedItems)
         }
     }
 
-    private func bumpExistingItem(withHash hash: String) -> Bool {
+    func bumpExistingItem(withHash hash: String) -> Bool {
         guard let index = items.firstIndex(where: { $0.contentHash == hash }) else {
             return false
         }
 
-        items[index].createdAt = Date()
+        items[index].lastUsedAt = Date()
         sortItems()
         save()
         return true
     }
 
     @discardableResult
-    private func enforceLimit() -> [ClipboardHistoryItem] {
-        let unpinned = items.filter { !$0.isPinned }.sorted { $0.createdAt > $1.createdAt }
+    func enforceLimit() -> [ClipboardHistoryItem] {
+        let unpinned = items.filter { !$0.isPinned }.sorted {
+            ($0.lastUsedAt ?? $0.createdAt) > ($1.lastUsedAt ?? $1.createdAt)
+        }
         guard unpinned.count > limit else {
             sortItems()
             return []
@@ -227,22 +268,24 @@ public final class ClipboardHistoryStore: ObservableObject {
         return removedItems
     }
 
-    private func sortItems() {
+    func sortItems() {
         items.sort {
             if $0.isPinned != $1.isPinned {
                 return $0.isPinned && !$1.isPinned
             }
-            return $0.createdAt > $1.createdAt
+            let date0 = $0.lastUsedAt ?? $0.createdAt
+            let date1 = $1.lastUsedAt ?? $1.createdAt
+            return date0 > date1
         }
     }
 
-    private func createStorageDirectories() {
+    func createStorageDirectories() {
         if let issue = diskStore.createDirectories() {
             persistenceIssue = issue
         }
     }
 
-    private func load() {
+    func load() {
         switch diskStore.loadManifest() {
         case .missing:
             return
@@ -263,15 +306,16 @@ public final class ClipboardHistoryStore: ObservableObject {
         }
 
         let removedItems = enforceLimit()
-        save {
-            self.removeImageFiles(for: removedItems)
+        save { [weak self] in
+            self?.removeImageFiles(for: removedItems)
         }
     }
 
-    private func save(afterSuccessfulWrite: (@MainActor @Sendable () -> Void)? = nil) {
-        let immediateIssue = diskStore.writeManifest(items: items) { issue in
+    func save(afterSuccessfulWrite: (@MainActor @Sendable () -> Void)? = nil) {
+        let immediateIssue = diskStore.writeManifest(items: items) { [weak self] issue in
+            guard let self else { return }
             if let issue {
-                self.persistenceIssue = issue
+                persistenceIssue = issue
             } else {
                 afterSuccessfulWrite?()
             }
@@ -281,14 +325,14 @@ public final class ClipboardHistoryStore: ObservableObject {
         }
     }
 
-    private func removeImageFile(for item: ClipboardHistoryItem) {
+    func removeImageFile(for item: ClipboardHistoryItem) {
         guard let imageFileName = item.imageFileName else { return }
         if let issue = diskStore.removeImageFile(fileName: imageFileName) {
             persistenceIssue = issue
         }
     }
 
-    private func removeImageFiles(for items: [ClipboardHistoryItem]) {
+    func removeImageFiles(for items: [ClipboardHistoryItem]) {
         items.forEach(removeImageFile)
     }
 }

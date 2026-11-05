@@ -5,9 +5,11 @@ import Foundation
 
 @MainActor
 public class TranslationManager: ObservableObject {
-    private let settingsStore = TranslationSettingsStore()
-    private let engineRegistry: TranslationEngineRegistry
+    private let settingsStore: TranslationSettingsStore
+    private let engineRegistry: TranslationEngineRegistry?
+    private let customEngines: [String: TranslationEngine]?
     private let offlineStore: OfflineTranslationStore
+    private let languageDetector: LanguageDetector
 
     @Published var activeEngineName: String {
         didSet {
@@ -30,14 +32,16 @@ public class TranslationManager: ObservableObject {
     @Published var youdaoAppId: String {
         didSet {
             settingsStore.saveYoudaoAppId(youdaoAppId)
-            engineRegistry.updateYoudaoCredentials(appId: youdaoAppId, appKey: youdaoAppKey)
+            engineRegistry?.updateYoudaoCredentials(appId: youdaoAppId, appKey: youdaoAppKey)
+            (customEngines?["Youdao Translate"] as? YoudaoTranslator)?.updateCredentials(appId: youdaoAppId, appKey: youdaoAppKey)
         }
     }
 
     @Published var youdaoAppKey: String {
         didSet {
             settingsStore.saveYoudaoAppKey(youdaoAppKey)
-            engineRegistry.updateYoudaoCredentials(appId: youdaoAppId, appKey: youdaoAppKey)
+            engineRegistry?.updateYoudaoCredentials(appId: youdaoAppId, appKey: youdaoAppKey)
+            (customEngines?["Youdao Translate"] as? YoudaoTranslator)?.updateCredentials(appId: youdaoAppId, appKey: youdaoAppKey)
         }
     }
 
@@ -60,14 +64,46 @@ public class TranslationManager: ObservableObject {
         hasAccessibilityAccess = MacPermissionType.accessibility.isGranted
     }
 
-    public init(offlineStore: OfflineTranslationStore = .shared) {
-        let settings = settingsStore.load()
-        self.offlineStore = offlineStore
-        engineRegistry = TranslationEngineRegistry(
-            youdaoAppId: settings.youdaoAppId,
-            youdaoAppKey: settings.youdaoAppKey,
-            offlineStore: offlineStore
+    public convenience init(offlineStore: OfflineTranslationStore = .shared) {
+        self.init(
+            defaults: .standard,
+            credentialStore: .shared,
+            offlineStore: offlineStore,
+            engineRegistry: nil,
+            engines: nil,
+            languageDetector: LanguageDetector()
         )
+    }
+
+    init(
+        defaults: UserDefaults = .standard,
+        credentialStore: TranslationCredentialStore = .shared,
+        offlineStore: OfflineTranslationStore = .shared,
+        engineRegistry: TranslationEngineRegistry? = nil,
+        engines: [TranslationEngine]? = nil,
+        languageDetector: LanguageDetector = LanguageDetector()
+    ) {
+        let store = TranslationSettingsStore(defaults: defaults, credentialStore: credentialStore)
+        settingsStore = store
+        self.offlineStore = offlineStore
+        self.languageDetector = languageDetector
+
+        let settings = store.load()
+
+        if let engines {
+            customEngines = Dictionary(uniqueKeysWithValues: engines.map { ($0.name, $0) })
+            self.engineRegistry = engineRegistry
+        } else if let engineRegistry {
+            customEngines = nil
+            self.engineRegistry = engineRegistry
+        } else {
+            customEngines = nil
+            self.engineRegistry = TranslationEngineRegistry(
+                youdaoAppId: settings.youdaoAppId,
+                youdaoAppKey: settings.youdaoAppKey,
+                offlineStore: offlineStore
+            )
+        }
 
         activeEngineName = settings.activeEngineName
         sourceLanguage = settings.sourceLanguage
@@ -77,12 +113,16 @@ public class TranslationManager: ObservableObject {
         autoDetectLanguage = settings.autoDetectLanguage
         offlineTranslationEnabled = settings.offlineTranslationEnabled
         offlineStore.isEnabled = offlineTranslationEnabled
-        settingsStore.migrateLegacyYoudaoCredentials(
+        store.migrateLegacyYoudaoCredentials(
             appId: settings.youdaoAppId,
             appKey: settings.youdaoAppKey
         )
 
-        if !engineRegistry.contains(activeEngineName) {
+        if let customEngines {
+            if !customEngines.keys.contains(activeEngineName) {
+                activeEngineName = customEngines.keys.sorted().first ?? "Google Translate"
+            }
+        } else if let engineRegistry, !engineRegistry.contains(activeEngineName) {
             activeEngineName = "Google Translate"
         }
 
@@ -90,7 +130,10 @@ public class TranslationManager: ObservableObject {
     }
 
     public var availableEngines: [String] {
-        engineRegistry.availableEngineNames
+        if let customEngines {
+            return customEngines.keys.sorted()
+        }
+        return engineRegistry?.availableEngineNames ?? []
     }
 
     public func translate(text: String) async throws -> TranslationResult {
@@ -109,13 +152,14 @@ public class TranslationManager: ObservableObject {
         // Offline-first: phrasebook works without download, Bergamot needs isReady — handled inside tryTranslateResult
         if offlineTranslationEnabled,
            offlineStore.isPairSupported(source: from, target: to),
-           let offlineEngine = engineRegistry.engine(named: "Offline (en→vi)") as? OfflineTranslator,
+           let offlineEngine = (customEngines?["Offline (en→vi)"] ?? engineRegistry?.engine(named: "Offline (en→vi)")) as? OfflineTranslator,
            let offlineResult = await offlineEngine.tryTranslateResult(text: text, from: from, to: to)
         {
             return offlineResult
         }
 
-        guard let engine = engineRegistry.engine(named: activeEngineName) else {
+        let selectedEngine = customEngines?[activeEngineName] ?? engineRegistry?.engine(named: activeEngineName)
+        guard let engine = selectedEngine else {
             throw NSError(domain: "TranslationManager", code: 404, userInfo: [NSLocalizedDescriptionKey: "Selected engine not found"])
         }
 
@@ -123,6 +167,19 @@ public class TranslationManager: ObservableObject {
     }
 
     public func detectLanguage(of text: String) -> (from: Language, to: Language) {
+        if let detected = languageDetector.detect(text: text) {
+            let target: Language = if detected == .vietnamese {
+                (targetLanguage == .vietnamese) ? .english : targetLanguage
+            } else if detected == .english {
+                (targetLanguage == .english) ? .vietnamese : targetLanguage
+            } else if detected == .chinese {
+                (targetLanguage == .chinese) ? .vietnamese : targetLanguage
+            } else {
+                targetLanguage
+            }
+            return (detected, target)
+        }
+
         let viPattern = "[àáảãạăắằẳẵặâấầẩẫậèéẻẽẹêếềểễệđìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ"
             + "ÀÁẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬÈÉẺẼẸÊẾỀỂỄỆĐÌÍỈĨỊÒÓỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢÙÚỦŨỤƯỨỪỬỮỰỲÝỶỸỴ]"
         if text.range(of: viPattern, options: .regularExpression) != nil {

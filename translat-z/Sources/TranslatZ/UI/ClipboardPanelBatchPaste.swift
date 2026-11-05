@@ -4,8 +4,8 @@ extension ClipboardPanelView {
     func pasteSelection() {
         guard pendingPasteItemID == nil else { return }
 
-        let pairs = selectedItems.compactMap { item in
-            store.content(for: item).map { (item, $0) }
+        let pairs = ClipboardBatchPastePlan.orderedPairs(for: selectedItems) { item in
+            store.content(for: item)
         }
         guard let firstItem = pairs.first?.0 else {
             NSSound.beep()
@@ -14,7 +14,7 @@ extension ClipboardPanelView {
 
         pendingPasteItemID = firstItem.id
 
-        if shouldPasteSequentially(pairs) {
+        if ClipboardBatchPastePlan.shouldPasteSequentially(pairs.map(\.1)) {
             pasteSequentially(pairs)
             return
         }
@@ -63,35 +63,5 @@ extension ClipboardPanelView {
         } else {
             app.activate(options: [.activateIgnoringOtherApps])
         }
-    }
-
-    private func shouldPasteSequentially(_ pairs: [(ClipboardHistoryItem, ClipboardContent)]) -> Bool {
-        let contents = pairs.map(\.1)
-
-        let isAllText = contents.allSatisfy {
-            if case .text = $0 {
-                return true
-            }
-            return false
-        }
-        if isAllText {
-            return false
-        }
-
-        let isAllFileURLs = contents.allSatisfy {
-            if case .fileURL = $0 {
-                return true
-            }
-            return false
-        }
-        if isAllFileURLs {
-            return false
-        }
-
-        if contents.count == 1 {
-            return false
-        }
-
-        return true
     }
 }

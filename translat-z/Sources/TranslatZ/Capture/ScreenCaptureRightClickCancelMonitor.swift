@@ -5,33 +5,105 @@ import CoreGraphics
 ///
 /// `NSEvent.addGlobalMonitorForEvents` sits above the CGEvent tap layer, so it
 /// never fires when a tool like TapMouse suppresses `rightMouseDown` events
-/// before they reach NSEvent.  We work around this by polling
+/// before they reach NSEvent. We work around this by polling
 /// `CGEventSource.buttonState` on a tight timer, which reads the physical HID
 /// state directly and is not affected by any event tap.
+///
+/// In addition, trackpad two-finger clicks may arrive via `NSEvent` global
+/// monitor, so we monitor both.
 @MainActor
 final class ScreenCaptureRightClickCancelMonitor {
-    private var timer: Timer?
     private let cancelCapture: () -> Void
+    private let pollingInterval: TimeInterval
+    private let hidButtonState: (CGEventSourceStateID, CGMouseButton) -> Bool
+    private let globalEventMonitorInstaller: (NSEvent.EventTypeMask, @escaping (NSEvent) -> Void) -> Any?
+    private let globalEventMonitorRemover: (Any) -> Void
+    private let timerScheduler: ((TimeInterval, @escaping () -> Void) -> (() -> Void))?
 
-    init(cancelCapture: @escaping () -> Void) {
+    private(set) var isRunning: Bool = false
+    private var globalMonitorToken: Any?
+    private var timerCanceller: (() -> Void)?
+
+    init(
+        cancelCapture: @escaping () -> Void,
+        pollingInterval: TimeInterval = 0.05,
+        hidButtonState: @escaping (CGEventSourceStateID, CGMouseButton) -> Bool = { CGEventSource.buttonState($0, button: $1) },
+        globalEventMonitorInstaller: @escaping (NSEvent.EventTypeMask, @escaping (NSEvent) -> Void) -> Any? = { mask, handler in
+            NSEvent.addGlobalMonitorForEvents(matching: mask, handler: handler)
+        },
+        globalEventMonitorRemover: @escaping (Any) -> Void = { token in
+            NSEvent.removeMonitor(token)
+        },
+        timerScheduler: ((TimeInterval, @escaping () -> Void) -> (() -> Void))? = nil
+    ) {
         self.cancelCapture = cancelCapture
+        self.pollingInterval = pollingInterval
+        self.hidButtonState = hidButtonState
+        self.globalEventMonitorInstaller = globalEventMonitorInstaller
+        self.globalEventMonitorRemover = globalEventMonitorRemover
+        self.timerScheduler = timerScheduler
     }
 
     func start() {
-        guard timer == nil else { return }
+        guard !isRunning else { return }
+        isRunning = true
 
-        // Poll every 50 ms — fast enough to feel instant, cheap enough to be safe.
-        timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
-            guard let self, CGEventSource.buttonState(.hidSystemState, button: .right) else { return }
-            Task { @MainActor [weak self] in
-                self?.cancelCapture()
-                self?.stop()
+        globalMonitorToken = globalEventMonitorInstaller([.rightMouseDown]) { [weak self] _ in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    self?.triggerCancel()
+                }
+            } else {
+                Task { @MainActor [weak self] in
+                    self?.triggerCancel()
+                }
+            }
+        }
+
+        if let timerScheduler {
+            timerCanceller = timerScheduler(pollingInterval) { [weak self] in
+                guard let self, isRunning else { return }
+                if hidButtonState(.hidSystemState, .right) {
+                    triggerCancel()
+                }
+            }
+        } else {
+            let timer = Timer.scheduledTimer(withTimeInterval: pollingInterval, repeats: true) { [weak self] _ in
+                guard let self, isRunning else { return }
+                if hidButtonState(.hidSystemState, .right) {
+                    if Thread.isMainThread {
+                        MainActor.assumeIsolated {
+                            self.triggerCancel()
+                        }
+                    } else {
+                        Task { @MainActor [weak self] in
+                            self?.triggerCancel()
+                        }
+                    }
+                }
+            }
+            timerCanceller = { [weak timer] in
+                timer?.invalidate()
             }
         }
     }
 
     func stop() {
-        timer?.invalidate()
-        timer = nil
+        guard isRunning else { return }
+        isRunning = false
+
+        timerCanceller?()
+        timerCanceller = nil
+
+        if let token = globalMonitorToken {
+            globalEventMonitorRemover(token)
+            globalMonitorToken = nil
+        }
+    }
+
+    private func triggerCancel() {
+        guard isRunning else { return }
+        cancelCapture()
+        stop()
     }
 }

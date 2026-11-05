@@ -48,7 +48,11 @@ public final class PermissionManager: ObservableObject {
         coordinator.anyMissing
     }
 
-    public init() {
+    public convenience init() {
+        self.init(checker: SystemPermissionChecker())
+    }
+
+    public init(checker: any PermissionChecking) {
         let appIdentity = AppIdentity(
             name: "Translat-Z",
             subtitle: "Để dịch trực tiếp chữ bôi đen và chụp màn hình OCR, vui lòng cấp các quyền dưới đây.",
@@ -57,7 +61,8 @@ public final class PermissionManager: ObservableObject {
         )
         coordinator = PermissionCoordinator(
             appIdentity: appIdentity,
-            items: [Self.screenCaptureItem, Self.accessibilityItem]
+            items: [Self.screenCaptureItem, Self.accessibilityItem],
+            checker: checker
         )
     }
 
