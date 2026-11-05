@@ -38,7 +38,7 @@ final class ClipboardPanelAppKitToolsAndBatchTests: XCTestCase {
             pasteTargetProcessIdentifier: 4321
         )
 
-        dummyImage = makePNGImage()
+        dummyImage = TestHelpers.makePNGImage()
     }
 
     override func tearDown() {
@@ -80,13 +80,6 @@ final class ClipboardPanelAppKitToolsAndBatchTests: XCTestCase {
             bitsPerPixel: 0
         )!
         return rep.representation(using: .png, properties: [:])!
-    }
-
-    private func makePNGImage(width: Int = 10, height: Int = 10) -> NSImage {
-        let data = makePNGData()
-        let image = NSImage(size: NSSize(width: width, height: height))
-        image.addRepresentation(NSBitmapImageRep(data: data)!)
-        return image
     }
 
     // MARK: - ClipboardScreenTool Tests
@@ -171,7 +164,7 @@ final class ClipboardPanelAppKitToolsAndBatchTests: XCTestCase {
         XCTAssertEqual(testPasteboard.string(forType: .string), "Saved OCR Note")
         XCTAssertTrue(store.items.contains { $0.preview == "Saved OCR Note" })
 
-        let testImg = makePNGImage()
+        let testImg = TestHelpers.makePNGImage()
         view.saveScreenToolOutput(.image(testImg, Data([9, 8, 7])))
         XCTAssertTrue(store.items.contains { $0.kind == .image })
     }
@@ -184,10 +177,9 @@ final class ClipboardPanelAppKitToolsAndBatchTests: XCTestCase {
         XCTAssertEqual(panelState.activeScreenTool, .image, "Active screen tool should not change when already running")
     }
 
-    func testRunScreenToolWhenCaptureFails() async {
+    func testRunScreenToolWhenCaptureFails() {
         let view = makeView()
 
-        let expectation = expectation(description: "capture fails and restores panel")
         view.runScreenTool(
             .ocr,
             capture: { _ in
@@ -196,20 +188,18 @@ final class ClipboardPanelAppKitToolsAndBatchTests: XCTestCase {
             skipInteractiveWait: true
         )
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            XCTAssertNil(self.panelState.activeScreenTool)
-            XCTAssertFalse(self.panel.isDismissalSuspended)
-            expectation.fulfill()
+        let done = TestHelpers.waitUntil {
+            self.panelState.activeScreenTool == nil && !self.panel.isDismissalSuspended
         }
-
-        await fulfillment(of: [expectation], timeout: 0.15)
+        XCTAssertTrue(done, "Capture failure should restore activeScreenTool and dismissal suspension")
+        XCTAssertNil(panelState.activeScreenTool)
+        XCTAssertFalse(panel.isDismissalSuspended)
     }
 
-    func testRunScreenToolWhenOutputFails() async throws {
+    func testRunScreenToolWhenOutputFails() throws {
         let view = makeView()
         let localImage = try XCTUnwrap(dummyImage)
 
-        let expectation = expectation(description: "output resolution fails")
         view.runScreenTool(
             .ocr,
             capture: { _ in
@@ -221,20 +211,18 @@ final class ClipboardPanelAppKitToolsAndBatchTests: XCTestCase {
             skipInteractiveWait: true
         )
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            XCTAssertNil(self.panelState.activeScreenTool)
-            XCTAssertFalse(self.panel.isDismissalSuspended)
-            expectation.fulfill()
+        let done = TestHelpers.waitUntil {
+            self.panelState.activeScreenTool == nil && !self.panel.isDismissalSuspended
         }
-
-        await fulfillment(of: [expectation], timeout: 0.15)
+        XCTAssertTrue(done, "Output resolution failure should restore activeScreenTool and dismissal suspension")
+        XCTAssertNil(panelState.activeScreenTool)
+        XCTAssertFalse(panel.isDismissalSuspended)
     }
 
-    func testRunScreenToolSuccessSavesOutputAndResetsActiveTool() async throws {
+    func testRunScreenToolSuccessSavesOutputAndResetsActiveTool() throws {
         let view = makeView()
         let localImage = try XCTUnwrap(dummyImage)
 
-        let expectation = expectation(description: "capture succeeds")
         view.runScreenTool(
             .qr,
             capture: { _ in
@@ -246,13 +234,12 @@ final class ClipboardPanelAppKitToolsAndBatchTests: XCTestCase {
             skipInteractiveWait: true
         )
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            XCTAssertNil(self.panelState.activeScreenTool)
-            XCTAssertEqual(self.testPasteboard.string(forType: .string), "QR Result 123")
-            XCTAssertFalse(self.panel.isDismissalSuspended)
-            expectation.fulfill()
+        let done = TestHelpers.waitUntil {
+            self.panelState.activeScreenTool == nil && self.testPasteboard.string(forType: .string) == "QR Result 123"
         }
-
-        await fulfillment(of: [expectation], timeout: 0.15)
+        XCTAssertTrue(done, "Screen tool should save output and reset active tool")
+        XCTAssertNil(panelState.activeScreenTool)
+        XCTAssertEqual(testPasteboard.string(forType: .string), "QR Result 123")
+        XCTAssertFalse(panel.isDismissalSuspended)
     }
 }
