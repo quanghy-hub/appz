@@ -79,11 +79,12 @@ struct MonitorZApp: App {
                 .environmentObject(systemVM)
                 .environmentObject(audioMixerVM)
                 .environmentObject(musicBlockerVM)
-                .onChange(of: settingsVM.netSpeedUpdateInterval) { _, newValue in
-                    systemVM.startPolling(interval: newValue, unit: settingsVM.speedUnit)
-                }
-                .onChange(of: settingsVM.speedUnit) { _, newValue in
-                    systemVM.startPolling(interval: settingsVM.netSpeedUpdateInterval, unit: newValue)
+                .onChange(of: PollingSettings(
+                    interval: settingsVM.netSpeedUpdateInterval,
+                    unit: settingsVM.speedUnit
+                )) { _, newValue in
+                    // G4: coalesced from two onChange handlers so polling restarts at most once per SwiftUI pass
+                    systemVM.startPolling(interval: newValue.interval, unit: newValue.unit)
                 }
         } label: {
             Image(nsImage: iconVM.currentIcon)

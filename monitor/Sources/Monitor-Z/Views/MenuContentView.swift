@@ -14,7 +14,7 @@ struct MenuContentView: View {
             if !permissionManager.isAccessibilityGranted {
                 AppzPermissionWarningBanner(coordinator: permissionManager.coordinator) {
                     permissionManager.openAccessibilitySettings()
-                    PermissionWindowController.shared.show()
+                    PermissionWindowController.show()
                 }
                 Divider()
             }
@@ -139,35 +139,46 @@ struct MenuContentView: View {
 
             // MARK: - Actions
 
-            HStack(spacing: 8) {
-                Toggle("Start at Login", isOn: $settingsVM.autoLaunchEnabled)
-                    .toggleStyle(.checkbox)
-                    .fixedSize()
-                    .onChange(of: settingsVM.autoLaunchEnabled, initial: false) { oldState, newState in
-                        logger.info("Toggle::StartAtLogin: oldState：\(oldState), newState: \(newState)")
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 8) {
+                    Toggle("Start at Login", isOn: $settingsVM.autoLaunchEnabled)
+                        .toggleStyle(.checkbox)
+                        .fixedSize()
+                        .onChange(of: settingsVM.autoLaunchEnabled, initial: false) { oldState, newState in
+                            logger.info("Toggle::StartAtLogin: oldState：\(oldState), newState: \(newState)")
+                        }
+
+                    Spacer()
+
+                    Button("Permissions") {
+                        PermissionWindowController.show()
                     }
+                    .controlSize(.small)
 
-                Spacer()
+                    Button("Activity Monitor") {
+                        onClickOpenActivityMonitor()
+                    }
+                    .controlSize(.small)
 
-                Button("Permissions") {
-                    PermissionWindowController.shared.show()
+                    Button("Quit") {
+                        NSApplication.shared.terminate(nil)
+                    }
+                    .controlSize(.small)
                 }
-                .controlSize(.small)
-
-                Button("Activity Monitor") {
-                    onClickOpenActivityMonitor()
+                // G1: show error caption when start-at-login toggle fails
+                if let errorMsg = settingsVM.autoLaunchError {
+                    Text(errorMsg)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .controlSize(.small)
-
-                Button("Quit") {
-                    NSApplication.shared.terminate(nil)
-                }
-                .controlSize(.small)
             }
         }
         .padding(14)
         .frame(width: AppzPanelMetrics.standardPopupWidth)
         .onAppear {
+            // G8: MenuBarExtra windows are not in the regular activation chain;
+            // activate() is required so NSTextField / NSAlert receive key events.
             NSApplication.shared.activate(ignoringOtherApps: true)
             permissionManager.checkPermissions()
             if !permissionManager.isAccessibilityGranted {
