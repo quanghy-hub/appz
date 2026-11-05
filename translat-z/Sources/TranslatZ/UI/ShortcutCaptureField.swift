@@ -5,14 +5,18 @@ import SwiftUI
 /// Chỉ nhận tổ hợp có modifier (`isValidGlobalHotKey`) để global hotkey không chiếm phím gõ thường.
 struct ShortcutCaptureField: View {
     @Binding var shortcutText: String
+    var allowsClearing: Bool = false
 
     var body: some View {
         AppzShortcutRecorderField(
             shortcut: Binding(
                 get: { AppzShortcut.parse(shortcutText) },
                 set: { newValue in
-                    guard let newValue, newValue.isValidGlobalHotKey else { return }
-                    shortcutText = newValue.storageString
+                    shortcutText = ShortcutBindingRule.nextText(
+                        current: shortcutText,
+                        recorderOutput: newValue,
+                        allowsClearing: allowsClearing
+                    )
                 }
             ),
             placeholder: "Press shortcut"
