@@ -24,4 +24,5 @@ struct TranslationManagerSettings {
     var showOnlyTranslation: Bool
     var autoDetectLanguage: Bool
     var offlineTranslationEnabled: Bool
+    var ignoreConcealedClipboardItems: Bool
 }

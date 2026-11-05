@@ -19,7 +19,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var actionCoordinator: AppActionCoordinator!
 
     /// Window manager handles panel setup and display
-    lazy var windowManager = PanelWindowManager(manager: manager, appSettings: appSettings)
+    lazy var windowManager: PanelWindowManager = {
+        let windowManager = PanelWindowManager(manager: manager, appSettings: appSettings)
+        windowManager.panelActions = self
+        return windowManager
+    }()
 
     func applicationWillFinishLaunching(_: Notification) {
         NSAppleEventManager.shared().setEventHandler(
@@ -276,3 +280,5 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         true
     }
 }
+
+extension AppDelegate: PanelActions {}

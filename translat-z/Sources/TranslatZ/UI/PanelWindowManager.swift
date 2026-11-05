@@ -9,6 +9,7 @@ public final class PanelWindowManager {
     public var clipboardPanel: ClipboardPanel?
     var uiDebugCapturePanel: UIDebugCapturePanel?
     public var settingsWindow: NSWindow?
+    public weak var panelActions: PanelActions?
 
     let manager: TranslationManager
     let appSettings: AppSettings
@@ -159,7 +160,12 @@ public final class PanelWindowManager {
         let panelSize = NSSize(width: 166, height: 48)
         let panelFrame = panelFrameNearMouse(size: panelSize, xOffset: 8, yOffset: 8)
 
-        let actionPanel = ActionPanel(contentRect: panelFrame, manager: manager, selection: selection)
+        let actionPanel = ActionPanel(
+            contentRect: panelFrame,
+            manager: manager,
+            selection: selection,
+            panelActions: panelActions
+        )
         self.actionPanel = actionPanel
         actionPanel.setFrame(panelFrame, display: true)
         actionPanel.makeKeyAndOrderFront(nil)

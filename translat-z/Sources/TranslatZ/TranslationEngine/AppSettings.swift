@@ -13,6 +13,10 @@ public class AppSettings: ObservableObject {
         didSet { settingsStore.save(enableClipboardHistory, for: TranslationSettingsStore.Key.enableClipboardHistory) }
     }
 
+    @Published var ignoreConcealedClipboardItems: Bool {
+        didSet { settingsStore.save(ignoreConcealedClipboardItems, for: TranslationSettingsStore.Key.ignoreConcealedClipboardItems) }
+    }
+
     @Published var clipboardHistoryLimit: Double {
         didSet { settingsStore.save(clipboardHistoryLimit, for: TranslationSettingsStore.Key.clipboardHistoryLimit) }
     }
@@ -77,6 +81,7 @@ public class AppSettings: ObservableObject {
         let settings = settingsStore.load()
         launchAtLogin = LaunchAtLoginController.isEnabled
         enableClipboardHistory = settings.enableClipboardHistory
+        ignoreConcealedClipboardItems = settings.ignoreConcealedClipboardItems
         clipboardHistoryLimit = settings.clipboardHistoryLimit
         clipzShortcutText = settings.clipzShortcutText
         clipzCaptureShortcutText = settings.clipzCaptureShortcutText
