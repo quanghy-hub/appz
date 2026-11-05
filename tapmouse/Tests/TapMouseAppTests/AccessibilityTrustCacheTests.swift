@@ -46,10 +46,9 @@ final class AccessibilityTrustCacheTests: XCTestCase {
             name: Notification.Name("com.apple.accessibility.api"),
             object: nil
         )
-        // Flush run loop để observer được gọi
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
-
-        XCTAssertTrue(cache.isGranted, "cache phải refresh khi nhận notification com.apple.accessibility.api")
+        // Pump the main run loop until the observer fires and updates the cache.
+        let observed = waitUntil { cache.isGranted }
+        XCTAssertTrue(observed, "cache phải refresh khi nhận notification com.apple.accessibility.api")
         cache.stop()
     }
 
