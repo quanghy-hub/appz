@@ -36,7 +36,8 @@ final class TranslationSettingsStore {
             translationPanelAutoHideSeconds: defaults.object(forKey: Key.translationPanelAutoHideSeconds) as? Double ?? 0,
             showOnlyTranslation: defaults.object(forKey: Key.showOnlyTranslation) as? Bool ?? false,
             autoDetectLanguage: defaults.object(forKey: Key.autoDetectLanguage) as? Bool ?? true,
-            offlineTranslationEnabled: defaults.object(forKey: Key.offlineTranslationEnabled) as? Bool ?? false
+            offlineTranslationEnabled: defaults.object(forKey: Key.offlineTranslationEnabled) as? Bool ?? false,
+            ignoreConcealedClipboardItems: defaults.object(forKey: Key.ignoreConcealedClipboardItems) as? Bool ?? true
         )
     }
 
@@ -100,5 +101,6 @@ final class TranslationSettingsStore {
         static let showOnlyTranslation = "showOnlyTranslation"
         static let autoDetectLanguage = "autoDetectLanguage"
         static let offlineTranslationEnabled = "offlineTranslationEnabled"
+        static let ignoreConcealedClipboardItems = "ignoreConcealedClipboardItems"
     }
 }

@@ -39,12 +39,31 @@ public enum Language: String, CaseIterable, Codable, Sendable {
 }
 
 public struct TranslationResult: Codable, Identifiable, Sendable {
-    public var id: UUID = .init()
+    public var id: UUID
     public let text: String
     public let sourceText: String
     public let sourceLanguage: Language
     public let targetLanguage: Language
     public let engineName: String
+    public var fallbackNotice: String?
+
+    public init(
+        id: UUID = .init(),
+        text: String,
+        sourceText: String,
+        sourceLanguage: Language,
+        targetLanguage: Language,
+        engineName: String,
+        fallbackNotice: String? = nil
+    ) {
+        self.id = id
+        self.text = text
+        self.sourceText = sourceText
+        self.sourceLanguage = sourceLanguage
+        self.targetLanguage = targetLanguage
+        self.engineName = engineName
+        self.fallbackNotice = fallbackNotice
+    }
 }
 
 @MainActor

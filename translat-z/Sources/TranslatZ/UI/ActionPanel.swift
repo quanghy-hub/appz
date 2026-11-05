@@ -3,10 +3,23 @@ import AppzUI
 import SwiftUI
 
 public class ActionPanel: AppzPopupPanel {
-    public init(contentRect: NSRect, manager: TranslationManager, selection: CapturedSelection) {
+    public weak var panelActions: PanelActions?
+
+    public init(
+        contentRect: NSRect,
+        manager: TranslationManager,
+        selection: CapturedSelection,
+        panelActions: PanelActions? = nil
+    ) {
+        self.panelActions = panelActions
         super.init(contentRect: contentRect)
 
-        let hostingView = NSHostingView(rootView: ActionPanelView(manager: manager, panel: self, selection: selection))
+        let hostingView = NSHostingView(rootView: ActionPanelView(
+            manager: manager,
+            panel: self,
+            selection: selection,
+            panelActions: panelActions
+        ))
         contentView = hostingView
     }
 
@@ -20,6 +33,7 @@ private struct ActionPanelView: View {
     @ObservedObject var manager: TranslationManager
     weak var panel: NSPanel?
     let selection: CapturedSelection
+    weak var panelActions: PanelActions?
 
     @MacroFreeState private var isWorking = false
 
@@ -117,10 +131,10 @@ private struct ActionPanelView: View {
             await MainActor.run {
                 isWorking = false
                 if !recognizedText.isEmpty,
-                   let appDelegate = NSApp.delegate as? AppDelegate
+                   let panelActions
                 {
-                    appDelegate.clipboardManager.writeToClipboard(recognizedText)
-                    appDelegate.clipboardHistoryStore.addOCRText(recognizedText)
+                    panelActions.clipboardManager.writeToClipboard(recognizedText)
+                    panelActions.clipboardHistoryStore.addOCRText(recognizedText)
                 }
                 if shouldSearch {
                     if recognizedText.isEmpty {
