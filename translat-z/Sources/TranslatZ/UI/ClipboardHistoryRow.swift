@@ -28,16 +28,11 @@ struct ClipboardHistoryRow: View {
     @MacroFreeState private var isHoveringOCR = false
 
     private var isLongText: Bool {
-        (item.text ?? item.preview).count > 80
+        ClipboardHistoryRowFormatter.isLongText(for: item)
     }
 
     private var displayText: String {
-        guard item.kind == .text else { return item.preview }
-        let source = item.text ?? item.preview
-        if source.count <= 80 {
-            return source
-        }
-        return String(source.prefix(77)) + "..."
+        ClipboardHistoryRowFormatter.displayText(for: item)
     }
 
     private var rowHeight: CGFloat {

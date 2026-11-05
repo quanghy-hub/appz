@@ -28,11 +28,10 @@ extension ClipboardPanelView {
         }
     }
 
+    @MainActor
     private func prepareForInteractiveScreenCapture() async {
-        await MainActor.run {
-            (panel as? ClipboardPanel)?.suspendDismissalForScreenCapture()
-            panel?.orderOut(nil)
-        }
+        (panel as? ClipboardPanel)?.suspendDismissalForScreenCapture()
+        panel?.orderOut(nil)
 
         let deadline = Date().addingTimeInterval(0.4)
         while CGEventSource.buttonState(.hidSystemState, button: .left),

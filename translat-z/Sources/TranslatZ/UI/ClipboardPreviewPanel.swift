@@ -71,6 +71,9 @@ final class ClipboardPreviewPanel: AppzPopupPanel {
             owner.addChildWindow(self, ordered: .above)
             ownerWindow = owner
         }
+        let previousCloseAction = closeAction
+        closeAction = nil
+        previousCloseAction?()
         closeAction = onClose
         hostingView.rootView = ClipboardPreviewPanelView(content: content, closeAction: { [weak self] in
             self?.closePreview()
