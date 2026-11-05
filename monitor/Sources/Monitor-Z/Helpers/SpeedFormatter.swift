@@ -2,9 +2,12 @@ import Foundation
 
 enum SpeedFormatter {
     private static let outputLocale = Locale(identifier: "en_US_POSIX")
+    private static let autoUnitLetters: [Character] = ["B", "K", "M", "G", "T"]
 
     /// Formats upload and download speeds into a display string (upload\ndownload).
-    /// Auto mode divides by 1024 repeatedly until < 1000.
+    /// Auto mode divides by 1024 repeatedly until ≤ 1000 and appends a one-letter unit
+    /// (B/K/M/G/T) so both lines are always self-describing regardless of scale.
+    /// Fixed modes (.kb .mb .bytes .bits) print numbers only, unchanged.
     /// Uses en_US_POSIX locale for consistent decimal formatting.
     /// - Parameters:
     ///   - upload: Upload speed to format.
@@ -17,12 +20,22 @@ enum SpeedFormatter {
 
         switch unit {
         case .auto:
-            while displayDownload > 1000.0 {
-                displayDownload /= 1024.0
-            }
+            var uploadDivisions = 0
+            var downloadDivisions = 0
             while displayUpload > 1000.0 {
                 displayUpload /= 1024.0
+                uploadDivisions += 1
             }
+            while displayDownload > 1000.0 {
+                displayDownload /= 1024.0
+                downloadDivisions += 1
+            }
+            let maxIndex = autoUnitLetters.count - 1
+            let uploadUnit = autoUnitLetters[min(uploadDivisions, maxIndex)]
+            let downloadUnit = autoUnitLetters[min(downloadDivisions, maxIndex)]
+            let uploadText = String(format: "%.1f", locale: outputLocale, displayUpload)
+            let downloadText = String(format: "%.1f", locale: outputLocale, displayDownload)
+            return "\(uploadText)\(uploadUnit)\n\(downloadText)\(downloadUnit)"
         case .kb:
             displayDownload /= 1024.0
             displayUpload /= 1024.0
