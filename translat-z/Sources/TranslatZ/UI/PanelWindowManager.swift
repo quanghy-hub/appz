@@ -16,8 +16,8 @@ public final class PanelWindowManager {
 
     private var translationPanelAutoHideTask: Task<Void, Never>?
     private var actionPanelAutoHideTask: Task<Void, Never>?
-    private var translationPanelAutoHideGeneration = 0
-    private var actionPanelAutoHideGeneration = 0
+    var translationPanelAutoHideGeneration = 0
+    var actionPanelAutoHideGeneration = 0
     private var isTranslationPanelHovered = false
     var clipboardPanelToggleState = ClipboardPanelToggleState()
 
