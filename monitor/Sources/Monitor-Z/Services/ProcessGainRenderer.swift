@@ -10,6 +10,60 @@ protocol ProcessGainRendering: AnyObject, Sendable {
     func stop()
 }
 
+// MARK: - A4: Pure, hardware-free kernel logic extracted for testability
+
+/// Pure DSP helper with no allocation, logging, or locking.
+/// All functions are static so they can be called from the real-time IOProc callback.
+enum GainKernel {
+    /// Maps an output buffer index to the corresponding input buffer index.
+    /// When the aggregate device has more input streams than output streams, the tap
+    /// streams are appended after the hardware sub-device input streams, so we offset
+    /// by `inputCount - outputCount` to skip the sub-device buffers.
+    ///
+    /// - Parameters:
+    ///   - inputCount:  Total number of input buffers.
+    ///   - outputCount: Total number of output buffers.
+    ///   - outputIndex: The output buffer index being mapped.
+    /// - Returns: The corresponding input buffer index.
+    static func inputIndex(inputCount: Int, outputCount: Int, outputIndex: Int) -> Int {
+        inputCount > outputCount
+            ? inputCount - outputCount + outputIndex
+            : outputIndex
+    }
+
+    /// Applies `gain` to `samples` samples from `source` into `destination` and
+    /// optionally clips the result to [-1, 1] when `shouldClip` is true.
+    /// Processes only `min(inputBytes, outputBytes) / sizeof(Float)` samples.
+    ///
+    /// - Parameters:
+    ///   - source:      Raw bytes of the input buffer.
+    ///   - inputBytes:  Byte count reported by the input AudioBuffer.
+    ///   - destination: Raw bytes of the output buffer.
+    ///   - outputBytes: Byte count reported by the output AudioBuffer.
+    ///   - gain:        Gain multiplier (mutated in-place for vDSP).
+    ///   - shouldClip:  When true, clamp output samples to [-1, 1].
+    static func applyGain(
+        source: UnsafeRawPointer,
+        inputBytes: Int,
+        destination: UnsafeMutableRawPointer,
+        outputBytes: Int,
+        gain: inout Float,
+        shouldClip: Bool
+    ) {
+        let bytes = min(inputBytes, outputBytes)
+        guard bytes > 0 else { return }
+        let samples = bytes / MemoryLayout<Float>.size
+        let src = source.assumingMemoryBound(to: Float.self)
+        let dst = destination.assumingMemoryBound(to: Float.self)
+        vDSP_vsmul(src, 1, &gain, dst, 1, vDSP_Length(samples))
+        if shouldClip {
+            var low: Float = -1
+            var high: Float = 1
+            vDSP_vclip(dst, 1, &low, &high, dst, 1, vDSP_Length(samples))
+        }
+    }
+}
+
 /// This creates a CoreAudio process tap to intercept audio from target processes.
 /// It uses an aggregate device combining the output device with the tap.
 /// The IOProc callback scales audio samples using vDSP for real-time performance.
@@ -53,6 +107,26 @@ final class ProcessGainRenderer: ProcessGainRendering, @unchecked Sendable {
     private var aggregateID = AudioObjectID(0)
     private var ioProc: AudioDeviceIOProcID?
 
+    // A2: atomic "stopped" flag so stop() is idempotent from any thread.
+    // Uses os_unfair_lock (same pattern as GainState) so the check-and-mark
+    // is a single critical section and a second call is always a no-op.
+    private final class StopGuard: @unchecked Sendable {
+        private var _stopped = false
+        private var lock = os_unfair_lock()
+
+        /// Marks the guard as stopped.
+        /// - Returns: `true` on the first call (caller must do teardown), `false` on every subsequent call.
+        func markStopped() -> Bool {
+            os_unfair_lock_lock(&lock)
+            defer { os_unfair_lock_unlock(&lock) }
+            guard !_stopped else { return false }
+            _stopped = true
+            return true
+        }
+    }
+
+    private let stopGuard = StopGuard()
+
     /// Initializes the process gain renderer.
     /// - Parameters:
     ///   - audioObjectIDs: The target processes to intercept.
@@ -92,9 +166,12 @@ final class ProcessGainRenderer: ProcessGainRendering, @unchecked Sendable {
         }
     }
 
-    /// Stops the renderer and performs cleanup.
+    /// Stops the renderer and performs cleanup. Idempotent and thread-safe.
+    /// A second (or concurrent) call is a guaranteed no-op.
     /// Cleanup order: stops and destroys IOProc, then aggregate device, then tap device.
     func stop() {
+        guard stopGuard.markStopped() else { return }
+
         if let ioProc {
             AudioDeviceStop(aggregateID, ioProc)
             AudioDeviceDestroyIOProcID(aggregateID, ioProc)
@@ -147,20 +224,16 @@ final class ProcessGainRenderer: ProcessGainRendering, @unchecked Sendable {
             let inputBuffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
             let outputBuffers = UnsafeMutableAudioBufferListPointer(output)
             var gain = state.value
-            var low: Float = -1
-            var high: Float = 1
             let shouldClip = gain > 1
 
-            // The aggregate device lists hardware sub-device input streams first and the
-            // tap stream(s) last (see CATapDescription + AudioHardwareCreateAggregateDevice).
-            // Map each output buffer to the trailing input buffer so we process the tap,
-            // not the microphone buffer (which shows up as silence / wrong gain).
             let inputCount = inputBuffers.count
             let outputCount = outputBuffers.count
             for outputIndex in 0 ..< outputCount {
-                let inputIndex = inputCount > outputCount
-                    ? inputCount - outputCount + outputIndex
-                    : outputIndex
+                let inputIndex = GainKernel.inputIndex(
+                    inputCount: inputCount,
+                    outputCount: outputCount,
+                    outputIndex: outputIndex
+                )
                 guard inputIndex < inputCount else {
                     if let outputData = outputBuffers[outputIndex].mData {
                         memset(outputData, 0, Int(outputBuffers[outputIndex].mDataByteSize))
@@ -177,16 +250,15 @@ final class ProcessGainRenderer: ProcessGainRendering, @unchecked Sendable {
                     }
                     continue
                 }
-                let source = inputData.assumingMemoryBound(to: Float.self)
-                let destinationSamples = destination.assumingMemoryBound(to: Float.self)
 
-                let bytes = min(inputBuffers[inputIndex].mDataByteSize, outputBuffer.mDataByteSize)
-                let samples = Int(bytes) / MemoryLayout<Float>.size
-                vDSP_vsmul(source, 1, &gain, destinationSamples, 1, vDSP_Length(samples))
-
-                if shouldClip {
-                    vDSP_vclip(destinationSamples, 1, &low, &high, destinationSamples, 1, vDSP_Length(samples))
-                }
+                GainKernel.applyGain(
+                    source: inputData,
+                    inputBytes: Int(inputBuffers[inputIndex].mDataByteSize),
+                    destination: destination,
+                    outputBytes: Int(outputBuffer.mDataByteSize),
+                    gain: &gain,
+                    shouldClip: shouldClip
+                )
             }
         }
 
