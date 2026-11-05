@@ -28,10 +28,10 @@ TranslatZ follows modern macOS development practices:
 - **Localization**: `Resources/Localizable.strings` (en/vi) + `String(localized:)` ready for i18n (was 0% before).
 - **Accessibility**: Labels for `CustomSegmentedPicker`, `CapsuleSlider` (adjustable), `ShortcutRecorderView`, filter pills, editors (~60% → ~90%).
 - **Clean Code**: No `force_cast` without guard, `URL(string:)!` guarded, `FlatPanelView` cancels tasks on disappear, `ClipboardHistoryDiskStore` documented `@unchecked Sendable`.
-- **Tests**: Comprehensive unit test coverage across translation engines, routing, phrasebook, and clipboard.
+- **Tests**: Comprehensive unit test coverage across translation engines, routing, phrasebook, clipboard, and offline model cleanup.
 
 ## Requirements
-- macOS 13.0 or later
+- macOS 14.0 or later
 - Xcode 16 beta or later (Swift 6.3 toolchain) — updated from Xcode 15
 
 ## Installation & Build
