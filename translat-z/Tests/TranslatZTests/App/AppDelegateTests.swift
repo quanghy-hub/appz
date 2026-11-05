@@ -61,6 +61,8 @@ final class AppDelegateTests: XCTestCase {
     }
 
     func testApplicationWillTerminateSavesClipboardPanelSizeIfPresent() {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        appDelegate.clipboardHistoryStore = ClipboardHistoryStore(limit: 50, storageDirectory: tempDir)
         let panel = ClipboardPanel(
             contentRect: NSRect(x: 100, y: 100, width: 450, height: 550),
             store: appDelegate.clipboardHistoryStore,

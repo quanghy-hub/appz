@@ -1,5 +1,6 @@
 import AppzHotKey
 import Foundation
+import os.log
 
 @MainActor
 protocol AppHotKeyRegistrar: AnyObject {
@@ -61,7 +62,12 @@ final class AppHotKeyCoordinator {
         for registration in registrations {
             let id = registrar.register(shortcut: registration.shortcut, action: registration.action)
             if id == nil {
-                print("Unable to register \(registration.name) shortcut: \(registration.shortcutText)")
+                os_log(
+                    .error,
+                    log: OSLog(subsystem: "com.best.translatz", category: "capture"),
+                    "Unable to register shortcut: %{public}@",
+                    registration.name
+                )
             }
         }
     }
