@@ -6,7 +6,7 @@ import SwiftUI
 final class ClipboardPreviewPresenter {
     static let shared = ClipboardPreviewPresenter()
 
-    private var panel: ClipboardPreviewPanel?
+    private(set) var panel: ClipboardPreviewPanel?
 
     var isShowing: Bool {
         panel?.isVisible == true
@@ -37,7 +37,7 @@ final class ClipboardPreviewPresenter {
     }
 }
 
-private enum ClipboardPreviewContent {
+enum ClipboardPreviewContent {
     case text(String)
     case image(NSImage, String)
 }
@@ -45,7 +45,7 @@ private enum ClipboardPreviewContent {
 final class ClipboardPreviewPanel: AppzPopupPanel {
     private let hostingView: NSHostingView<ClipboardPreviewPanelView>
     private let outsideClickDismissalMonitor = PanelOutsideClickDismissalMonitor()
-    private weak var ownerWindow: NSWindow?
+    private(set) weak var ownerWindow: NSWindow?
     private var closeAction: (() -> Void)?
 
     init() {
@@ -97,7 +97,7 @@ final class ClipboardPreviewPanel: AppzPopupPanel {
         super.orderOut(sender)
     }
 
-    private func closePreview() {
+    func closePreview() {
         orderOut(nil)
     }
 
@@ -106,7 +106,7 @@ final class ClipboardPreviewPanel: AppzPopupPanel {
     }
 }
 
-private struct ClipboardPreviewPanelView: View {
+struct ClipboardPreviewPanelView: View {
     let content: ClipboardPreviewContent
     let closeAction: () -> Void
 
@@ -174,7 +174,7 @@ private struct ClipboardPreviewPanelView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
-    private func copyContent() {
+    func copyContent() {
         let pasteboard = NSPasteboard.appGeneral
         pasteboard.clearContents()
 
@@ -187,7 +187,7 @@ private struct ClipboardPreviewPanelView: View {
     }
 }
 
-private struct BorderlessPreviewTextView: NSViewRepresentable {
+struct BorderlessPreviewTextView: NSViewRepresentable {
     @Binding var text: String
 
     func makeNSView(context: Context) -> NSScrollView {

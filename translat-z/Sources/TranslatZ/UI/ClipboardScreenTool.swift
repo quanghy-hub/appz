@@ -37,30 +37,47 @@ enum ClipboardScreenTool: String, CaseIterable, Identifiable {
         }
     }
 
-    func captureContent() async -> (image: NSImage, data: Data?)? {
+    func captureContent(service: ScreenCaptureService? = nil) async -> (image: NSImage, data: Data?)? {
+        let runner: ScreenCaptureService = if let service {
+            service
+        } else {
+            await MainActor.run { ScreenCaptureService.shared }
+        }
         switch self {
         case .window:
-            await ScreenCaptureService.shared.captureWindowContent(prefix: "TranslatZ-Capture")
+            return await runner.captureWindowContent(prefix: "TranslatZ-Capture")
         case .qr, .ocr, .image:
-            await ScreenCaptureService.shared.captureScreenRegionContent(prefix: "TranslatZ-Capture")
+            return await runner.captureScreenRegionContent(prefix: "TranslatZ-Capture")
         }
     }
 
-    func output(from capture: (image: NSImage, data: Data?)) async -> ClipboardScreenToolOutput? {
+    func output(
+        from capture: (image: NSImage, data: Data?),
+        recognizeQR: (@Sendable (NSImage) async -> String?)? = nil,
+        recognizeOCR: (@Sendable (NSImage) async -> String?)? = nil
+    ) async -> ClipboardScreenToolOutput? {
         switch self {
         case .qr:
-            guard let text = await (try? OCRManager.recognizeQRCode(in: capture.image))?
-                .trimmingCharacters(in: .whitespacesAndNewlines),
-                !text.isEmpty
+            let qrText: String? = if let recognizeQR {
+                await recognizeQR(capture.image)
+            } else {
+                await (try? OCRManager.recognizeQRCode(in: capture.image))
+            }
+            guard let text = qrText?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !text.isEmpty
             else {
                 return nil
             }
             return .text(text)
 
         case .ocr:
-            guard let text = await (try? OCRManager.recognizeText(in: capture.image))?
-                .trimmingCharacters(in: .whitespacesAndNewlines),
-                !text.isEmpty
+            let ocrText: String? = if let recognizeOCR {
+                await recognizeOCR(capture.image)
+            } else {
+                await (try? OCRManager.recognizeText(in: capture.image))
+            }
+            guard let text = ocrText?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !text.isEmpty
             else {
                 return nil
             }

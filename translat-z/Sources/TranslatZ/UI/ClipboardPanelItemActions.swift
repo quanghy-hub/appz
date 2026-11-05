@@ -1,0 +1,171 @@
+import AppKit
+
+extension ClipboardPanelView {
+    func paste(
+        _ item: ClipboardHistoryItem,
+        delayExecution: (@escaping () -> Void) -> Void = { block in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: block)
+        },
+        pasteClipboard: ((pid_t?) -> Void)? = nil
+    ) {
+        guard state.pendingPasteItemID == nil else { return }
+        state.pendingPasteItemID = item.id
+
+        store.copy(item, using: clipboardManager)
+        panel?.orderOut(nil)
+
+        delayExecution {
+            if let pasteClipboard {
+                pasteClipboard(pasteTargetProcessIdentifier)
+            } else {
+                SelectionManager.pasteClipboard(into: pasteTargetProcessIdentifier)
+            }
+            store.markUsed(item)
+            state.pendingPasteItemID = nil
+        }
+    }
+
+    func toggleSelection(for item: ClipboardHistoryItem) {
+        if let index = state.selectedItemIDs.firstIndex(of: item.id) {
+            state.selectedItemIDs.remove(at: index)
+        } else {
+            state.selectedItemIDs.append(item.id)
+        }
+    }
+
+    func delete(_ item: ClipboardHistoryItem) {
+        state.selectedItemIDs.removeAll { $0 == item.id }
+        store.delete(item)
+    }
+
+    func move(
+        _ item: ClipboardHistoryItem,
+        delayExecution: (@escaping () -> Void) -> Void = { block in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: block)
+        },
+        pasteMove: ((pid_t?) -> Void)? = nil
+    ) {
+        guard item.kind == .file || item.kind == .folder, state.pendingPasteItemID == nil else { return }
+        state.pendingPasteItemID = item.id
+
+        store.copy(item, using: clipboardManager)
+        panel?.orderOut(nil)
+
+        delayExecution {
+            if let pasteMove {
+                pasteMove(pasteTargetProcessIdentifier)
+            } else {
+                SelectionManager.pasteClipboardAsMove(into: pasteTargetProcessIdentifier)
+            }
+            store.markUsed(item)
+            state.pendingPasteItemID = nil
+        }
+    }
+
+    func translate(_ item: ClipboardHistoryItem) {
+        guard let text = item.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty
+        else {
+            return
+        }
+
+        store.markUsed(item)
+        ClipboardPanel.onRequestTranslation?(text)
+        ClipboardPanel.translationRequests.send(text)
+    }
+
+    func search(
+        _ item: ClipboardHistoryItem,
+        opener: ((URL) -> Bool)? = nil,
+        fileViewer: (([URL]) -> Void)? = nil
+    ) {
+        store.markUsed(item)
+
+        if item.kind == .text {
+            guard let text = item.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !text.isEmpty
+            else {
+                return
+            }
+            if let opener {
+                _ = openSearch(for: text, opener: opener)
+            } else {
+                openSearch(for: text)
+            }
+            panel?.orderOut(nil)
+            return
+        }
+
+        guard item.kind == .file || item.kind == .folder else { return }
+
+        guard let filePath = item.filePath else {
+            NSSound.beep()
+            return
+        }
+
+        if let fileViewer {
+            fileViewer([URL(fileURLWithPath: filePath)])
+        } else {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: filePath)])
+        }
+    }
+
+    func runOCR(
+        for item: ClipboardHistoryItem,
+        recognizer: (@Sendable (NSImage) async -> String?)? = nil
+    ) {
+        guard state.activeOCRItemID == nil, item.kind == .image else { return }
+        guard let image = store.image(for: item) else {
+            NSSound.beep()
+            return
+        }
+        state.activeOCRItemID = item.id
+
+        Task {
+            let recognizedText: String = if let recognizer {
+                await recognizer(image)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            } else {
+                await (try? OCRManager.recognizeText(in: image))?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            }
+
+            await MainActor.run {
+                state.activeOCRItemID = nil
+                if !recognizedText.isEmpty {
+                    clipboardManager.writeToClipboard(recognizedText)
+                    store.addOCRText(recognizedText)
+                } else {
+                    NSSound.beep()
+                }
+            }
+        }
+    }
+
+    func preview(_ item: ClipboardHistoryItem, presenter: ClipboardPreviewPresenter = .shared) {
+        guard let clipboardPanel = panel as? ClipboardPanel else { return }
+
+        if !presenter.isShowing {
+            clipboardPanel.suspendDismissalForPreview()
+        }
+
+        let onClose: () -> Void = { [weak clipboardPanel] in
+            clipboardPanel?.resumeDismissalAfterPreview()
+        }
+
+        if item.kind == .image, let image = store.image(for: item) {
+            presenter.show(image: image, title: item.preview, owner: clipboardPanel, onClose: onClose)
+        } else {
+            presenter.show(text: item.text ?? item.preview, owner: clipboardPanel, onClose: onClose)
+        }
+    }
+
+    @discardableResult
+    func openSearch(for text: String, opener: (URL) -> Bool = { NSWorkspace.shared.open($0) }) -> Bool {
+        guard let encoded = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+              let url = URL(string: "https://www.google.com/search?q=\(encoded)")
+        else {
+            return false
+        }
+        return opener(url)
+    }
+}
