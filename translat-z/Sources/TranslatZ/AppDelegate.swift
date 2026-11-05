@@ -13,10 +13,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var manager = TranslationManager()
     var appSettings = AppSettings()
     var clipboardManager = ClipboardManager()
-    var clipboardHistoryStore: ClipboardHistoryStore!
-    private let hotKeyCoordinator = AppHotKeyCoordinator()
-    private let frontAppTracker = AppzFrontmostAppTracker()
-    private var actionCoordinator: AppActionCoordinator!
+    var clipboardHistoryStore: ClipboardHistoryStore! = ClipboardHistoryStore(limit: 100)
+    var hotKeyCoordinator = AppHotKeyCoordinator()
+    var frontAppTracker = AppzFrontmostAppTracker()
+    var actionCoordinator: AppActionCoordinator!
+    var userDefaults: UserDefaults = .standard
+    var hotKeyRegistrar: AppHotKeyRegistrar = AppzGlobalHotKeyManager.shared
+    var terminateHandler: () -> Void = { NSApp.terminate(nil) }
+    var notificationCenter: NotificationCenter = .default
 
     /// Window manager handles panel setup and display
     lazy var windowManager: PanelWindowManager = {
@@ -50,7 +54,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
 
         // 3. Monitor the clipboard
-        clipboardManager.shouldIgnoreConcealedItems = { [settings = appSettings] in settings.ignoreConcealedClipboardItems }
         setupClipboardMonitoring()
 
         // 4. Register global shortcuts.
@@ -63,7 +66,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.setActivationPolicy(.accessory)
     }
 
-    private func setupWorkspaceObservers() {
+    func setupWorkspaceObservers() {
         // Nhớ app ngoài gần nhất để Clipz dán vào đúng app đó.
         frontAppTracker.onChange = { [weak self] app in
             self?.clipzPasteTargetProcessIdentifier = app.processIdentifier
@@ -71,7 +74,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         frontAppTracker.start()
     }
 
-    private func setupStatusItem() {
+    func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem?.button {
             if #available(macOS 13.0, *) {
@@ -83,7 +86,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    private func createMenu() -> NSMenu {
+    func createMenu() -> NSMenu {
         AppMenuBuilder.makeMenu(
             target: self,
             actions: AppMenuActions(
@@ -102,11 +105,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// Save the panel size when the user resizes it.
     func windowDidResize(_: Notification) {
         guard let panel = windowManager.panel else { return }
-        UserDefaults.standard.set(Double(panel.frame.width), forKey: "panelWidth")
-        UserDefaults.standard.set(Double(panel.frame.height), forKey: "panelHeight")
+        userDefaults.set(Double(panel.frame.width), forKey: "panelWidth")
+        userDefaults.set(Double(panel.frame.height), forKey: "panelHeight")
     }
 
-    private func setupClipboardMonitoring() {
+    func setupClipboardMonitoring() {
+        clipboardManager.shouldIgnoreConcealedItems = { [settings = appSettings] in settings.ignoreConcealedClipboardItems }
         clipboardManager.onNewItem = { [weak self] content in
             guard let self,
                   appSettings.enableClipboardHistory
@@ -120,7 +124,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         clipboardManager.startMonitoring()
     }
 
-    private func setupGlobalHotkey() {
+    func setupGlobalHotkey() {
         hotKeyCoordinator.registerAll(
             manager: manager,
             appSettings: appSettings,
@@ -161,14 +165,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             .store(in: &cancellables)
     }
 
-    private func setupPanelNotifications() {
-        NotificationCenter.default.addObserver(
+    func setupPanelNotifications() {
+        notificationCenter.addObserver(
             self,
             selector: #selector(handleTranslationRequest(_:)),
             name: .requestTranslationNotification,
             object: nil
         )
-        NotificationCenter.default.addObserver(
+        notificationCenter.addObserver(
             self,
             selector: #selector(handleTranslationPanelHoverChanged(_:)),
             name: .translationPanelHoverChanged,
@@ -176,7 +180,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
     }
 
-    @objc private func handleTranslationRequest(_ notification: Notification) {
+    @objc func handleTranslationRequest(_ notification: Notification) {
         guard let text = notification.userInfo?["text"] as? String,
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else {
@@ -186,24 +190,24 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         windowManager.showTranslation(text)
     }
 
-    @objc private func handleTranslationPanelHoverChanged(_ notification: Notification) {
+    @objc func handleTranslationPanelHoverChanged(_ notification: Notification) {
         let isHovering = notification.userInfo?["isHovering"] as? Bool ?? false
         windowManager.handleTranslationPanelHoverChanged(isHovering)
     }
 
-    @objc private func handleMenuTranslate() {
+    @objc func handleMenuTranslate() {
         actionCoordinator.handleSelectionTranslate()
     }
 
-    @objc private func handleMenuActionPalette() {
+    @objc func handleMenuActionPalette() {
         actionCoordinator.handleActionPalette()
     }
 
-    @objc private func handleMenuClipboardHistory() {
+    @objc func handleMenuClipboardHistory() {
         showClipboardHistoryPanel()
     }
 
-    private func showClipboardHistoryPanel() {
+    func showClipboardHistoryPanel() {
         windowManager.showClipboardHistoryPanel(
             store: clipboardHistoryStore,
             clipboardManager: clipboardManager,
@@ -211,14 +215,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
     }
 
-    @objc private func handleMenuUIDebugCapture() {
+    @objc func handleMenuUIDebugCapture() {
         windowManager.showUIDebugCapturePanel(
             store: clipboardHistoryStore,
             clipboardManager: clipboardManager
         )
     }
 
-    private func startUIDebugCapture(source: UIDebugCaptureSource) {
+    func startUIDebugCapture(source: UIDebugCaptureSource) {
         windowManager.startUIDebugCapture(
             store: clipboardHistoryStore,
             clipboardManager: clipboardManager,
@@ -226,15 +230,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
     }
 
-    @objc private func handleMenuRecordWindow() {
+    @objc func handleMenuRecordWindow() {
         actionCoordinator.startScreenRecording()
     }
 
-    @objc private func showPermissions() {
+    @objc func showPermissions() {
         PermissionWindowController.shared.show()
     }
 
-    @objc private func showSettings() {
+    @objc func showSettings() {
         windowManager.showSettings()
     }
 
@@ -262,12 +266,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    @objc private func quitApp() {
+    @objc func quitApp() {
         applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
-        NSApp.terminate(nil)
+        terminateHandler()
     }
 
-    private var hasCleanedUpOnTerminate = false
+    var hasCleanedUpOnTerminate = false
 
     func applicationWillTerminate(_: Notification) {
         guard !hasCleanedUpOnTerminate else { return }
@@ -275,14 +279,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         clipboardManager.stopMonitoring()
         if let clipboardPanel = windowManager.clipboardPanel {
-            UserDefaults.standard.set(Double(clipboardPanel.frame.width), forKey: "clipboardPanelWidth")
-            UserDefaults.standard.set(Double(clipboardPanel.frame.height), forKey: "clipboardPanelHeight")
+            userDefaults.set(Double(clipboardPanel.frame.width), forKey: "clipboardPanelWidth")
+            userDefaults.set(Double(clipboardPanel.frame.height), forKey: "clipboardPanelHeight")
         }
         windowManager.cancelAllAutoHideTasks()
-        AppzGlobalHotKeyManager.shared.unregisterAll()
+        hotKeyRegistrar.unregisterAll()
         // Ngừng nhận yêu cầu dịch trong lúc app đang thoát.
-        // swiftlint:disable:next notification_center_detachment
-        NotificationCenter.default.removeObserver(self)
+        notificationCenter.removeObserver(self)
         frontAppTracker.stop()
     }
 

@@ -1,6 +1,15 @@
 import AppzHotKey
 import Foundation
 
+@MainActor
+protocol AppHotKeyRegistrar: AnyObject {
+    @discardableResult
+    func register(shortcut: AppzShortcut, action: @escaping () -> Void) -> UInt32?
+    func unregisterAll()
+}
+
+extension AppzGlobalHotKeyManager: AppHotKeyRegistrar {}
+
 struct AppHotKeyActions {
     let selectionTranslate: () -> Void
     let searchSelection: () -> Void
@@ -17,6 +26,11 @@ struct AppHotKeyActions {
 @MainActor
 final class AppHotKeyCoordinator {
     private var lastPlan: AppHotKeyRegistrationPlan?
+    let registrar: AppHotKeyRegistrar
+
+    init(registrar: AppHotKeyRegistrar = AppzGlobalHotKeyManager.shared) {
+        self.registrar = registrar
+    }
 
     func registerAll(
         manager: TranslationManager,
@@ -35,7 +49,7 @@ final class AppHotKeyCoordinator {
         }
         lastPlan = newPlan
 
-        AppzGlobalHotKeyManager.shared.unregisterAll()
+        registrar.unregisterAll()
 
         let registrations = makeRegistrations(
             manager: manager,
@@ -45,7 +59,7 @@ final class AppHotKeyCoordinator {
         )
 
         for registration in registrations {
-            let id = AppzGlobalHotKeyManager.shared.register(shortcut: registration.shortcut, action: registration.action)
+            let id = registrar.register(shortcut: registration.shortcut, action: registration.action)
             if id == nil {
                 print("Unable to register \(registration.name) shortcut: \(registration.shortcutText)")
             }
