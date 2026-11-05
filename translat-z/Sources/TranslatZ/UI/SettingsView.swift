@@ -17,10 +17,9 @@ struct SettingsView: View {
                     items: [
                         String(localized: "settings.tab.translatz"),
                         String(localized: "settings.tab.clipz"),
-                        String(localized: "settings.tab.api"),
-                        String(localized: "settings.tab.offline")
+                        String(localized: "settings.tab.api")
                     ],
-                    icons: ["character.book.closed.fill", "doc.on.clipboard", "key", "wifi.slash"]
+                    icons: ["character.book.closed.fill", "doc.on.clipboard", "key"]
                 )
                 .accessibilityLabel(String(localized: "settings.tab.picker"))
                 Spacer()
@@ -38,8 +37,6 @@ struct SettingsView: View {
                     ClipZSettingsTab(appSettings: appSettings)
                 case 2:
                     APISettingsTab(manager: manager)
-                case 3:
-                    OfflineSettingsTab(manager: manager, store: OfflineTranslationStore.shared)
                 default:
                     EmptyView()
                 }

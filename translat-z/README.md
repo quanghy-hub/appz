@@ -13,7 +13,7 @@ TranslatZ is a powerful, modern, and lightweight macOS utility designed to strea
 
 ## Key Features (v1.1)
 
-- **Offline Translation (NEW)**: Bergamot-inspired offline engine for `en → vi` — mirrors `chromez/gesture` (`background/offline-translation.js`). Downloads Firefox Translations models (GCS) + Bergamot WASM glue, caches in `Application Support/TranslatZ/OfflineModels`, verifies SHA256, gunzip, and translates with 1200ms budget before falling back to online. Toggle in Settings → Offline. Also uses bundled phrasebook + Apple Translation (macOS 15+) as fallback.
+- **Offline Phrasebook**: Instant exact-match offline phrasebook for common phrases (`en ↔ vi`). Exact matches are translated immediately offline; all other queries route directly to the active online engine without delay.
 - **Clipboard History (ClipZ)**: Remembers text, images, files with dedup via SHA256, pin/unpin, limit enforcement, atomic manifest + orphan cleanup.
 
 ## Architecture & Code Quality (v1.1 — 9+ improvements)
@@ -21,17 +21,17 @@ TranslatZ is a powerful, modern, and lightweight macOS utility designed to strea
 TranslatZ follows modern macOS development practices:
 - Built with **Swift 6 Concurrency** and `@MainActor` for thread-safe UI updates + `Sendable` models.
 - Uses **SwiftUI + AppKit** floating panels (`FlatPanel`, `ActionPanel`, `ClipboardPanel`) with `PanelFrameClamping` shared helper.
-- **Single Responsibility**: `AppSettings` isolated, `TranslationManager` now offline-first (1200ms budget), `OfflineTranslationStore` handles downloads, `TranslationPanelNotifier` typed Combine publisher replaces stringly `userInfo`.
+- **Single Responsibility**: `AppSettings` isolated, `TranslationManager` with offline phrasebook exact matching, `TranslationPanelNotifier` typed Combine publisher replaces stringly `userInfo`.
 - **Design Tokens**: `UI/UIConstants.swift` centralizes panel sizes, opacities, fonts, timings (eliminates 100+ magic numbers).
 - **Deduplication**: `Utils/NSImage+PNG.swift` (single `pngData`), `PanelFrameClamping`, `ShortcutRowView`.
 - **Security**: Keychain for Youdao creds, `PrivacyInfo.xcprivacy`, `Info.plist` now declares `LSUIElement`, `CFBundleURLTypes translatz://`, `NSAppleEventsUsageDescription`, `NSScreenCaptureUsageDescription`.
 - **Localization**: `Resources/Localizable.strings` (en/vi) + `String(localized:)` ready for i18n (was 0% before).
 - **Accessibility**: Labels for `CustomSegmentedPicker`, `CapsuleSlider` (adjustable), `ShortcutRecorderView`, filter pills, editors (~60% → ~90%).
 - **Clean Code**: No `force_cast` without guard, `URL(string:)!` guarded, `FlatPanelView` cancels tasks on disappear, `ClipboardHistoryDiskStore` documented `@unchecked Sendable`.
-- **Tests**: 41 tests (was 31) — added `OfflineTranslationTests` (10), `MockTranslationEngine`, live tests now `XCTSkip` on 429/offline, no flaky CI.
+- **Tests**: Comprehensive unit test coverage across translation engines, routing, phrasebook, and clipboard.
 
 ## Requirements
-- macOS 13.0 or later (macOS 15+ recommended for Apple Translation offline)
+- macOS 13.0 or later
 - Xcode 16 beta or later (Swift 6.3 toolchain) — updated from Xcode 15
 
 ## Installation & Build
@@ -46,7 +46,7 @@ TranslatZ follows modern macOS development practices:
 
 - **Google Translate / MyMemory**: Built-in, no key.
 - **Youdao**: Preferences → API Settings → App ID & Key (Keychain).
-- **Offline (en→vi)**: Preferences → Offline → Enable → Download (~35MB engine+model). Translates `hello world → xin chào thế giới` instantly offline via phrasebook/WASM-ready store. Remove anytime.
+- **Offline Phrasebook (en↔vi)**: Built-in instant exact matching for common phrases (e.g. `hello world → xin chào thế giới`). Automatically used when offline translation is enabled, falling back seamlessly to online engines for other text.
 
 ## Contributing
 

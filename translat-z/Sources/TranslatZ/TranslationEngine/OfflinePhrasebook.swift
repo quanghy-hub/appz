@@ -1,6 +1,6 @@
 import Foundation
 
-/// Bundled fallback phrasebook for offline demo (en→vi). Mirrors chromez phrase coverage for common words.
+/// Bundled exact-match phrasebook for offline translation (en↔vi).
 enum OfflinePhrasebook {
     static let enToVi: [String: String] = [
         "hello": "xin chào",
@@ -54,26 +54,45 @@ enum OfflinePhrasebook {
         "yesterday": "hôm qua"
     ]
 
-    static func translate(_ text: String) -> String? {
-        let key = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if let direct = enToVi[key] {
-            return direct
+    static func normalize(_ text: String) -> String {
+        var s = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        while let last = s.last, last.isPunctuation || last.isWhitespace {
+            s.removeLast()
         }
-        // word-by-word fallback
-        let words = key.split(separator: " ").map(String.init)
-        if words.count > 1 {
-            var translatedWords: [String] = []
-            var hit = false
-            for w in words {
-                if let t = enToVi[w] {
-                    translatedWords.append(t); hit = true
-                } else {
-                    translatedWords.append(w)
-                }
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static let normalizedEnToVi: [String: String] = {
+        var dict: [String: String] = [:]
+        for (k, v) in enToVi {
+            dict[normalize(k)] = v
+        }
+        return dict
+    }()
+
+    private static let normalizedViToEn: [String: String] = {
+        var dict: [String: String] = [:]
+        for (k, v) in enToVi {
+            let normVi = normalize(v)
+            if dict[normVi] == nil {
+                dict[normVi] = normalize(k)
             }
-            if hit {
-                return translatedWords.joined(separator: " ")
-            }
+        }
+        return dict
+    }()
+
+    static func isPairSupported(source: Language, target: Language) -> Bool {
+        (source == .english && target == .vietnamese) || (source == .vietnamese && target == .english)
+    }
+
+    static func translate(_ text: String, from: Language = .english, to: Language = .vietnamese) -> String? {
+        let key = normalize(text)
+        guard !key.isEmpty else { return nil }
+
+        if from == .english, to == .vietnamese {
+            return normalizedEnToVi[key]
+        } else if from == .vietnamese, to == .english {
+            return normalizedViToEn[key]
         }
         return nil
     }

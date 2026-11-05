@@ -4,12 +4,17 @@ import Foundation
 final class TranslationEngineRegistry {
     private var engines: [String: TranslationEngine]
 
-    init(youdaoAppId: String, youdaoAppKey: String, offlineStore: OfflineTranslationStore = .shared) {
+    init(engines: [TranslationEngine]) {
+        self.engines = Dictionary(uniqueKeysWithValues: engines.map { ($0.name, $0) })
+    }
+
+    init(youdaoAppId: String = "", youdaoAppKey: String = "") {
+        let offline = OfflineTranslator()
         engines = [
             "Google Translate": GoogleTranslator(),
             "MyMemory Translate": MyMemoryTranslator(),
             "Youdao Translate": YoudaoTranslator(appId: youdaoAppId, appKey: youdaoAppKey),
-            "Offline (en→vi)": OfflineTranslator(store: offlineStore)
+            "Offline (en→vi)": offline
         ]
     }
 
@@ -48,11 +53,29 @@ final class TranslationEngineRegistry {
     }
 
     func contains(_ engineName: String) -> Bool {
-        engines[engineName] != nil
+        if engines[engineName] != nil {
+            return true
+        }
+        if engineName == "Offline phrasebook" {
+            return engines["Offline (en→vi)"] != nil
+        }
+        if engineName == "Offline (en→vi)" {
+            return engines["Offline phrasebook"] != nil
+        }
+        return false
     }
 
     func engine(named engineName: String) -> TranslationEngine? {
-        engines[engineName]
+        if let engine = engines[engineName] {
+            return engine
+        }
+        if engineName == "Offline phrasebook" {
+            return engines["Offline (en→vi)"]
+        }
+        if engineName == "Offline (en→vi)" {
+            return engines["Offline phrasebook"]
+        }
+        return nil
     }
 
     func updateYoudaoCredentials(appId: String, appKey: String) {
