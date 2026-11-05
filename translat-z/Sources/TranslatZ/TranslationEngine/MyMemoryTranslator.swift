@@ -3,8 +3,11 @@ import Foundation
 @MainActor
 public class MyMemoryTranslator: TranslationEngine {
     public let name = "MyMemory Translate"
+    private let session: URLSession
 
-    public init() {}
+    public init(session: URLSession = .shared) {
+        self.session = session
+    }
 
     public func translate(text: String, from: Language, to: Language) async throws -> TranslationResult {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -28,10 +31,11 @@ public class MyMemoryTranslator: TranslationEngine {
         }
 
         var request = URLRequest(url: url)
+        request.timeoutInterval = 15
         request.httpMethod = "GET"
         request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36", forHTTPHeaderField: "User-Agent")
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
 
         guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
             let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
@@ -49,6 +53,17 @@ public class MyMemoryTranslator: TranslationEngine {
         guard status == 200 else {
             let detail = json["responseDetails"] as? String ?? "MyMemory translation failed"
             throw NSError(domain: "MyMemoryTranslator", code: status, userInfo: [NSLocalizedDescriptionKey: detail])
+        }
+
+        let knownErrorPrefixes = [
+            "QUERY LENGTH LIMIT EXCEEDED",
+            "MYMEMORY WARNING",
+            "PLEASE SELECT TWO DISTINCT LANGUAGES",
+            "INVALID LANGUAGE PAIR"
+        ]
+        let upperPrimary = primaryText.uppercased()
+        if knownErrorPrefixes.contains(where: { upperPrimary.hasPrefix($0) }) {
+            throw NSError(domain: "MyMemoryTranslator", code: status, userInfo: [NSLocalizedDescriptionKey: primaryText])
         }
 
         let translatedText = bestTranslation(

@@ -8,10 +8,12 @@ public class YoudaoTranslator: TranslationEngine {
     // Credentials for Youdao Zhiyun (optional)
     private var appId: String?
     private var appKey: String?
+    private let session: URLSession
 
-    public init(appId: String? = nil, appKey: String? = nil) {
+    public init(appId: String? = nil, appKey: String? = nil, session: URLSession = .shared) {
         self.appId = appId
         self.appKey = appKey
+        self.session = session
     }
 
     public func updateCredentials(appId: String?, appKey: String?) {
@@ -39,19 +41,20 @@ public class YoudaoTranslator: TranslationEngine {
                 return try await translateFree(text: text, from: from, to: to)
             } else {
                 // Fall back to Google Translate for other language pairs (English-Vietnamese, Vietnamese-English)
-                let google = GoogleTranslator()
+                let google = GoogleTranslator(session: session)
                 let googleResult = try await google.translate(text: text, from: from, to: to)
 
-                let notice = "\n\n(Free Youdao does not support English-Vietnamese, so Google was used automatically. "
-                    + "Add an App ID & Key in Settings to use Youdao.)"
+                let notice = "Free Youdao does not support English-Vietnamese, so Google was used automatically. "
+                    + "Add an App ID & Key in Settings to use Youdao."
 
                 return TranslationResult(
                     id: googleResult.id,
-                    text: googleResult.text + notice,
+                    text: googleResult.text,
                     sourceText: text,
                     sourceLanguage: from,
                     targetLanguage: to,
-                    engineName: name + " (Google Fallback)"
+                    engineName: name + " (Google Fallback)",
+                    fallbackNotice: notice
                 )
             }
         }
@@ -62,24 +65,14 @@ public class YoudaoTranslator: TranslationEngine {
             throw NSError(domain: "YoudaoTranslator", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid URL"])
         }
         var request = URLRequest(url: url)
+        request.timeoutInterval = 15
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
 
         let salt = UUID().uuidString
         let curtime = String(Int(Date().timeIntervalSince1970))
 
-        // input = q.prefix(10) + q.count + q.suffix(10) if length > 20, else q
-        let qInput: String
-        if text.count <= 20 {
-            qInput = text
-        } else {
-            let prefix = String(text.prefix(10))
-            let suffix = String(text.suffix(10))
-            qInput = "\(prefix)\(text.count)\(suffix)"
-        }
-
-        let signStr = appId + qInput + salt + curtime + appKey
-        let sign = sha256(signStr)
+        let sign = Self.calculateSign(appId: appId, text: text, salt: salt, curtime: curtime, appKey: appKey)
 
         var components = URLComponents()
         components.queryItems = [
@@ -95,7 +88,7 @@ public class YoudaoTranslator: TranslationEngine {
 
         request.httpBody = components.percentEncodedQuery?.data(using: .utf8)
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
 
         guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
             let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
@@ -138,10 +131,11 @@ public class YoudaoTranslator: TranslationEngine {
         }
 
         var request = URLRequest(url: url)
+        request.timeoutInterval = 15
         request.httpMethod = "GET"
         request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36", forHTTPHeaderField: "User-Agent")
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
 
         guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
             let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
@@ -167,7 +161,24 @@ public class YoudaoTranslator: TranslationEngine {
         )
     }
 
-    private func sha256(_ string: String) -> String {
+    public nonisolated static func signInput(for text: String) -> String {
+        let nsText = text as NSString
+        let length = nsText.length
+        if length <= 20 {
+            return text
+        }
+        let prefix = nsText.substring(to: 10)
+        let suffix = nsText.substring(from: length - 10)
+        return "\(prefix)\(length)\(suffix)"
+    }
+
+    public nonisolated static func calculateSign(appId: String, text: String, salt: String, curtime: String, appKey: String) -> String {
+        let qInput = signInput(for: text)
+        let signStr = appId + qInput + salt + curtime + appKey
+        return sha256(signStr)
+    }
+
+    private nonisolated static func sha256(_ string: String) -> String {
         let inputData = Data(string.utf8)
         let hashed = SHA256.hash(data: inputData)
         return hashed.compactMap { String(format: "%02x", $0) }.joined()
