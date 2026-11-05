@@ -89,13 +89,15 @@ final class NativeTrackpadPreferenceGuardTests: XCTestCase {
         // 1. Sync settings -> disables native default
         guardInstance.sync(with: settings)
 
-        // Give preferenceQueue a moment to complete async sync
-        let exp = expectation(description: "sync applied")
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
-            exp.fulfill()
+        // Poll the fake backend until the async sync has written the disabled value.
+        let synced = waitUntil {
+            fakeBackend.read(
+                domain: "com.apple.AppleMultitouchTrackpad",
+                key: "TrackpadThreeFingerTapGesture",
+                currentHost: false
+            ) == "0"
         }
-        wait(for: [exp], timeout: 1.0)
-
+        XCTAssertTrue(synced, "sync() must write disabled value within timeout")
         XCTAssertEqual(
             fakeBackend.read(domain: "com.apple.AppleMultitouchTrackpad", key: "TrackpadThreeFingerTapGesture", currentHost: false),
             "0"
@@ -147,12 +149,15 @@ final class NativeTrackpadPreferenceGuardTests: XCTestCase {
 
         guardInstance.sync(with: settings)
 
-        let exp = expectation(description: "sync applied")
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
-            exp.fulfill()
+        // Poll the fake backend until the async sync has written the disabled value.
+        let synced = waitUntil {
+            fakeBackend.read(
+                domain: "com.apple.AppleMultitouchTrackpad",
+                key: "TrackpadThreeFingerTapGesture",
+                currentHost: false
+            ) == "0"
         }
-        wait(for: [exp], timeout: 1.0)
-
+        XCTAssertTrue(synced, "sync() must write disabled value within timeout")
         XCTAssertEqual(
             fakeBackend.read(domain: "com.apple.AppleMultitouchTrackpad", key: "TrackpadThreeFingerTapGesture", currentHost: false),
             "0"
@@ -194,11 +199,10 @@ final class NativeTrackpadPreferenceGuardTests: XCTestCase {
 
         guardInstance.sync(with: settings)
 
-        let expFourFinger = expectation(description: "four-finger sync applied")
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
-            expFourFinger.fulfill()
-        }
-        wait(for: [expFourFinger], timeout: 1.0)
+        // Drain the serial preferenceQueue by submitting a synchronous restoreAll (no-op when
+        // nothing was written) and waiting for it to return.  After restoreAll() returns the
+        // earlier async sync() work is guaranteed to have completed.
+        guardInstance.restoreAll()
 
         // 4-finger tap has no native default, so none of the managed keys should be written
         for write in group.writes {
@@ -220,11 +224,14 @@ final class NativeTrackpadPreferenceGuardTests: XCTestCase {
 
         guardInstance.sync(with: settings)
 
-        let expThreeFinger = expectation(description: "three-finger sync applied")
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
-            expThreeFinger.fulfill()
+        // Poll until the async sync has disabled all the group's managed keys.
+        let allDisabled = waitUntil {
+            group.writes.allSatisfy { write in
+                fakeBackend.read(domain: write.domain, key: write.key, currentHost: write.currentHost)
+                    == write.disabledValue
+            }
         }
-        wait(for: [expThreeFinger], timeout: 1.0)
+        XCTAssertTrue(allDisabled, "3-finger sync must disable all group writes within timeout")
 
         for write in group.writes {
             let writtenValue = fakeBackend.read(domain: write.domain, key: write.key, currentHost: write.currentHost)
