@@ -28,9 +28,15 @@ final class MusicBlockerViewModel: ObservableObject {
     @Published var hasError = false
 
     let musicBlockerService: MusicBlockerService
+    /// Seam for the accessibility-granted hook; defaults to wiring PermissionManager.shared.
+    private let accessibilityGrantedHook: ((@escaping () -> Void) -> Void)?
 
-    init(musicBlockerService: MusicBlockerService) {
+    init(
+        musicBlockerService: MusicBlockerService,
+        accessibilityGrantedHook: ((@escaping () -> Void) -> Void)? = nil
+    ) {
         self.musicBlockerService = musicBlockerService
+        self.accessibilityGrantedHook = accessibilityGrantedHook
 
         // Wire callbacks synchronously so no event is missed between init and first Task execution.
         self.musicBlockerService.onEvent = { [weak self] event in
@@ -44,7 +50,10 @@ final class MusicBlockerViewModel: ObservableObject {
             replacementValue: replacement
         )
 
-        PermissionManager.shared.onAccessibilityGranted = { [weak self] in
+        let hook = accessibilityGrantedHook ?? { callback in
+            PermissionManager.shared.onAccessibilityGranted = callback
+        }
+        hook { [weak self] in
             guard let self else { return }
             if isEnabled {
                 self.musicBlockerService.setEnabled(true)
@@ -74,7 +83,9 @@ final class MusicBlockerViewModel: ObservableObject {
 
     func cleanup() {
         // Clear the accessibility-granted callback this VM registered.
-        PermissionManager.shared.onAccessibilityGranted = nil
+        if accessibilityGrantedHook == nil {
+            PermissionManager.shared.onAccessibilityGranted = nil
+        }
         // Stop the underlying service (observers, monitors, pending state).
         musicBlockerService.cleanup()
     }

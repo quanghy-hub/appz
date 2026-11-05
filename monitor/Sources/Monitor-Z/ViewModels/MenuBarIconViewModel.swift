@@ -12,12 +12,61 @@ final class MenuBarIconViewModel: ObservableObject {
     private var pendingRefreshTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
     /// Debounce interval for icon refresh coalescing (prevents thrashing on rapid updates)
-    private let debounceNanoseconds: UInt64 = 80_000_000
+    private let debounceNanoseconds: UInt64
+    /// Injectable icon generator; defaults to MenuBarIconGenerator.generateCombinedIcon.
+    private let iconGenerator: (
+        _ text: String,
+        _ cpuUsage: Double,
+        _ ramUsage: Double,
+        _ batteryLevel: Double,
+        _ batteryIsCharging: Bool,
+        _ showCPU: Bool,
+        _ showRAM: Bool,
+        _ showBattery: Bool,
+        _ cpuColor: NSColor,
+        _ ramColor: NSColor,
+        _ batteryColor: NSColor
+    ) -> NSImage
 
     let systemVM: SystemMonitorViewModel
     let settingsVM: SettingsViewModel
 
-    init(systemVM: SystemMonitorViewModel, settingsVM: SettingsViewModel) {
+    init(
+        systemVM: SystemMonitorViewModel,
+        settingsVM: SettingsViewModel,
+        debounceNanoseconds: UInt64 = 80_000_000,
+        iconGenerator: ((
+            _ text: String,
+            _ cpuUsage: Double,
+            _ ramUsage: Double,
+            _ batteryLevel: Double,
+            _ batteryIsCharging: Bool,
+            _ showCPU: Bool,
+            _ showRAM: Bool,
+            _ showBattery: Bool,
+            _ cpuColor: NSColor,
+            _ ramColor: NSColor,
+            _ batteryColor: NSColor
+        ) -> NSImage)? = nil
+    ) {
+        self.debounceNanoseconds = debounceNanoseconds
+        self
+            .iconGenerator = iconGenerator ??
+            { text, cpu, ram, battery, charging, showCPU, showRAM, showBattery, cpuColor, ramColor, batteryColor in
+                MenuBarIconGenerator.generateCombinedIcon(
+                    text: text,
+                    cpuUsage: cpu,
+                    ramUsage: ram,
+                    batteryLevel: battery,
+                    batteryIsCharging: charging,
+                    showCPU: showCPU,
+                    showRAM: showRAM,
+                    showBattery: showBattery,
+                    cpuColor: cpuColor,
+                    ramColor: ramColor,
+                    batteryColor: batteryColor
+                )
+            }
         self.systemVM = systemVM
         self.settingsVM = settingsVM
 
@@ -76,18 +125,18 @@ final class MenuBarIconViewModel: ObservableObject {
         guard force || signature != lastIconSignature else { return }
         lastIconSignature = signature
 
-        currentIcon = MenuBarIconGenerator.generateCombinedIcon(
-            text: systemVM.menuText,
-            cpuUsage: systemVM.cpuUsage,
-            ramUsage: systemVM.ramUsage,
-            batteryLevel: systemVM.batteryLevel,
-            batteryIsCharging: systemVM.batteryIsCharging,
-            showCPU: settingsVM.showCPUBar,
-            showRAM: settingsVM.showRAMBar,
-            showBattery: effectiveShowBattery,
-            cpuColor: NSColor(settingsVM.cpuBarColor),
-            ramColor: NSColor(settingsVM.ramBarColor),
-            batteryColor: NSColor(settingsVM.batteryBarColor)
+        currentIcon = iconGenerator(
+            systemVM.menuText,
+            systemVM.cpuUsage,
+            systemVM.ramUsage,
+            systemVM.batteryLevel,
+            systemVM.batteryIsCharging,
+            settingsVM.showCPUBar,
+            settingsVM.showRAMBar,
+            effectiveShowBattery,
+            NSColor(settingsVM.cpuBarColor),
+            NSColor(settingsVM.ramBarColor),
+            NSColor(settingsVM.batteryBarColor)
         )
     }
 
