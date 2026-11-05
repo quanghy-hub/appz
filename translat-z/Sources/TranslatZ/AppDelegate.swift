@@ -62,6 +62,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         setupPanelNotifications()
         setupWorkspaceObservers()
 
+        // 5. One-time cleanup of legacy Bergamot/WASM model files.
+        OfflineModelCleaner().runIfNeeded()
+
         // Hide the Dock icon because this is a background menu bar app.
         NSApp.setActivationPolicy(.accessory)
     }
