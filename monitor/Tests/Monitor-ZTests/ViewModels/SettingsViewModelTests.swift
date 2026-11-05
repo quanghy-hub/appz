@@ -34,61 +34,63 @@ final class FakeAutoLaunchManager: AutoLaunchManaging, @unchecked Sendable {
     }
 }
 
-// MARK: - Tests
+// MARK: - Tests (J2f: nested in DefaultsBackedSuites for .serialized execution)
 
-@Suite("SettingsViewModel Tests")
-@MainActor
-struct SettingsViewModelTests {
-    @Test("Success: toggle calls setEnabled and clears error")
-    func successToggle() {
-        let fake = FakeAutoLaunchManager(stubbedEnabled: false, shouldThrow: false)
-        let vm = SettingsViewModel(autoLaunchManager: fake)
-        vm.autoLaunchEnabled = true
+extension DefaultsBackedSuites {
+    @Suite("SettingsViewModel Tests")
+    @MainActor
+    struct SettingsViewModelTests {
+        @Test("Success: toggle calls setEnabled and clears error")
+        func successToggle() {
+            let fake = FakeAutoLaunchManager(stubbedEnabled: false, shouldThrow: false)
+            let vm = SettingsViewModel(autoLaunchManager: fake)
+            vm.autoLaunchEnabled = true
 
-        #expect(fake.lastSetValue == true)
-        #expect(vm.autoLaunchEnabled == true)
-        #expect(vm.autoLaunchError == nil)
-        UserDefaults.standard.removeObject(forKey: "AutoLaunchEnabled")
-    }
+            #expect(fake.lastSetValue == true)
+            #expect(vm.autoLaunchEnabled == true)
+            #expect(vm.autoLaunchError == nil)
+            UserDefaults.standard.removeObject(forKey: "AutoLaunchEnabled")
+        }
 
-    @Test("Failure: autoLaunchError is set and toggle reverts to previous value")
-    func failureToggle() {
-        let fake = FakeAutoLaunchManager(stubbedEnabled: false, shouldThrow: true)
-        let vm = SettingsViewModel(autoLaunchManager: fake)
-        // Force a known stored state before the test
-        UserDefaults.standard.set(false, forKey: "AutoLaunchEnabled")
-        // Attempting to set true will fail and must revert to false
-        vm.autoLaunchEnabled = true
+        @Test("Failure: autoLaunchError is set and toggle reverts to previous value")
+        func failureToggle() {
+            let fake = FakeAutoLaunchManager(stubbedEnabled: false, shouldThrow: true)
+            let vm = SettingsViewModel(autoLaunchManager: fake)
+            // Force a known stored state before the test
+            UserDefaults.standard.set(false, forKey: "AutoLaunchEnabled")
+            // Attempting to set true will fail and must revert to false
+            vm.autoLaunchEnabled = true
 
-        #expect(vm.autoLaunchEnabled == false, "Toggle must revert to false on failure")
-        #expect(vm.autoLaunchError == "Fake launch error")
-        UserDefaults.standard.removeObject(forKey: "AutoLaunchEnabled")
-    }
+            #expect(vm.autoLaunchEnabled == false, "Toggle must revert to false on failure")
+            #expect(vm.autoLaunchError == "Fake launch error")
+            UserDefaults.standard.removeObject(forKey: "AutoLaunchEnabled")
+        }
 
-    @Test("Next success after failure clears the error")
-    func successClearsError() {
-        let fake = FakeAutoLaunchManager(stubbedEnabled: false, shouldThrow: true)
-        let vm = SettingsViewModel(autoLaunchManager: fake)
-        UserDefaults.standard.set(false, forKey: "AutoLaunchEnabled")
-        vm.autoLaunchEnabled = true // fails -> error set
-        #expect(vm.autoLaunchError != nil)
+        @Test("Next success after failure clears the error")
+        func successClearsError() {
+            let fake = FakeAutoLaunchManager(stubbedEnabled: false, shouldThrow: true)
+            let vm = SettingsViewModel(autoLaunchManager: fake)
+            UserDefaults.standard.set(false, forKey: "AutoLaunchEnabled")
+            vm.autoLaunchEnabled = true // fails -> error set
+            #expect(vm.autoLaunchError != nil)
 
-        // Allow success
-        fake.shouldThrow = false
-        vm.autoLaunchEnabled = true // succeeds
-        #expect(vm.autoLaunchError == nil)
-        UserDefaults.standard.removeObject(forKey: "AutoLaunchEnabled")
-    }
+            // Allow success
+            fake.shouldThrow = false
+            vm.autoLaunchEnabled = true // succeeds
+            #expect(vm.autoLaunchError == nil)
+            UserDefaults.standard.removeObject(forKey: "AutoLaunchEnabled")
+        }
 
-    @Test("Init sync task does not call setEnabled (read-only sync)")
-    func initSyncDoesNotCallSetEnabled() async {
-        let fake = FakeAutoLaunchManager(stubbedEnabled: true)
-        _ = SettingsViewModel(autoLaunchManager: fake)
-        // Let the init Task run
-        try? await Task.sleep(nanoseconds: 100_000_000)
-        // The sync Task must only read isEnabled and write UserDefaults directly,
-        // never call setEnabled (which would trigger real SMAppService calls)
-        #expect(fake.setEnabledCallCount == 0, "init must not call setEnabled during sync")
-        UserDefaults.standard.removeObject(forKey: "AutoLaunchEnabled")
+        @Test("Init sync task does not call setEnabled (read-only sync)")
+        func initSyncDoesNotCallSetEnabled() async {
+            let fake = FakeAutoLaunchManager(stubbedEnabled: true)
+            _ = SettingsViewModel(autoLaunchManager: fake)
+            // Use deterministic wait instead of fixed sleep (J2g)
+            let didSettle = await TestHelpers.eventually(timeout: 2.0) {
+                await MainActor.run { fake.setEnabledCallCount == 0 }
+            }
+            #expect(didSettle, "init must not call setEnabled during sync")
+            UserDefaults.standard.removeObject(forKey: "AutoLaunchEnabled")
+        }
     }
 }

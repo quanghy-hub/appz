@@ -31,6 +31,7 @@ final class FakeRenderer: ProcessGainRendering, @unchecked Sendable {
 final class RendererTracker: @unchecked Sendable {
     private var _renderers: [FakeRenderer] = []
     private var _buildCount = 0
+    private var _nilCount = 0
     private var _lastGain: Float = 0
     private var lock = NSLock()
 
@@ -38,6 +39,12 @@ final class RendererTracker: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return _buildCount
+    }
+
+    var nilCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return _nilCount
     }
 
     var renderers: [FakeRenderer] {
@@ -65,6 +72,44 @@ final class RendererTracker: @unchecked Sendable {
         _buildCount += 1
         _lastGain = r.gain
     }
+
+    func recordNil() {
+        lock.lock()
+        defer { lock.unlock() }
+        _nilCount += 1
+    }
+}
+
+/// Synchronization gate to deterministically pause the factory closure while in-flight.
+final class BuildGate: @unchecked Sendable {
+    private let condition = NSCondition()
+    private var _entered = false
+    private var _opened = false
+
+    func enterAndWait() {
+        condition.lock()
+        _entered = true
+        condition.broadcast()
+        while !_opened {
+            condition.wait()
+        }
+        condition.unlock()
+    }
+
+    func waitUntilEntered() {
+        condition.lock()
+        while !_entered {
+            condition.wait()
+        }
+        condition.unlock()
+    }
+
+    func open() {
+        condition.lock()
+        _opened = true
+        condition.broadcast()
+        condition.unlock()
+    }
 }
 
 // MARK: - ProcessVolumeEngine tests (A1, A3)
@@ -87,7 +132,8 @@ private func makeEngine(
     tracker: RendererTracker,
     queue: DispatchQueue,
     delay: TimeInterval = 0,
-    failFirst: Int = 0
+    failFirst: Int = 0,
+    gate: BuildGate? = nil
 ) -> ProcessVolumeEngine {
     final class FailState: @unchecked Sendable {
         private var _count = 0
@@ -111,10 +157,12 @@ private func makeEngine(
     return ProcessVolumeEngine(
         queue: queue,
         rendererFactory: { ids, gain in
+            gate?.enterAndWait()
             if delay > 0 {
                 Thread.sleep(forTimeInterval: delay)
             }
             if fail.shouldFail() {
+                tracker.recordNil()
                 return nil
             }
             let r = FakeRenderer(audioObjectIDs: ids, gain: gain)
@@ -309,6 +357,8 @@ struct ProcessVolumeEngineTests {
     }
 
     // A3: Factory returning nil does not crash and allows retry on next apply
+    // J2g: use deterministic wait on observable state instead of fixed sleep;
+    // assert unconditionally that after a nil build the engine allows a fresh apply.
     @Test("Factory returning nil does not crash and allows retry")
     func factoryNilNoCrash() async {
         let tracker = RendererTracker()
@@ -318,16 +368,20 @@ struct ProcessVolumeEngineTests {
 
         // First call: factory returns nil
         engine.apply(volume: 0.5, targetID: "t1", audioObjectIDs: [1])
-        // The nil path: background queue runs, factory returns nil,
-        // DispatchQueue.main.async clears the token and retries apply.
-        // Let it settle: 200 ms is enough for the background queue to run
-        try? await Task.sleep(nanoseconds: 200_000_000)
-        #expect(tracker.buildCount == 0)
+
+        let nilRecorded = await TestHelpers.eventually {
+            tracker.nilCount >= 1
+        }
+        #expect(nilRecorded, "First factory build should fail and record nil")
+        #expect(tracker.buildCount == 0, "No renderer should have been built when factory returned nil")
 
         // Second call: factory succeeds
         engine.apply(volume: 0.5, targetID: "t1", audioObjectIDs: [1])
-        let built = await waitFor { tracker.buildCount >= 1 }
-        #expect(built)
+        let built = await TestHelpers.eventually {
+            tracker.buildCount >= 1
+        }
+        #expect(built, "Engine should allow a fresh apply after factory returns nil")
+        #expect(tracker.buildCount == 1)
     }
 
     // A3: Two quick applies for one target start only one build
@@ -507,29 +561,32 @@ struct ProcessVolumeEngineTests {
 
     // A1: stopAll during in-flight build clears tokens and pending,
     // and when build completes the renderer is immediately stopped.
+    // J2g: drive the fake factory with a gate so the build is deterministically in flight,
+    // and make the assertion unconditional.
     @Test("stopAll during in-flight build cleans up correctly")
     func stopAllDuringBuild() async {
         let tracker = RendererTracker()
         let q = makeBuildQueue()
-        let engine = makeEngine(tracker: tracker, queue: q, delay: 0.05)
+        let gate = BuildGate()
+        let engine = makeEngine(tracker: tracker, queue: q, gate: gate)
 
         engine.apply(volume: 0.5, targetID: "t1", audioObjectIDs: [1])
-        // stopAll before build completes
+
+        // Deterministically wait until factory has entered and is in-flight
+        gate.waitUntilEntered()
+
+        // stopAll while factory is held in-flight
         engine.stopAll()
 
-        // The build may still complete (factory already running)
-        // Wait a bit for it to finish
-        try? await Task.sleep(nanoseconds: 200_000_000)
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 50_000_000)
+        // Release factory to complete
+        gate.open()
 
-        // If a renderer was built, it should be stopped
-        if !tracker.renderers.isEmpty {
-            let allStopped = tracker.renderers.allSatisfy(\.isStopped)
-            #expect(allStopped)
-        } else {
-            // Factory might not have run yet; that's also valid
-            #expect(tracker.buildCount == 0)
+        // When the build completes on main, it sees the token was cancelled and stops the renderer
+        let stopped = await TestHelpers.eventually {
+            tracker.renderers.count == 1 && tracker.renderers[0].isStopped
         }
+        #expect(stopped, "Renderer built in-flight should be stopped when stopAll was called")
+        #expect(tracker.renderers.count == 1)
+        #expect(tracker.renderers.first?.isStopped == true)
     }
 }
