@@ -7,12 +7,19 @@ final class SystemMonitorViewModel: ObservableObject {
     @Published var ramUsage: Double = 0.0
     @Published var batteryLevel: Double = 1.0
     @Published var batteryIsCharging: Bool = false
+    /// False on hardware without an internal battery (desktop Mac).
+    @Published var batteryHasBattery: Bool = true
 
     let systemStatsMonitor: any SystemStatsProviding
     let netTrafficStat: any NetworkTrafficProviding
     let networkInterfaceManager: any NetworkInterfaceProviding
 
-    private var pollingTask: Task<Void, Never>?
+    // Nonisolated cancel handle so deinit can cancel without a MainActor hop.
+    private nonisolated let _cancelHandle = CancelHandle()
+    private var pollingGeneration: Int = 0
+    private var pollingTask: Task<Void, Never>? {
+        didSet { _cancelHandle.task = pollingTask }
+    }
 
     init(
         systemStatsMonitor: any SystemStatsProviding,
@@ -26,14 +33,18 @@ final class SystemMonitorViewModel: ObservableObject {
 
     func startPolling(interval: NetSpeedUpdateInterval, unit: SpeedUnit) {
         pollingTask?.cancel()
+        pollingGeneration &+= 1
+        let myGeneration = pollingGeneration
         pollingTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
-                guard let self else { return }
+                guard let self, pollingGeneration == myGeneration else { return }
 
                 if let primaryInterface = await networkInterfaceManager.getPrimaryInterface() {
                     let speed = await netTrafficStat.getSpeed(for: primaryInterface)
+                    guard !Task.isCancelled, pollingGeneration == myGeneration else { return }
                     updateNetworkSpeedText(with: speed, unit: unit)
                 } else {
+                    guard !Task.isCancelled, pollingGeneration == myGeneration else { return }
                     // No primary interface: show idle state instead of stale value
                     menuText = SpeedFormatter.format(upload: 0, download: 0, unit: unit)
                 }
@@ -42,10 +53,13 @@ final class SystemMonitorViewModel: ObservableObject {
                 let ram = await systemStatsMonitor.getRAMUsage()
                 let battery = await systemStatsMonitor.getBatteryInfo()
 
+                guard !Task.isCancelled, pollingGeneration == myGeneration else { return }
+
                 cpuUsage = cpu
                 ramUsage = ram
                 batteryLevel = battery.level
                 batteryIsCharging = battery.isCharging
+                batteryHasBattery = battery.hasBattery
 
                 do {
                     try await Task.sleep(nanoseconds: UInt64(interval.rawValue * 1_000_000_000))
@@ -60,6 +74,7 @@ final class SystemMonitorViewModel: ObservableObject {
     func stopPolling() {
         pollingTask?.cancel()
         pollingTask = nil
+        pollingGeneration &+= 1
     }
 
     private func updateNetworkSpeedText(with speed: (upload: Double, download: Double)?, unit: SpeedUnit) {
@@ -70,10 +85,14 @@ final class SystemMonitorViewModel: ObservableObject {
         menuText = SpeedFormatter.format(upload: speed.upload, download: speed.download, unit: unit)
     }
 
-    deinit {
-        // Best-effort cancellation; pollingTask is MainActor-isolated.
-        // Under Swift 5 this compiles; under Swift 6 strict concurrency, explicit stopPolling() should be called before
-        // deallocation.
-        pollingTask?.cancel()
+    nonisolated deinit {
+        _cancelHandle.task?.cancel()
     }
+}
+
+// MARK: - Helpers
+
+/// Nonisolated cancel handle — lets deinit cancel the polling task without a MainActor hop.
+private final class CancelHandle: @unchecked Sendable {
+    var task: Task<Void, Never>?
 }

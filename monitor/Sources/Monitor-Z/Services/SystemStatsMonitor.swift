@@ -2,6 +2,52 @@ import Darwin
 import Foundation
 import IOKit.ps
 
+// MARK: - Injected provider protocols (for testability)
+
+/// Protocol for injecting CPU tick data in tests.
+protocol CPUInfoProviding {
+    func getCPUInfo(
+        host: host_t,
+        numCPUs: inout natural_t,
+        cpuInfo: inout processor_info_array_t?,
+        cpuInfoCount: inout mach_msg_type_number_t
+    ) -> kern_return_t
+}
+
+struct SystemCPUInfoProvider: CPUInfoProviding {
+    func getCPUInfo(
+        host: host_t,
+        numCPUs: inout natural_t,
+        cpuInfo: inout processor_info_array_t?,
+        cpuInfoCount: inout mach_msg_type_number_t
+    ) -> kern_return_t {
+        host_processor_info(host, PROCESSOR_CPU_LOAD_INFO, &numCPUs, &cpuInfo, &cpuInfoCount)
+    }
+}
+
+/// Protocol for injecting VM statistics in tests.
+protocol MemStatsProviding {
+    func getMemStats(
+        host: host_t,
+        stats: inout vm_statistics64_data_t,
+        count: inout mach_msg_type_number_t
+    ) -> kern_return_t
+}
+
+struct SystemMemStatsProvider: MemStatsProviding {
+    func getMemStats(
+        host: host_t,
+        stats: inout vm_statistics64_data_t,
+        count: inout mach_msg_type_number_t
+    ) -> kern_return_t {
+        withUnsafeMutablePointer(to: &stats) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                host_statistics64(host, HOST_VM_INFO64, $0, &count)
+            }
+        }
+    }
+}
+
 /// Actor providing CPU, RAM, and battery statistics using Darwin/Mach kernel APIs.
 /// CPU usage is computed as a delta between successive polling calls.
 /// Properly deallocates Mach kernel pointers (processor_info_array_t) to prevent memory leaks.
@@ -11,6 +57,11 @@ actor SystemStatsMonitor {
     // nonisolated(unsafe): only mutated on the actor; the nonisolated deinit reads it once after the last use.
     private nonisolated(unsafe) var previousCPUInfo: processor_info_array_t?
     private var previousCPUInfoCount: mach_msg_type_number_t = 0
+
+    // MARK: - Injected providers
+
+    private let cpuInfoProvider: any CPUInfoProviding
+    private let memStatsProvider: any MemStatsProviding
 
     // MARK: - RAM
 
@@ -26,6 +77,16 @@ actor SystemStatsMonitor {
         return memsize
     }()
 
+    // MARK: - Init
+
+    init(
+        cpuInfoProvider: (any CPUInfoProviding)? = nil,
+        memStatsProvider: (any MemStatsProviding)? = nil
+    ) {
+        self.cpuInfoProvider = cpuInfoProvider ?? SystemCPUInfoProvider()
+        self.memStatsProvider = memStatsProvider ?? SystemMemStatsProvider()
+    }
+
     // MARK: - CPU Usage (0.0 - 1.0)
 
     /// Computes CPU usage as a delta between successive polling calls.
@@ -35,12 +96,11 @@ actor SystemStatsMonitor {
         var cpuInfo: processor_info_array_t?
         var cpuInfoCount: mach_msg_type_number_t = 0
 
-        let result = host_processor_info(
-            mach_host_self(),
-            PROCESSOR_CPU_LOAD_INFO,
-            &numCPUs,
-            &cpuInfo,
-            &cpuInfoCount
+        let result = cpuInfoProvider.getCPUInfo(
+            host: mach_host_self(),
+            numCPUs: &numCPUs,
+            cpuInfo: &cpuInfo,
+            cpuInfoCount: &cpuInfoCount
         )
 
         guard result == KERN_SUCCESS, let cpuInfo else {
@@ -103,11 +163,11 @@ actor SystemStatsMonitor {
         )
         var vmStats = vm_statistics64_data_t()
 
-        let result = withUnsafeMutablePointer(to: &vmStats) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
-            }
-        }
+        let result = memStatsProvider.getMemStats(
+            host: mach_host_self(),
+            stats: &vmStats,
+            count: &count
+        )
 
         guard result == KERN_SUCCESS else {
             logger.warning("SystemStatsMonitor: host_statistics64 failed \(result)")
@@ -131,17 +191,27 @@ actor SystemStatsMonitor {
     // MARK: - Battery Info
 
     /// Retrieves battery information using IOKit power source API.
+    /// Returns `BatteryInfo.none` when no internal battery hardware is present (e.g. desktop Mac)
+    /// or when IOPSCopyPowerSourcesInfo/list fails.
     func getBatteryInfo() -> BatteryInfo {
         guard let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
               let sources = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue() as? [CFTypeRef]
         else {
-            return BatteryInfo(level: 1.0, isCharging: false, isPluggedIn: false)
+            return .none
         }
 
         for source in sources {
             if let description = IOPSGetPowerSourceDescription(snapshot, source)
                 .takeUnretainedValue() as? [String: Any]
             {
+                // Skip non-internal-battery sources (e.g. UPS)
+                let transport = description[kIOPSTransportTypeKey as String] as? String ?? ""
+                guard transport == (kIOPSInternalType as String) ||
+                    description[kIOPSTypeKey as String] as? String == (kIOPSInternalBatteryType as String)
+                else {
+                    continue
+                }
+
                 let currentCapacity = description[kIOPSCurrentCapacityKey as String] as? Int ?? 0
                 let maxCapacity = description[kIOPSMaxCapacityKey as String] as? Int ?? 100
                 let isCharging = description[kIOPSIsChargingKey as String] as? Bool ?? false
@@ -157,7 +227,8 @@ actor SystemStatsMonitor {
             }
         }
 
-        return BatteryInfo(level: 1.0, isCharging: false, isPluggedIn: false)
+        // No internal battery source found (desktop Mac or read error)
+        return .none
     }
 
     /// Explicit cleanup for Mach allocations; call before releasing actor if needed.
