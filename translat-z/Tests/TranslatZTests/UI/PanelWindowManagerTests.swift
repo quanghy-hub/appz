@@ -288,10 +288,8 @@ final class PanelWindowManagerTests: XCTestCase {
         // Immediately reschedule with longer time — old task is cancelled
         settings.translationPanelAutoHideSeconds = 5.0
         pwm.scheduleTranslationPanelAutoHide()
-        // Drain the main queue so any already-queued work can run, then assert
-        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-            DispatchQueue.main.async { c.resume() }
-        }
+        // A cancelled timer can only be shown to stay quiet by letting its original 0.1s deadline pass.
+        try? await Task.sleep(nanoseconds: 250_000_000) // sub-allow: negative proof over real time, the production timer has no clock seam
         // Panel should still be visible because the new task has a 5s delay
         XCTAssertTrue(pwm.panel?.isVisible ?? false)
     }
@@ -304,10 +302,8 @@ final class PanelWindowManagerTests: XCTestCase {
         pwm.showPanelNearMouse()
         pwm.scheduleTranslationPanelAutoHide()
         pwm.cancelAllAutoHideTasks()
-        // Drain the main queue so any already-queued work can run, then assert
-        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-            DispatchQueue.main.async { c.resume() }
-        }
+        // Same as above: let the original 0.1s deadline pass before asserting the cancelled timer stayed quiet.
+        try? await Task.sleep(nanoseconds: 250_000_000) // sub-allow: negative proof over real time, the production timer has no clock seam
         // Task was cancelled, so panel should still be visible
         XCTAssertTrue(pwm.panel?.isVisible ?? false)
     }
