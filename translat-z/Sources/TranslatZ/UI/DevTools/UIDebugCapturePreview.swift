@@ -22,16 +22,23 @@ struct UIDebugCapturePreview: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: UIDebugCapturePreviewNSView, context: Context) {
-        if context.coordinator.selectedIssueID.wrappedValue != selectedIssueID {
-            context.coordinator.pendingCorner = nil
+        applyUpdates(to: nsView, coordinator: context.coordinator)
+    }
+
+    func applyUpdates(
+        to nsView: UIDebugCapturePreviewNSView,
+        coordinator: Coordinator
+    ) {
+        if coordinator.selectedIssueID.wrappedValue != selectedIssueID {
+            coordinator.pendingCorner = nil
             nsView.resetPendingCorner()
         }
-        context.coordinator.issues = $issues
-        context.coordinator.selectedIssueID = $selectedIssueID
+        coordinator.issues = $issues
+        coordinator.selectedIssueID = $selectedIssueID
         nsView.image = image
         nsView.issues = issues
         nsView.selectedIssueID = selectedIssueID
-        nsView.pendingCorner = context.coordinator.pendingCorner
+        nsView.pendingCorner = coordinator.pendingCorner
         nsView.needsDisplay = true
     }
 
@@ -61,8 +68,8 @@ final class UIDebugCapturePreviewNSView: NSView {
     var onRectangleChanged: ((CGPoint, CGPoint, CGRect) -> Void)?
     var onPendingCornerChanged: ((CGPoint?) -> Void)?
 
-    private var stateMachine = UIDebugDragStateMachine()
-    private var dragTrackingTimer: Timer?
+    private(set) var stateMachine = UIDebugDragStateMachine()
+    private(set) var dragTrackingTimer: Timer?
 
     func resetPendingCorner() {
         stateMachine.resetPendingCorner()
@@ -128,7 +135,7 @@ final class UIDebugCapturePreviewNSView: NSView {
         finishDrag(at: clamped(localPoint(from: event), to: imageRect), in: imageRect)
     }
 
-    private func startDragTracking() {
+    func startDragTracking() {
         dragTrackingTimer?.invalidate()
         dragTrackingTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
             guard let self else { return }
@@ -140,7 +147,7 @@ final class UIDebugCapturePreviewNSView: NSView {
     }
 
     @MainActor
-    private func trackCurrentMousePosition() {
+    func trackCurrentMousePosition() {
         guard let image,
               stateMachine.dragStart != nil
         else {
@@ -158,7 +165,7 @@ final class UIDebugCapturePreviewNSView: NSView {
         updateDrag(to: current, in: imageRect)
     }
 
-    private func updateDrag(to current: CGPoint, in imageRect: CGRect) {
+    func updateDrag(to current: CGPoint, in imageRect: CGRect) {
         let action = stateMachine.updateDrag(to: current)
         switch action {
         case let .updateDrag(start, current):
@@ -171,7 +178,7 @@ final class UIDebugCapturePreviewNSView: NSView {
         }
     }
 
-    private func finishDrag(at point: CGPoint, in imageRect: CGRect) {
+    func finishDrag(at point: CGPoint, in imageRect: CGRect) {
         stopDragTracking()
         guard stateMachine.dragStart != nil else { return }
 
@@ -191,7 +198,7 @@ final class UIDebugCapturePreviewNSView: NSView {
         needsDisplay = true
     }
 
-    private func stopDragTracking() {
+    func stopDragTracking() {
         dragTrackingTimer?.invalidate()
         dragTrackingTimer = nil
     }

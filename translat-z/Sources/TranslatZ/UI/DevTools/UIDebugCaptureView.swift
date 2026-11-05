@@ -217,58 +217,135 @@ struct UIDebugCaptureView: View {
                 NSApp.activateApp()
 
                 isCapturing = false
-                guard let capture else {
-                    activeMessage = "Capture canceled"
+                let result = UIDebugCaptureViewLogic.resolveCaptureCompletion(capture, currentIssues: issues)
+                activeMessage = result.message
+                if let image = result.image {
+                    capturedImage = image
+                    issues = result.issues
+                    selectedIssueID = result.selectedIssueID
+                } else if result.shouldBeep {
                     NSSound.beep()
-                    return
                 }
-
-                capturedImage = capture.image
-                activeMessage = "Captured"
-                if issues.isEmpty {
-                    issues = [UIDebugIssue(number: 1)]
-                }
-                selectedIssueID = issues.first?.id
             }
         }
     }
 
     private func addIssue() {
-        let nextIssue = UIDebugIssue(number: (issues.map(\.number).max() ?? 0) + 1)
-        issues.append(nextIssue)
-        selectedIssueID = nextIssue.id
+        let (updated, newIssue) = UIDebugCaptureViewLogic.addingIssue(to: issues)
+        issues = updated
+        selectedIssueID = newIssue.id
     }
 
     private func removeSelectedIssue() {
-        guard let selectedIssueID,
-              issues.count > 1 else { return }
-        issues.removeAll { $0.id == selectedIssueID }
-        renumberIssues()
-        self.selectedIssueID = issues.first?.id
+        guard let result = UIDebugCaptureViewLogic.removingSelectedIssue(selectedIssueID: selectedIssueID, from: issues) else {
+            return
+        }
+        issues = result.issues
+        selectedIssueID = result.newSelectedID
     }
 
     private func copyCompositeToClipboard() {
-        guard let capturedImage else { return }
-        let orderedIssues = issues
-            .filter { $0.hasVisibleMetadata || $0.normalizedRect != nil }
-            .sorted { $0.number < $1.number }
-        let draft = UIDebugCaptureDraft(image: capturedImage, issues: orderedIssues.isEmpty ? issues : orderedIssues)
-
-        guard let rendered = UIDebugCompositeRenderer.renderPNG(draft: draft) else {
-            activeMessage = "Copy failed"
-            NSSound.beep()
+        guard let content = UIDebugCaptureViewLogic.prepareCompositeContent(image: capturedImage, issues: issues) else {
+            if capturedImage != nil {
+                activeMessage = "Copy failed"
+                NSSound.beep()
+            }
             return
         }
 
-        let content = ClipboardContent.image(rendered.image, rendered.data)
         clipboardManager.writeToClipboard(content)
         store.add(content)
         activeMessage = "Copied"
     }
 
     private func renumberIssues() {
-        for index in issues.indices {
-            issues[index].number = index + 1
+        issues = UIDebugCaptureViewLogic.renumberedIssues(issues)
+    }
+}
+
+@MainActor
+enum UIDebugCaptureViewLogic {
+    static func nextIssueNumber(from issues: [UIDebugIssue]) -> Int {
+        (issues.map(\.number).max() ?? 0) + 1
+    }
+
+    static func addingIssue(to issues: [UIDebugIssue]) -> (issues: [UIDebugIssue], newIssue: UIDebugIssue) {
+        let nextIssue = UIDebugIssue(number: nextIssueNumber(from: issues))
+        var updated = issues
+        updated.append(nextIssue)
+        return (updated, nextIssue)
+    }
+
+    static func renumberedIssues(_ issues: [UIDebugIssue]) -> [UIDebugIssue] {
+        var updated = issues
+        for index in updated.indices {
+            updated[index].number = index + 1
         }
+        return updated
+    }
+
+    static func removingSelectedIssue(
+        selectedIssueID: UUID?,
+        from issues: [UIDebugIssue]
+    ) -> (issues: [UIDebugIssue], newSelectedID: UUID?)? {
+        guard let selectedIssueID, issues.count > 1 else { return nil }
+        var updated = issues
+        updated.removeAll { $0.id == selectedIssueID }
+        updated = renumberedIssues(updated)
+        return (updated, updated.first?.id)
+    }
+
+    static func orderedIssuesForDraft(from issues: [UIDebugIssue]) -> [UIDebugIssue] {
+        let ordered = issues
+            .filter { $0.hasVisibleMetadata || $0.normalizedRect != nil }
+            .sorted { $0.number < $1.number }
+        return ordered.isEmpty ? issues : ordered
+    }
+
+    static func makeDraft(image: NSImage, issues: [UIDebugIssue]) -> UIDebugCaptureDraft {
+        UIDebugCaptureDraft(image: image, issues: orderedIssuesForDraft(from: issues))
+    }
+
+    static func prepareCompositeContent(
+        image: NSImage?,
+        issues: [UIDebugIssue],
+        renderer: (UIDebugCaptureDraft) -> (image: NSImage, data: Data?)? = { UIDebugCompositeRenderer.renderPNG(draft: $0) }
+    ) -> ClipboardContent? {
+        guard let image else { return nil }
+        let draft = makeDraft(image: image, issues: issues)
+        guard let rendered = renderer(draft) else { return nil }
+        return ClipboardContent.image(rendered.image, rendered.data)
+    }
+
+    struct CaptureCompletionResult: Equatable {
+        var image: NSImage?
+        var message: String
+        var issues: [UIDebugIssue]
+        var selectedIssueID: UUID?
+        var shouldBeep: Bool
+    }
+
+    static func resolveCaptureCompletion(
+        _ capture: (image: NSImage, data: Data?)?,
+        currentIssues: [UIDebugIssue]
+    ) -> CaptureCompletionResult {
+        guard let capture else {
+            return CaptureCompletionResult(
+                image: nil,
+                message: "Capture canceled",
+                issues: currentIssues,
+                selectedIssueID: currentIssues.first?.id,
+                shouldBeep: true
+            )
+        }
+
+        let finalIssues = currentIssues.isEmpty ? [UIDebugIssue(number: 1)] : currentIssues
+        return CaptureCompletionResult(
+            image: capture.image,
+            message: "Captured",
+            issues: finalIssues,
+            selectedIssueID: finalIssues.first?.id,
+            shouldBeep: false
+        )
     }
 }

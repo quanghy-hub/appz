@@ -31,12 +31,17 @@ public enum UIDebugCaptureSource: Sendable {
         }
     }
 
-    func captureContent() async -> (image: NSImage, data: Data?)? {
+    typealias CaptureHandler = @Sendable (String) async -> (image: NSImage, data: Data?)?
+
+    func captureContent(
+        regionCapture: CaptureHandler = { await ScreenCaptureService.shared.captureScreenRegionContent(prefix: $0) },
+        windowCapture: CaptureHandler = { await ScreenCaptureService.shared.captureWindowContent(prefix: $0) }
+    ) async -> (image: NSImage, data: Data?)? {
         switch self {
         case .region:
-            await ScreenCaptureService.shared.captureScreenRegionContent(prefix: "TranslatZ-UIDebug")
+            await regionCapture("TranslatZ-UIDebug")
         case .window:
-            await ScreenCaptureService.shared.captureWindowContent(prefix: "TranslatZ-UIDebug")
+            await windowCapture("TranslatZ-UIDebug")
         }
     }
 }
