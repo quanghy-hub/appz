@@ -144,9 +144,9 @@ extension ClipboardPanelView {
     func preview(_ item: ClipboardHistoryItem, presenter: ClipboardPreviewPresenter = .shared) {
         guard let clipboardPanel = panel as? ClipboardPanel else { return }
 
-        if !presenter.isShowing {
-            clipboardPanel.suspendDismissalForPreview()
-        }
+        // One suspend per show: presenter.show() runs the previous onClose (one resume) before installing this one,
+        // so switching previews never leaves the panel dismissable while a preview is still visible.
+        clipboardPanel.suspendDismissalForPreview()
 
         let onClose: () -> Void = { [weak clipboardPanel] in
             clipboardPanel?.resumeDismissalAfterPreview()
