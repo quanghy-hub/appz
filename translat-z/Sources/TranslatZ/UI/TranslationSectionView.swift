@@ -36,6 +36,7 @@ struct SourceSectionView: View {
 
 struct TargetSectionView: View {
     let translatedText: String
+    var fallbackNotice: String?
     let isLoading: Bool
     let errorMessage: String?
     let isCopied: Bool
@@ -78,11 +79,19 @@ struct TargetSectionView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    Text(translatedText.isEmpty ? "Waiting for text..." : translatedText)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(translatedText.isEmpty ? .secondary : .primary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
+                    VStack(alignment: .leading, spacing: fallbackNotice == nil ? 0 : 4) {
+                        Text(translatedText.isEmpty ? "Waiting for text..." : translatedText)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(translatedText.isEmpty ? .secondary : .primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+
+                        if let fallbackNotice {
+                            Text(fallbackNotice)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }

@@ -9,6 +9,7 @@ struct FlatPanelView: View {
 
     @MacroFreeState private var sourceText: String = ""
     @MacroFreeState private var translatedText: String = ""
+    @MacroFreeState private var fallbackNotice: String?
     @MacroFreeState private var isLoading: Bool = false
     @MacroFreeState private var errorMessage: String?
     @MacroFreeState private var isCopied: Bool = false
@@ -111,6 +112,7 @@ struct FlatPanelView: View {
 
                 TargetSectionView(
                     translatedText: translatedText,
+                    fallbackNotice: fallbackNotice,
                     isLoading: isLoading,
                     errorMessage: errorMessage,
                     isCopied: isCopied,
@@ -141,6 +143,7 @@ struct FlatPanelView: View {
             clearTranslationState()
         } else {
             translatedText = ""
+            fallbackNotice = nil
             errorMessage = nil
             scheduleAutoTranslation()
         }
@@ -170,6 +173,7 @@ struct FlatPanelView: View {
 
     private func clearTranslationState() {
         translatedText = ""
+        fallbackNotice = nil
         errorMessage = nil
         displayedSourceLanguage = nil
         displayedTargetLanguage = nil
@@ -198,6 +202,7 @@ struct FlatPanelView: View {
                 await MainActor.run {
                     guard requestID == translationRequestID, !Task.isCancelled else { return }
                     translatedText = result.text
+                    fallbackNotice = result.fallbackNotice
                     displayedSourceLanguage = result.sourceLanguage
                     displayedTargetLanguage = result.targetLanguage
                     isLoading = false
@@ -208,6 +213,7 @@ struct FlatPanelView: View {
                 await MainActor.run {
                     guard requestID == translationRequestID, !Task.isCancelled else { return }
                     errorMessage = error.localizedDescription
+                    fallbackNotice = nil
                     isLoading = false
                     activeTranslationTask = nil
                     schedulePanelFit()
