@@ -136,14 +136,13 @@ final class PermissionManagerFlowTests: XCTestCase {
         XCTAssertTrue(onlyScreen.anyMissing)
     }
 
-    // MARK: - coordinator is accessible
+    // MARK: - coordinator mirrors the checker
 
     @MainActor
-    func testCoordinatorPropertyIsNotNil() {
-        let manager = PermissionManager(checker: FakeChecker(screenCapture: true, accessibility: true))
-        // Just accessing the property exercises the stored property getter
-        _ = manager.coordinator
-        XCTAssertTrue(true)
+    func testCoordinatorReflectsTheCheckerPerPermission() {
+        let manager = PermissionManager(checker: FakeChecker(screenCapture: true, accessibility: false))
+        XCTAssertTrue(manager.coordinator.isGranted(for: PermissionManager.screenCaptureItem))
+        XCTAssertFalse(manager.coordinator.isGranted(for: PermissionManager.accessibilityItem))
     }
 }
 

@@ -1,5 +1,6 @@
 @testable import AppzFoundation
 import Foundation
+import os
 import Testing
 
 @Suite("AppzFoundation Tests")
@@ -8,7 +9,7 @@ struct AppzFoundationTests {
     func appLogger() {
         let logger = AppLogger.make(category: "test", subsystem: "com.test.app")
         logger.info("Test log")
-        #expect(true)
+        #expect(type(of: logger) == Logger.self)
     }
 
     @Test

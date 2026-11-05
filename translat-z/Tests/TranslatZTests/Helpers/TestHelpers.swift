@@ -42,6 +42,20 @@ enum TestHelpers {
         }
         return condition()
     }
+
+    /// Async variant for tests that await tasks: yields until `condition` holds or `timeout` elapses.
+    @discardableResult
+    static func eventually(timeout: TimeInterval = 3.0, _ condition: @Sendable () async -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if await condition() {
+                return true
+            }
+            await Task.yield()
+            try? await Task.sleep(nanoseconds: 2_000_000) // sub-allow: polling interval inside the wait helper itself
+        }
+        return await condition()
+    }
 }
 
 extension NSImage {
