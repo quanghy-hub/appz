@@ -18,6 +18,12 @@ macOS menu bar utility for network traffic, system monitoring, and per-process a
 
 ## Essential Commands
 - `make build`: Build universal release app bundle (`dist/Monitor-Z.app`).
-- `make test`: Run unit tests via test runner.
+- `make test`: Run unit tests (unhosted: app sources are compiled into the test bundle, the real app is never launched).
+- `make check`: format + `lint-strict` + test + `build-verify` (Release compile, does not install).
+- `make coverage`: Tests with per-file coverage report.
 - `make run`: Launch built app.
-- `make format` / `make lint`: Format with SwiftFormat & lint with SwiftLint.
+- `make format` / `make lint`: Format with SwiftFormat & lint with SwiftLint (`lint-strict` fails on SwiftLint errors).
+
+## Testing Rules
+- Tests must not use `NSWorkspace.shared`, `NSRunningApplication`, `UserDefaults.standard`, `SMAppService`, CoreAudio taps, real AppleScript or the network: put each behind a protocol/closure with a live default and a test double (see `MusicBlockerTestDoubles`, `MockAppleScriptRunner`).
+- No fixed `Task.sleep` for synchronisation: use `TestHelpers.waitUntil` / `TestHelpers.eventually`.
