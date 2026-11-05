@@ -270,38 +270,40 @@ final class PanelWindowManagerTests: XCTestCase {
         XCTAssertTrue(pwm.panel?.isVisible ?? false)
     }
 
-    func testScheduleTranslationPanelAutoHideHidesPanelAfterDelay() async throws {
+    func testScheduleTranslationPanelAutoHideHidesPanelAfterDelay() async {
         let f = makeManagerWithPanel(suiteName: suiteName); let pwm = f.pwm; let settings = f.settings
         settings.translationPanelAutoHideSeconds = 0.1
         pwm.showPanelNearMouse()
         XCTAssertTrue(pwm.panel?.isVisible ?? false)
         pwm.scheduleTranslationPanelAutoHide()
-        try await Task.sleep(nanoseconds: 300_000_000) // 0.3s > 0.1s
-        XCTAssertFalse(pwm.panel?.isVisible ?? true)
+        let hidden = await TestHelpers.eventually(timeout: 3.0) { await MainActor.run { pwm.panel?.isVisible == false } }
+        XCTAssertTrue(hidden, "Panel should have hidden after auto-hide delay")
     }
 
-    func testScheduleTranslationPanelAutoHideCancelsOnReschedule() async throws {
+    func testScheduleTranslationPanelAutoHideCancelsOnReschedule() async {
         let f = makeManagerWithPanel(suiteName: suiteName); let pwm = f.pwm; let settings = f.settings
         settings.translationPanelAutoHideSeconds = 0.1
         pwm.showPanelNearMouse()
         pwm.scheduleTranslationPanelAutoHide()
-        // Immediately reschedule with longer time
+        // Immediately reschedule with longer time — old task is cancelled
         settings.translationPanelAutoHideSeconds = 5.0
         pwm.scheduleTranslationPanelAutoHide()
-        try await Task.sleep(nanoseconds: 200_000_000) // 0.2s — old task would have fired
-        // Panel should still be visible because new task has 5s
+        // A cancelled timer can only be shown to stay quiet by letting its original 0.1s deadline pass.
+        try? await Task.sleep(nanoseconds: 250_000_000) // sub-allow: negative proof over real time, the production timer has no clock seam
+        // Panel should still be visible because the new task has a 5s delay
         XCTAssertTrue(pwm.panel?.isVisible ?? false)
     }
 
     // MARK: cancelAllAutoHideTasks
 
-    func testCancelAllAutoHideTasksPreventsPanelHide() async throws {
+    func testCancelAllAutoHideTasksPreventsPanelHide() async {
         let f = makeManagerWithPanel(suiteName: suiteName); let pwm = f.pwm; let settings = f.settings
         settings.translationPanelAutoHideSeconds = 0.1
         pwm.showPanelNearMouse()
         pwm.scheduleTranslationPanelAutoHide()
         pwm.cancelAllAutoHideTasks()
-        try await Task.sleep(nanoseconds: 250_000_000)
+        // Same as above: let the original 0.1s deadline pass before asserting the cancelled timer stayed quiet.
+        try? await Task.sleep(nanoseconds: 250_000_000) // sub-allow: negative proof over real time, the production timer has no clock seam
         // Task was cancelled, so panel should still be visible
         XCTAssertTrue(pwm.panel?.isVisible ?? false)
     }
