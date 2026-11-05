@@ -5,7 +5,19 @@ public enum ScreenRecordingResult: Equatable, Sendable {
     case cancelled
     case alreadyRecording
     case invalidOutputDirectory
-    case failed
+    case failed(String)
+}
+
+public protocol ScreenRecordingProcessRunning: Sendable {
+    func run(arguments: [String]) async -> Int32
+}
+
+public struct DefaultScreenRecordingProcessRunner: ScreenRecordingProcessRunning {
+    public init() {}
+
+    public func run(arguments: [String]) async -> Int32 {
+        await ScreenRecordingService.runScreencapture(arguments: arguments)
+    }
 }
 
 public typealias ScreenRecordingProcessRunner = ([String]) async -> Int32
@@ -17,6 +29,7 @@ public final class ScreenRecordingService {
     private let fileManager: FileManager
     private let processRunner: ScreenRecordingProcessRunner
     private let dateProvider: () -> Date
+    private let dateFormatter: DateFormatter
     private var recordingInProgress = false
 
     public init(
@@ -27,6 +40,23 @@ public final class ScreenRecordingService {
         self.fileManager = fileManager
         self.processRunner = processRunner
         self.dateProvider = dateProvider
+
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        dateFormatter = formatter
+    }
+
+    public convenience init(
+        fileManager: FileManager = .default,
+        runner: some ScreenRecordingProcessRunning,
+        dateProvider: @escaping () -> Date = Date.init
+    ) {
+        self.init(
+            fileManager: fileManager,
+            processRunner: { await runner.run(arguments: $0) },
+            dateProvider: dateProvider
+        )
     }
 
     public func startRecording(
@@ -51,15 +81,20 @@ public final class ScreenRecordingService {
 
         guard status != -1 else {
             removeRecordingFile(at: outputURL)
-            return .failed
+            return .failed("Process failed to start or was terminated")
         }
 
-        guard status == 0, fileIsNonEmpty(outputURL) else {
+        if status == 0 {
+            guard fileIsNonEmpty(outputURL) else {
+                removeRecordingFile(at: outputURL)
+                return .failed("Output file is missing or empty")
+            }
+            return .saved(outputURL)
+        } else {
+            // Non-zero exit status (e.g. user pressed ESC to cancel screencapture)
             removeRecordingFile(at: outputURL)
             return .cancelled
         }
-
-        return .saved(outputURL)
     }
 
     private func prepareOutputDirectory(_ directoryURL: URL) -> URL? {
@@ -81,11 +116,7 @@ public final class ScreenRecordingService {
     }
 
     private func makeOutputURL(directoryURL: URL, date: Date) -> URL {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-
-        let baseName = "TranslatZ-Window-\(formatter.string(from: date))"
+        let baseName = "TranslatZ-Window-\(dateFormatter.string(from: date))"
         var candidate = directoryURL.appendingPathComponent(baseName).appendingPathExtension("mov")
         var suffix = 2
 
@@ -118,18 +149,25 @@ public final class ScreenRecordingService {
     }
 
     public static func runScreencapture(arguments: [String]) async -> Int32 {
-        await withCheckedContinuation { continuation in
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-            process.arguments = arguments
-            process.terminationHandler = { process in
-                continuation.resume(returning: process.terminationStatus)
-            }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        process.arguments = arguments
 
-            do {
-                try process.run()
-            } catch {
-                continuation.resume(returning: -1)
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                process.terminationHandler = { process in
+                    continuation.resume(returning: process.terminationStatus)
+                }
+
+                do {
+                    try process.run()
+                } catch {
+                    continuation.resume(returning: -1)
+                }
+            }
+        } onCancel: {
+            if process.isRunning {
+                process.terminate()
             }
         }
     }

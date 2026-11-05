@@ -4,7 +4,12 @@ import AppKit
 public enum OCRManager {
     private static let maximumTextRecognitionDimension = 3600
 
-    public static func recognizeText(in image: NSImage) async throws -> String {
+    public static let defaultRecognitionLanguages = ["vi-VN", "en-US"]
+
+    public static func recognizeText(
+        in image: NSImage,
+        languages: [String]? = defaultRecognitionLanguages
+    ) async throws -> String {
         guard let cgImage = preparedCGImage(from: image, maxPixelDimension: maximumTextRecognitionDimension) else {
             throw NSError(domain: "OCRManager", code: 400, userInfo: [NSLocalizedDescriptionKey: "Unable to read image data"])
         }
@@ -12,14 +17,16 @@ public enum OCRManager {
         return try await recognizeText(
             in: cgImage,
             recognitionLevel: .accurate,
-            usesLanguageCorrection: true
+            usesLanguageCorrection: true,
+            languages: languages
         )
     }
 
     private static func recognizeText(
         in cgImage: CGImage,
         recognitionLevel: VNRequestTextRecognitionLevel,
-        usesLanguageCorrection: Bool
+        usesLanguageCorrection: Bool,
+        languages: [String]? = defaultRecognitionLanguages
     ) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             let request = VNRecognizeTextRequest { request, error in
@@ -29,7 +36,20 @@ public enum OCRManager {
                 }
 
                 let observations = request.results as? [VNRecognizedTextObservation] ?? []
-                let text = observations
+                // Vision bounding boxes have origin at bottom-left: y=0 at bottom, y=1 at top.
+                // Sort top-to-bottom (descending boundingBox.origin.y), then left-to-right (ascending boundingBox.origin.x).
+                let sortedObservations = observations.sorted { lhs, rhs in
+                    // If observations are roughly on the same line, compare x
+                    let lhsY = lhs.boundingBox.origin.y
+                    let rhsY = rhs.boundingBox.origin.y
+                    let yThreshold: CGFloat = 0.02
+                    if abs(lhsY - rhsY) > yThreshold {
+                        return lhsY > rhsY
+                    }
+                    return lhs.boundingBox.origin.x < rhs.boundingBox.origin.x
+                }
+
+                let text = sortedObservations
                     .compactMap { $0.topCandidates(1).first?.string }
                     .joined(separator: "\n")
 
@@ -38,7 +58,10 @@ public enum OCRManager {
 
             request.recognitionLevel = recognitionLevel
             request.usesLanguageCorrection = usesLanguageCorrection
-            request.recognitionLanguages = ["vi-VN", "en-US"]
+            request.automaticallyDetectsLanguage = true
+            if let languages {
+                request.recognitionLanguages = languages
+            }
 
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
