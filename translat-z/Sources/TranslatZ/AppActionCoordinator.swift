@@ -83,14 +83,33 @@ final class AppActionCoordinator {
         _ = runHoverTranslate()
     }
 
+    /// What hover translate does with the outcome of the region capture.
+    enum HoverTranslateAction: Equatable {
+        case translate(String)
+        case showEmptyPanel
+        case nothing
+    }
+
+    /// Cancelling the capture (ESC) must leave the screen untouched; only an empty OCR result opens the empty panel.
+    static func hoverTranslateAction(for result: RegionOCRResult) -> HoverTranslateAction {
+        switch result {
+        case let .text(text): .translate(text)
+        case .empty: .showEmptyPanel
+        case .cancelled: .nothing
+        }
+    }
+
     @discardableResult
     func runHoverTranslate() -> Task<Void, Never> {
         Task {
             let result = await recognizeRegionText(copyToClipboard: false)
-            if case let .text(recognizedText) = result {
+            switch Self.hoverTranslateAction(for: result) {
+            case let .translate(recognizedText):
                 self.windowManager.showTranslation(recognizedText)
-            } else {
+            case .showEmptyPanel:
                 self.windowManager.showPanelNearMouse()
+            case .nothing:
+                break
             }
         }
     }

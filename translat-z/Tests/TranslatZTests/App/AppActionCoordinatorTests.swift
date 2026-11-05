@@ -305,6 +305,12 @@ final class AppActionCoordinatorTests: XCTestCase {
         await coordinator.runHoverTranslate().value
     }
 
+    func testHoverTranslateActionCancelledDoesNothing() {
+        XCTAssertEqual(AppActionCoordinator.hoverTranslateAction(for: .cancelled), .nothing)
+        XCTAssertEqual(AppActionCoordinator.hoverTranslateAction(for: .empty), .showEmptyPanel)
+        XCTAssertEqual(AppActionCoordinator.hoverTranslateAction(for: .text("Hola")), .translate("Hola"))
+    }
+
     // MARK: - runSelectionTranslate
 
     func testRunSelectionTranslateWithNilSelectionCompletes() async {

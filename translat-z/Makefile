@@ -9,7 +9,7 @@ include ../shared/make/app.mk
 # (app.mk chỉ so với project.yml nên project cũ sẽ không thấy file mới).
 $(PROJECT)/project.pbxproj: $(shell find Sources Tests \( -name '*.swift' -o -type d \) 2>/dev/null)
 
-.PHONY: test check coverage build-verify
+.PHONY: test check coverage build-verify lint-strict
 
 # pipefail: không để `| tail` nuốt exit code của xcodebuild (test fail vẫn phải làm make fail).
 test: project ## Run unit test suite (TranslatZTests via xcodebuild)
@@ -33,4 +33,8 @@ build-verify: project ## Compile the app (Release) without installing it
 	echo "\033[1;34m🔨 Compiling $(APP) (Release, no install)...\033[0m"; \
 	$(XCODEBUILD) -scheme $(APP) -configuration Release build 2>&1 | tail -5
 
-check: format lint test build-verify ## Run format, lint, tests and a Release compile (does not install)
+# `make lint` của app.mk không fail khi SwiftLint báo lỗi (lệnh trong recipe `if` không dừng); lint-strict dừng ở lỗi.
+lint-strict: format-check ## SwiftFormat check + SwiftLint, fails on lint errors
+	@set -e; if [ -n "$(SWIFTLINT)" ]; then $(SWIFTLINT) lint --quiet; else echo "SwiftLint not installed"; exit 1; fi
+
+check: format lint-strict test build-verify ## Run format, strict lint, tests and a Release compile (does not install)
