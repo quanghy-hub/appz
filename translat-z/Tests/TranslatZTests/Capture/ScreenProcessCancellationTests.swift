@@ -5,42 +5,61 @@ final class ScreenProcessCancellationTests: XCTestCase {
     final class MockProcessRunner: ScreenRecordingProcessRunning, @unchecked Sendable {
         private let lock = NSLock()
         private var _isCancelled = false
+        private var _hasStarted = false
+        private var cancelContinuation: CheckedContinuation<Int32, Never>?
+
         var isCancelled: Bool {
             lock.lock()
             defer { lock.unlock() }
             return _isCancelled
         }
 
+        var hasStarted: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return _hasStarted
+        }
+
         func run(arguments _: [String]) async -> Int32 {
             await withTaskCancellationHandler {
-                // Sleep for up to 1 second unless cancelled
-                for _ in 0 ..< 10 {
-                    if Task.isCancelled {
-                        break
+                await withCheckedContinuation { continuation in
+                    lock.lock()
+                    _hasStarted = true
+                    if _isCancelled || Task.isCancelled {
+                        lock.unlock()
+                        continuation.resume(returning: 1)
+                    } else {
+                        cancelContinuation = continuation
+                        lock.unlock()
                     }
-                    try? await Task.sleep(nanoseconds: 20_000_000)
                 }
-                return 0
             } onCancel: {
                 self.lock.lock()
                 self._isCancelled = true
+                let continuation = self.cancelContinuation
+                self.cancelContinuation = nil
                 self.lock.unlock()
+                continuation?.resume(returning: 1)
             }
         }
     }
 
     @MainActor
     func testScreenRecordingServiceCancellationStopsProcess() async {
+        let defaults = isolatedDefaults()
         let runner = MockProcessRunner()
-        let settings = ScreenRecordingSettings(defaults: isolatedDefaults())
+        let settings = ScreenRecordingSettings(defaults: defaults)
         let service = ScreenRecordingService(runner: runner)
 
         let task = Task {
             await service.startRecording(settings: settings)
         }
 
-        // Cancel task almost immediately
-        try? await Task.sleep(nanoseconds: 10_000_000)
+        let started = await TestHelpers.eventually {
+            runner.hasStarted
+        }
+        XCTAssertTrue(started, "Process runner should have started")
+
         task.cancel()
         _ = await task.value
 
