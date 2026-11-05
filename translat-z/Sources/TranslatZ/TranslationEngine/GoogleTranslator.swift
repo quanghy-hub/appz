@@ -3,8 +3,11 @@ import Foundation
 @MainActor
 public class GoogleTranslator: TranslationEngine {
     public let name = "Google Translate"
+    private let session: URLSession
 
-    public init() {}
+    public init(session: URLSession = .shared) {
+        self.session = session
+    }
 
     public func translate(text: String, from: Language, to: Language) async throws -> TranslationResult {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -33,10 +36,11 @@ public class GoogleTranslator: TranslationEngine {
         }
 
         var request = URLRequest(url: url)
+        request.timeoutInterval = 15
         request.httpMethod = "GET"
         request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36", forHTTPHeaderField: "User-Agent")
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
 
         guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
             let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
