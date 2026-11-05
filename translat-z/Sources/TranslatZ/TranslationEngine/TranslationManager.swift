@@ -151,16 +151,13 @@ public class TranslationManager: ObservableObject {
 
     public func detectLanguage(of text: String) -> (from: Language, to: Language) {
         if let detected = languageDetector.detect(text: text) {
-            let target: Language = if detected == .vietnamese {
-                (targetLanguage == .vietnamese) ? .english : targetLanguage
-            } else if detected == .english {
-                (targetLanguage == .english) ? .vietnamese : targetLanguage
-            } else if detected == .chinese {
-                (targetLanguage == .chinese) ? .vietnamese : targetLanguage
+            let effectiveTarget: Language = if detected == targetLanguage {
+                // Avoid a no-op translation: pick a sensible fallback target
+                (detected == .vietnamese) ? .english : .vietnamese
             } else {
                 targetLanguage
             }
-            return (detected, target)
+            return (detected, effectiveTarget)
         }
 
         let viPattern = "[àáảãạăắằẳẵặâấầẩẫậèéẻẽẹêếềểễệđìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ"
