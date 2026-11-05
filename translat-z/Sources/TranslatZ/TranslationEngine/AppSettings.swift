@@ -4,7 +4,8 @@ import Foundation
 
 @MainActor
 public class AppSettings: ObservableObject {
-    private let settingsStore = TranslationSettingsStore()
+    private let settingsStore: TranslationSettingsStore
+    private let launchAtLoginController: LaunchAtLoginControlling
 
     @Published private(set) var launchAtLogin: Bool = false
     @Published var launchAtLoginError: String?
@@ -77,9 +78,25 @@ public class AppSettings: ObservableObject {
         didSet { settingsStore.save(showOnlyTranslation, for: TranslationSettingsStore.Key.showOnlyTranslation) }
     }
 
-    public init() {
-        let settings = settingsStore.load()
-        launchAtLogin = LaunchAtLoginController.isEnabled
+    public convenience init() {
+        self.init(
+            defaults: .standard,
+            credentialStore: .shared,
+            launchAtLogin: LaunchAtLoginController()
+        )
+    }
+
+    public init(
+        defaults: UserDefaults = .standard,
+        credentialStore: TranslationCredentialStore = .shared,
+        launchAtLogin: LaunchAtLoginControlling = LaunchAtLoginController()
+    ) {
+        let store = TranslationSettingsStore(defaults: defaults, credentialStore: credentialStore)
+        settingsStore = store
+        launchAtLoginController = launchAtLogin
+
+        let settings = store.load()
+        self.launchAtLogin = launchAtLogin.isEnabled
         enableClipboardHistory = settings.enableClipboardHistory
         ignoreConcealedClipboardItems = settings.ignoreConcealedClipboardItems
         clipboardHistoryLimit = settings.clipboardHistoryLimit
@@ -102,11 +119,11 @@ public class AppSettings: ObservableObject {
     public func setLaunchAtLogin(_ enabled: Bool) {
         guard launchAtLogin != enabled else { return }
         do {
-            try LaunchAtLoginController.setEnabled(enabled)
+            try launchAtLoginController.setEnabled(enabled)
             launchAtLogin = enabled
             launchAtLoginError = nil
         } catch {
-            launchAtLogin = LaunchAtLoginController.isEnabled
+            launchAtLogin = launchAtLoginController.isEnabled
             launchAtLoginError = error.localizedDescription
         }
     }
