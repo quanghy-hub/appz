@@ -45,16 +45,26 @@ public struct OfflineModelCleaner {
     // MARK: - Run
 
     /// Call once from `applicationDidFinishLaunching`. No-ops after the first successful run.
+    /// The 'already ran' flag is set only when the run reports no failures, so a transient
+    /// permission error will not suppress a future cleanup attempt.
     public func runIfNeeded() {
         guard !defaults.bool(forKey: Self.defaultsKey) else { return }
-        run()
-        defaults.set(true, forKey: Self.defaultsKey)
+        let (_, failed) = runDetailed()
+        if failed.isEmpty {
+            defaults.set(true, forKey: Self.defaultsKey)
+        }
     }
 
     /// Performs the cleanup. Returns the names of files actually removed (useful for tests/logging).
     @discardableResult
     public func run() -> [String] {
+        runDetailed().removed
+    }
+
+    /// Performs the cleanup. Returns both removed and failed file names.
+    public func runDetailed() -> (removed: [String], failed: [String]) {
         var removed: [String] = []
+        var failed: [String] = []
         for name in Self.legacyFileNames {
             let url = storageDirectory.appendingPathComponent(name)
             guard fileManager.fileExists(atPath: url.path) else { continue }
@@ -63,9 +73,10 @@ public struct OfflineModelCleaner {
                 removed.append(name)
                 os_log(.info, "OfflineModelCleaner: removed legacy file %{public}@", name)
             } catch {
+                failed.append(name)
                 os_log(.error, "OfflineModelCleaner: failed to remove %{public}@: %{public}@", name, error.localizedDescription)
             }
         }
-        return removed
+        return (removed, failed)
     }
 }
