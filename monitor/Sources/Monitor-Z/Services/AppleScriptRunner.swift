@@ -5,69 +5,107 @@ protocol AppleScriptRunning: Sendable {
 }
 
 struct OsaScriptRunner: AppleScriptRunning {
+    /// Executable URL for the osascript binary (injectable for tests).
+    let executableURL: URL
+    /// Extra arguments prepended before the script argument (injectable for tests).
+    let extraArguments: [String]
     /// Timeout for osascript execution to prevent indefinite blocking on hung scripts.
-    private let timeoutSeconds: TimeInterval = 8.0
+    let timeoutSeconds: TimeInterval
+
+    init(
+        executableURL: URL = URL(fileURLWithPath: "/usr/bin/osascript"),
+        extraArguments: [String] = ["-e"],
+        timeoutSeconds: TimeInterval = 8.0
+    ) {
+        self.executableURL = executableURL
+        self.extraArguments = extraArguments
+        self.timeoutSeconds = timeoutSeconds
+    }
 
     func run(script: String) throws -> String {
         let process = Process()
-        let output = Pipe()
-        let error = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-e", script]
-        process.standardOutput = output
-        process.standardError = error
+        let outputPipe = Pipe()
+        let errorPipe = Pipe()
+        process.executableURL = executableURL
+        process.arguments = extraArguments + [script]
+        process.standardOutput = outputPipe
+        process.standardError = errorPipe
 
-        // Use asynchronous reading to avoid pipe buffer deadlock (64KB limit)
+        // Use asynchronous reading to avoid pipe buffer deadlock (64 KB limit).
         let outputData = LockedData()
         let errorData = LockedData()
+
+        // Semaphore is signalled exactly once from the termination handler.
+        let doneSemaphore = DispatchSemaphore(value: 0)
+
+        // Readability handlers accumulate data; EOF is detected when availableData is empty.
         let outputGroup = DispatchGroup()
         let errorGroup = DispatchGroup()
-
         outputGroup.enter()
         errorGroup.enter()
 
-        output.fileHandleForReading.readabilityHandler = { handle in
+        outputPipe.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
             if data.isEmpty {
-                output.fileHandleForReading.readabilityHandler = nil
+                outputPipe.fileHandleForReading.readabilityHandler = nil
                 outputGroup.leave()
             } else {
                 outputData.append(data)
             }
         }
 
-        error.fileHandleForReading.readabilityHandler = { handle in
+        errorPipe.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
             if data.isEmpty {
-                error.fileHandleForReading.readabilityHandler = nil
+                errorPipe.fileHandleForReading.readabilityHandler = nil
                 errorGroup.leave()
             } else {
                 errorData.append(data)
             }
         }
 
-        try process.run()
-
-        // Wait with timeout
-        let timeoutDate = Date().addingTimeInterval(timeoutSeconds)
-        while process.isRunning, Date() < timeoutDate {
-            Thread.sleep(forTimeInterval: 0.05)
+        // terminationHandler fires on a GCD thread when the process exits.
+        process.terminationHandler = { _ in
+            doneSemaphore.signal()
         }
 
-        if process.isRunning {
-            process.terminate()
-            output.fileHandleForReading.readabilityHandler = nil
-            error.fileHandleForReading.readabilityHandler = nil
+        do {
+            try process.run()
+        } catch {
+            // Balance the groups we entered before run() was attempted.
+            outputPipe.fileHandleForReading.readabilityHandler = nil
+            errorPipe.fileHandleForReading.readabilityHandler = nil
+            outputGroup.leave()
+            errorGroup.leave()
+            throw error
+        }
+
+        // Wait for termination or timeout.
+        let result = doneSemaphore.wait(timeout: .now() + timeoutSeconds)
+
+        if result == .timedOut || process.isRunning {
+            // Tear down handlers before terminate so there is no race between
+            // the readabilityHandler callbacks and readDataToEndOfFile below.
+            outputPipe.fileHandleForReading.readabilityHandler = nil
+            errorPipe.fileHandleForReading.readabilityHandler = nil
+            if process.isRunning {
+                process.terminate()
+            }
+            // The groups may still be pending if the handlers never fired EOF;
+            // leave them so callers are not stuck.
+            outputGroup.leave()
+            errorGroup.leave()
             throw NSError(domain: "OsaScriptRunner", code: -1, userInfo: [
                 NSLocalizedDescriptionKey: "osascript timed out after \(timeoutSeconds)s"
             ])
         }
 
-        // Drain remaining data
-        output.fileHandleForReading.readabilityHandler = nil
-        error.fileHandleForReading.readabilityHandler = nil
-        outputData.append(output.fileHandleForReading.readDataToEndOfFile())
-        errorData.append(error.fileHandleForReading.readDataToEndOfFile())
+        // Process has exited normally.  Wait for the readability handlers to
+        // drain fully, then read any remaining bytes not yet delivered.
+        outputGroup.wait()
+        errorGroup.wait()
+        outputData.append(outputPipe.fileHandleForReading.readDataToEndOfFile())
+        errorData.append(errorPipe.fileHandleForReading.readDataToEndOfFile())
 
         guard process.terminationStatus == 0 else {
             let message = String(data: errorData.value, encoding: .utf8) ?? "osascript failed"
@@ -80,33 +118,58 @@ struct OsaScriptRunner: AppleScriptRunning {
     }
 }
 
+// MARK: - Serial executor for NSAppleScript
+
+/// Serialises all in-process AppleScript executions so at most one `NSAppleScript`
+/// is live at a time (NSAppleScript is not thread-safe) and none runs on the main thread.
+final class AppleScriptSerialExecutor: @unchecked Sendable {
+    static let shared = AppleScriptSerialExecutor()
+    private let queue = DispatchQueue(label: "com.monitorz.applescript-serial", qos: .userInitiated)
+
+    /// Executes `work` on the serial queue and returns its result.
+    func execute<T: Sendable>(_ work: @Sendable () throws -> T) throws -> T {
+        var result: Result<T, Error>?
+        queue.sync {
+            result = Result { try work() }
+        }
+        return try result!.get()
+    }
+}
+
 /// Fast, in-process AppleScript runner using NSAppleScript (avoids spawning `/usr/bin/osascript` processes).
 /// Falls back to `OsaScriptRunner` if in-process execution encounters an error.
+/// All NSAppleScript executions are serialised through a single DispatchQueue so they
+/// never run concurrently and never run on the main thread.
 struct InProcessAppleScriptRunner: AppleScriptRunning {
     private let fallbackRunner: OsaScriptRunner?
+    /// Injectable executor – defaults to the process-wide serial executor; override in tests.
+    private let executor: AppleScriptSerialExecutor
 
-    init(fallbackToOsa: Bool = true) {
+    init(fallbackToOsa: Bool = true, executor: AppleScriptSerialExecutor = .shared) {
         fallbackRunner = fallbackToOsa ? OsaScriptRunner() : nil
+        self.executor = executor
     }
 
     func run(script: String) throws -> String {
-        var errorInfo: NSDictionary?
-        if let appleScript = NSAppleScript(source: script) {
-            let result = appleScript.executeAndReturnError(&errorInfo)
-            if errorInfo == nil {
-                return result.stringValue ?? ""
+        try executor.execute {
+            var errorInfo: NSDictionary?
+            if let appleScript = NSAppleScript(source: script) {
+                let result = appleScript.executeAndReturnError(&errorInfo)
+                if errorInfo == nil {
+                    return result.stringValue ?? ""
+                }
             }
-        }
 
-        if let fallbackRunner {
-            return try fallbackRunner.run(script: script)
-        }
+            if let fallbackRunner {
+                return try fallbackRunner.run(script: script)
+            }
 
-        let message = errorInfo?[NSAppleScript.errorMessage] as? String ?? "AppleScript execution failed"
-        let errorNumber = (errorInfo?[NSAppleScript.errorNumber] as? NSNumber)?.intValue ?? -1
-        throw NSError(domain: "InProcessAppleScriptRunner", code: errorNumber, userInfo: [
-            NSLocalizedDescriptionKey: message
-        ])
+            let message = errorInfo?[NSAppleScript.errorMessage] as? String ?? "AppleScript execution failed"
+            let errorNumber = (errorInfo?[NSAppleScript.errorNumber] as? NSNumber)?.intValue ?? -1
+            throw NSError(domain: "InProcessAppleScriptRunner", code: errorNumber, userInfo: [
+                NSLocalizedDescriptionKey: message
+            ])
+        }
     }
 }
 
