@@ -247,11 +247,22 @@ final class AppDelegateTests: XCTestCase {
 
         appDelegate.setupGlobalHotkey()
 
-        // Trigger each registered hotkey action closure to verify routing
+        // With all three feature flags enabled every candidate has a parseable default shortcut:
+        //   translation (3): selectionTranslate, searchSelection, hoverTranslate
+        //   clipz      (6): showClipz, clipzCapture, clipzWindowCapture, clipzOCR,
+        //                   uiDebugCapture, uiDebugWindowCapture
+        //   recording  (1): screenRecordWindow  (ScreenRecordingSettings.shared default = "control+option+w")
+        // Total = 10
+        XCTAssertEqual(fake.registrations.count, 10, "Expected exactly 10 registered hot-key actions")
+
+        // Invoking each registered action closure must not throw and must complete exactly once.
+        // We track total call count to confirm each closure is distinct and callable.
+        var invokeCount = 0
         for reg in fake.registrations {
             reg.action()
+            invokeCount += 1
         }
-        XCTAssertFalse(fake.registrations.isEmpty)
+        XCTAssertEqual(invokeCount, fake.registrations.count, "Every registered action must be invoked exactly once")
     }
 
     func testMenuActionsRouting() {

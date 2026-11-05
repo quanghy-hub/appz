@@ -133,8 +133,11 @@ final class GoogleTranslatorTests: XCTestCase {
         do {
             _ = try await translator.translate(text: "Hello", from: .english, to: .vietnamese)
             XCTFail("Expected error on malformed JSON")
-        } catch {
-            // Success: threw error
+        } catch let error as NSError {
+            // JSONSerialization fails: either a Cocoa JSON parsing error or our wrapper
+            let isJSONError = error.domain == NSCocoaErrorDomain
+            let isWrapperError = error.domain == "GoogleTranslator" && error.code == 500
+            XCTAssertTrue(isJSONError || isWrapperError, "Unexpected error domain/code: \(error.domain)/\(error.code)")
         }
     }
 
@@ -149,8 +152,11 @@ final class GoogleTranslatorTests: XCTestCase {
         do {
             _ = try await translator.translate(text: "Hello", from: .english, to: .vietnamese)
             XCTFail("Expected error on empty body")
-        } catch {
-            // Success: threw error
+        } catch let error as NSError {
+            // Empty data: JSONSerialization throws or our guard throws domain=GoogleTranslator code=500
+            let isJSONError = error.domain == NSCocoaErrorDomain
+            let isWrapperError = error.domain == "GoogleTranslator" && error.code == 500
+            XCTAssertTrue(isJSONError || isWrapperError, "Unexpected error domain/code: \(error.domain)/\(error.code)")
         }
     }
 
