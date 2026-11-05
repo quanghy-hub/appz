@@ -9,7 +9,7 @@ struct ClipboardPanelView: View {
     let pasteTargetProcessIdentifier: pid_t?
     weak var panel: NSPanel?
 
-    // StateObject keeps the search text, filter and selection alive when SwiftUI re-creates this struct.
+    /// StateObject keeps the search text, filter and selection alive when SwiftUI re-creates this struct.
     @StateObject var state: ClipboardPanelState
 
     init(

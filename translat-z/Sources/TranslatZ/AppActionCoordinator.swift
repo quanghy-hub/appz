@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import os.log
 
 // MARK: - Dependencies
 
@@ -259,7 +260,16 @@ final class AppActionCoordinator {
             return .cancelled
         }
 
-        guard let recognizedText = try? await dependencies.recognizeText(image) else {
+        let recognizedText: String
+        do {
+            recognizedText = try await dependencies.recognizeText(image)
+        } catch {
+            os_log(
+                .error,
+                log: OSLog(subsystem: "com.best.translatz", category: "capture"),
+                "OCR recognition failed: %{public}@",
+                error.localizedDescription
+            )
             return .empty
         }
 

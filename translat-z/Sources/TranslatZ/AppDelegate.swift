@@ -2,6 +2,7 @@ import AppKit
 import AppzFoundation
 import AppzHotKey
 import Combine
+import os.log
 
 @MainActor
 class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
@@ -13,7 +14,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var manager = TranslationManager()
     var appSettings = AppSettings()
     var clipboardManager = ClipboardManager()
-    var clipboardHistoryStore: ClipboardHistoryStore! = ClipboardHistoryStore(limit: 100)
+    var clipboardHistoryStore: ClipboardHistoryStore!
     var hotKeyCoordinator = AppHotKeyCoordinator()
     var frontAppTracker = AppzFrontmostAppTracker()
     var actionCoordinator: AppActionCoordinator!
@@ -256,7 +257,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 continue
             }
 
-            windowManager.showTranslation(text)
+            windowManager.showTranslation(String(text.prefix(5000)))
         }
     }
 
