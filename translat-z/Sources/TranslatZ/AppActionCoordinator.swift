@@ -1,71 +1,112 @@
 import AppKit
 import Foundation
 
+// MARK: - Dependencies
+
+struct AppActionCoordinatorDependencies: @unchecked Sendable {
+    var captureRegionImage: @Sendable () async -> NSImage?
+    var recognizeText: @Sendable (NSImage) async throws -> String
+    var captureSelection: @Sendable () async -> CapturedSelection?
+    var captureRegionContent: @Sendable () async -> (image: NSImage, data: Data?)?
+    var captureWindowContent: @Sendable () async -> (image: NSImage, data: Data?)?
+    var beep: @Sendable () -> Void
+    var openURL: @Sendable (URL) -> Void
+
+    @MainActor
+    static let live = AppActionCoordinatorDependencies(
+        captureRegionImage: { await ScreenCaptureService.shared.captureScreenRegionImage() },
+        recognizeText: { image in try await OCRManager.recognizeText(in: image) },
+        captureSelection: { await SelectionManager.captureSelection() },
+        captureRegionContent: { await ScreenCaptureService.shared.captureScreenRegionContent(prefix: "TranslatZ-Capture") },
+        captureWindowContent: { await ScreenCaptureService.shared.captureWindowContent(prefix: "TranslatZ-Capture") },
+        beep: { NSSound.beep() },
+        openURL: { url in _ = NSWorkspace.shared.open(url) }
+    )
+}
+
+// MARK: - Region OCR Result
+
+enum RegionOCRResult: Equatable {
+    case cancelled
+    case empty
+    case text(String)
+}
+
+// MARK: - Coordinator
+
 @MainActor
 final class AppActionCoordinator {
-    private let manager: TranslationManager
     private let appSettings: AppSettings
     private let clipboardManager: ClipboardManager
     private let clipboardHistoryStore: ClipboardHistoryStore
     private let windowManager: PanelWindowManager
+    let dependencies: AppActionCoordinatorDependencies
 
     init(
-        manager: TranslationManager,
+        manager _: TranslationManager,
         appSettings: AppSettings,
         clipboardManager: ClipboardManager,
         clipboardHistoryStore: ClipboardHistoryStore,
-        windowManager: PanelWindowManager
+        windowManager: PanelWindowManager,
+        dependencies: AppActionCoordinatorDependencies = .live
     ) {
-        self.manager = manager
         self.appSettings = appSettings
         self.clipboardManager = clipboardManager
         self.clipboardHistoryStore = clipboardHistoryStore
         self.windowManager = windowManager
+        self.dependencies = dependencies
     }
 
     func handleSelectionTranslate() {
+        _ = runSelectionTranslate()
+    }
+
+    @discardableResult
+    func runSelectionTranslate() -> Task<Void, Never> {
         Task {
             let selection = await captureSelectionWithClipboardPause()
 
-            await MainActor.run {
-                if let selection,
-                   case let .text(selectedText) = selection.kind,
-                   !selectedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                {
-                    self.windowManager.showTranslation(selectedText)
-                } else if let selection {
-                    self.windowManager.showActionPanel(for: selection)
-                } else {
-                    self.windowManager.showPanelNearMouse()
-                }
+            if let selection,
+               case let .text(selectedText) = selection.kind,
+               !selectedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            {
+                self.windowManager.showTranslation(selectedText)
+            } else if let selection {
+                self.windowManager.showActionPanel(for: selection)
+            } else {
+                self.windowManager.showPanelNearMouse()
             }
         }
     }
 
     func handleHoverTranslate() {
+        _ = runHoverTranslate()
+    }
+
+    @discardableResult
+    func runHoverTranslate() -> Task<Void, Never> {
         Task {
-            let recognizedText = await captureScreenRegionText()
-            await MainActor.run {
-                if let recognizedText,
-                   !recognizedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                {
-                    self.windowManager.showTranslation(recognizedText)
-                } else {
-                    self.windowManager.showPanelNearMouse()
-                }
+            let result = await recognizeRegionText(copyToClipboard: false)
+            if case let .text(recognizedText) = result {
+                self.windowManager.showTranslation(recognizedText)
+            } else {
+                self.windowManager.showPanelNearMouse()
             }
         }
     }
 
     func handleSearchSelection() {
+        _ = runSearchSelection()
+    }
+
+    @discardableResult
+    func runSearchSelection() -> Task<Void, Never> {
         Task {
             let selection = await captureSelectionWithClipboardPause()
             guard let selection,
                   case let .text(text) = selection.kind
             else {
-                await MainActor.run {
-                    NSSound.beep()
-                }
+                dependencies.beep()
                 return
             }
 
@@ -76,27 +117,26 @@ final class AppActionCoordinator {
             guard !query.isEmpty,
                   let url = components?.url
             else {
-                await MainActor.run {
-                    NSSound.beep()
-                }
+                dependencies.beep()
                 return
             }
 
-            await MainActor.run {
-                _ = NSWorkspace.shared.open(url)
-            }
+            dependencies.openURL(url)
         }
     }
 
     func handleActionPalette() {
+        _ = runActionPalette()
+    }
+
+    @discardableResult
+    func runActionPalette() -> Task<Void, Never> {
         Task {
             let selection = await captureSelectionWithClipboardPause()
-            await MainActor.run {
-                if let selection {
-                    self.windowManager.showActionPanel(for: selection)
-                } else {
-                    self.windowManager.showPanelNearMouse()
-                }
+            if let selection {
+                self.windowManager.showActionPanel(for: selection)
+            } else {
+                self.windowManager.showPanelNearMouse()
             }
         }
     }
@@ -121,51 +161,58 @@ final class AppActionCoordinator {
     }
 
     func handleClipzCapture() {
+        _ = runClipzCapture()
+    }
+
+    @discardableResult
+    func runClipzCapture() -> Task<Void, Never> {
         Task {
             windowManager.actionPanel?.orderOut(nil)
             windowManager.clipboardPanel?.orderOut(nil)
 
-            guard let capture = await ScreenCaptureService.shared.captureScreenRegionContent(prefix: "TranslatZ-Capture") else {
+            guard let capture = await dependencies.captureRegionContent() else {
                 return
             }
 
-            await MainActor.run {
-                let content = ClipboardContent.image(capture.image, capture.data)
-                clipboardManager.writeToClipboard(content)
-                clipboardHistoryStore.add(content)
-            }
+            let content = ClipboardContent.image(capture.image, capture.data)
+            clipboardManager.writeToClipboard(content)
+            clipboardHistoryStore.add(content)
         }
     }
 
     func handleClipzWindowCapture() {
+        _ = runClipzWindowCapture()
+    }
+
+    @discardableResult
+    func runClipzWindowCapture() -> Task<Void, Never> {
         Task {
             windowManager.actionPanel?.orderOut(nil)
             windowManager.clipboardPanel?.orderOut(nil)
 
-            guard let capture = await ScreenCaptureService.shared.captureWindowContent(prefix: "TranslatZ-Capture") else {
+            guard let capture = await dependencies.captureWindowContent() else {
                 return
             }
 
-            await MainActor.run {
-                let content = ClipboardContent.image(capture.image, capture.data)
-                clipboardManager.writeToClipboard(content)
-                clipboardHistoryStore.add(content)
-            }
+            let content = ClipboardContent.image(capture.image, capture.data)
+            clipboardManager.writeToClipboard(content)
+            clipboardHistoryStore.add(content)
         }
     }
 
     func handleClipzOCR() {
+        _ = runClipzOCR()
+    }
+
+    @discardableResult
+    func runClipzOCR() -> Task<Void, Never> {
         Task {
             windowManager.actionPanel?.orderOut(nil)
             windowManager.clipboardPanel?.orderOut(nil)
 
-            guard let recognizedText = await captureScreenRegionText(),
-                  !recognizedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            else {
-                await MainActor.run {
-                    NSSound.beep()
-                }
-                return
+            let result = await recognizeRegionText(copyToClipboard: true)
+            if case .empty = result {
+                dependencies.beep()
             }
         }
     }
@@ -183,23 +230,32 @@ final class AppActionCoordinator {
             }
         }
 
-        return await SelectionManager.captureSelection()
+        return await dependencies.captureSelection()
     }
 
-    private func captureScreenRegionText() async -> String? {
+    func recognizeRegionText(copyToClipboard: Bool) async -> RegionOCRResult {
         windowManager.actionPanel?.orderOut(nil)
 
-        guard let image = await ScreenCaptureService.shared.captureScreenRegionImage(), let recognizedText = await (try? OCRManager.recognizeText(in: image))?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        else {
-            return nil
+        guard let image = await dependencies.captureRegionImage() else {
+            return .cancelled
         }
 
-        if !recognizedText.isEmpty {
-            clipboardManager.writeToClipboard(recognizedText)
-            clipboardHistoryStore.addOCRText(recognizedText)
+        guard let recognizedText = try? await dependencies.recognizeText(image) else {
+            return .empty
         }
 
-        return recognizedText
+        let trimmed = recognizedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return .empty
+        }
+
+        if copyToClipboard {
+            clipboardManager.writeToClipboard(trimmed)
+            if appSettings.enableClipboardHistory {
+                clipboardHistoryStore.addOCRText(trimmed)
+            }
+        }
+
+        return .text(trimmed)
     }
 }
