@@ -110,8 +110,7 @@ enum UIDebugCompositeRenderer {
         drawHeader(layout: layout, x: rect.minX, y: headerY)
 
         var rowTop = headerY
-        for (index, issue) in issues.enumerated() {
-            let rowHeight = layout.rowHeights[index]
+        for (issue, rowHeight) in zip(issues, layout.rowHeights) {
             let rowRect = NSRect(x: rect.minX, y: rowTop - rowHeight, width: rect.width, height: rowHeight)
             drawRow(issue: issue, layout: layout, in: rowRect)
             rowTop = rowRect.minY

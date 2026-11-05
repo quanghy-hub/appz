@@ -49,8 +49,7 @@ final class ClipboardPreviewPanel: AppzPopupPanel {
     private var closeAction: (() -> Void)?
 
     init() {
-        let rootView = ClipboardPreviewPanelView(content: .text(""), closeAction: {})
-        hostingView = NSHostingView(rootView: rootView)
+        hostingView = NSHostingView(rootView: ClipboardPreviewPanelView(content: .text(""), closeAction: {}))
 
         super.init(contentRect: NSRect(x: 0, y: 0, width: 500, height: 320), resizable: true, movableByWindowBackground: true)
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
@@ -178,11 +177,14 @@ struct ClipboardPreviewPanelView: View {
         let pasteboard = NSPasteboard.appGeneral
         pasteboard.clearContents()
 
-        switch content {
+        let success: Bool = switch content {
         case .text:
             pasteboard.setString(previewText, forType: .string)
         case let .image(image, _):
             pasteboard.writeObjects([image])
+        }
+        if !success {
+            NSSound.beep()
         }
     }
 }

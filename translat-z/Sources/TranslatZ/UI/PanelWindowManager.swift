@@ -98,8 +98,8 @@ public final class PanelWindowManager {
 
         let savedWidth = UserDefaults.standard.double(forKey: "uiDebugCapturePanelWidth")
         let savedHeight = UserDefaults.standard.double(forKey: "uiDebugCapturePanelHeight")
-        let width = savedWidth > 0 ? CGFloat(savedWidth) : 980
-        let height = savedHeight > 0 ? CGFloat(savedHeight) : 620
+        let width = savedWidth > 0 ? CGFloat(savedWidth) : UIConstants.Panel.debugWidth
+        let height = savedHeight > 0 ? CGFloat(savedHeight) : UIConstants.Panel.debugHeight
         let panelFrame = panelFrameNearMouse(size: NSSize(width: width, height: height), xOffset: 14, yOffset: 14)
 
         let panel = UIDebugCapturePanel(

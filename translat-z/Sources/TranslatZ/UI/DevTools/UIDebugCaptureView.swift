@@ -257,10 +257,6 @@ struct UIDebugCaptureView: View {
         store.add(content)
         activeMessage = "Copied"
     }
-
-    private func renumberIssues() {
-        issues = UIDebugCaptureViewLogic.renumberedIssues(issues)
-    }
 }
 
 @MainActor

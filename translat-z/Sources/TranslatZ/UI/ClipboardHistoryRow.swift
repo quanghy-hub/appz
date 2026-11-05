@@ -59,7 +59,7 @@ struct ClipboardHistoryRow: View {
             }
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity)
-            .frame(height: item.kind == .image ? max(36, fontSize + 18) : max(26, fontSize + 8))
+            .frame(height: rowHeight)
             .background(isHoveringContent ? Color.primary.opacity(0.08) : Color.primary.opacity(0.045))
             .cornerRadius(8)
             .contentShape(Rectangle())
