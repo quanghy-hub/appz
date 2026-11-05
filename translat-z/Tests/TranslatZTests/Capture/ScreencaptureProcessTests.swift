@@ -12,7 +12,7 @@ final class FakeScreencaptureProcess: ScreencaptureProcessHandle, @unchecked Sen
     // Configurable behaviour
     var exitStatus: Int32
     var shouldThrowOnRun: Bool
-    var runDelay: UInt64 // nanoseconds to wait before firing the handler
+    var staysRunning: Bool
 
     // Observability
     private var _runCallCount = 0
@@ -30,12 +30,18 @@ final class FakeScreencaptureProcess: ScreencaptureProcessHandle, @unchecked Sen
         withLock { _isRunning }
     }
 
-    var terminationHandler: (@Sendable (Int32) -> Void)?
+    private var _wasTerminated = false
 
-    init(exitStatus: Int32 = 0, shouldThrowOnRun: Bool = false, runDelay: UInt64 = 0) {
+    private var _terminationHandler: (@Sendable (Int32) -> Void)?
+    var terminationHandler: (@Sendable (Int32) -> Void)? {
+        get { withLock { _terminationHandler } }
+        set { withLock { _terminationHandler = newValue } }
+    }
+
+    init(exitStatus: Int32 = 0, shouldThrowOnRun: Bool = false, staysRunning: Bool = false) {
         self.exitStatus = exitStatus
         self.shouldThrowOnRun = shouldThrowOnRun
-        self.runDelay = runDelay
+        self.staysRunning = staysRunning
     }
 
     private func withLock<T>(_ body: () -> T) -> T {
@@ -52,28 +58,50 @@ final class FakeScreencaptureProcess: ScreencaptureProcessHandle, @unchecked Sen
             throw FakeError()
         }
 
-        withLock { _isRunning = true }
-
-        let delay = runDelay
-        let handler = terminationHandler
-        let status = exitStatus
-
-        Task {
-            if delay > 0 {
-                try? await Task.sleep(nanoseconds: delay)
+        let earlyTerminated = withLock {
+            if _wasTerminated {
+                return true
             }
-            self.withLock { self._isRunning = false }
-            handler?(status)
+            _isRunning = true
+            return false
+        }
+
+        if earlyTerminated {
+            let handler = withLock {
+                let h = _terminationHandler
+                _terminationHandler = nil
+                return h
+            }
+            handler?(1)
+            return
+        }
+
+        if !staysRunning {
+            let status = exitStatus
+            Task {
+                let handler: (@Sendable (Int32) -> Void)? = self.withLock {
+                    guard self._isRunning else { return nil }
+                    self._isRunning = false
+                    let h = self._terminationHandler
+                    self._terminationHandler = nil
+                    return h
+                }
+                handler?(status)
+            }
         }
     }
 
     func terminate() {
-        withLock {
+        let handler: (@Sendable (Int32) -> Void)? = withLock {
             _terminateCallCount += 1
+            _wasTerminated = true
+            guard _isRunning else { return nil }
             _isRunning = false
+            let h = _terminationHandler
+            _terminationHandler = nil
+            return h
         }
-        // Fire the handler with status 1 (terminated) if we were running
-        terminationHandler?(1)
+        handler?(1)
     }
 }
 
@@ -214,8 +242,7 @@ final class ScreencaptureProcessTests: XCTestCase {
     @MainActor
     func testTaskCancelledWhileRunningCallsTerminate() async {
         let tempURL = makeTempDir().appendingPathComponent("capture-\(UUID().uuidString).png")
-        // Long delay so we can cancel before it completes
-        let fake = FakeScreencaptureProcess(exitStatus: 0, runDelay: 2_000_000_000)
+        let fake = FakeScreencaptureProcess(exitStatus: 0, staysRunning: true)
         let launcher = FakeLauncher { _ in fake }
 
         let task = Task {
@@ -228,18 +255,21 @@ final class ScreencaptureProcessTests: XCTestCase {
         }
 
         // Let the process start
-        try? await Task.sleep(nanoseconds: 20_000_000)
+        let started = await TestHelpers.eventually { fake.isRunning }
+        XCTAssertTrue(started, "Process should be running")
+
         task.cancel()
         _ = await task.value
 
         XCTAssertGreaterThanOrEqual(fake.terminateCallCount, 1)
+        XCTAssertFalse(fake.isRunning)
     }
 
     /// Task cancelled before run() is called -> terminationHandler not needed; call returns.
     @MainActor
     func testTaskCancelledBeforeStart() async {
         let tempURL = makeTempDir().appendingPathComponent("capture-\(UUID().uuidString).png")
-        let fake = FakeScreencaptureProcess(exitStatus: 0, runDelay: 500_000_000)
+        let fake = FakeScreencaptureProcess(exitStatus: 0)
         let launcher = FakeLauncher { _ in fake }
 
         let task = Task<Data?, Never> {
@@ -261,7 +291,7 @@ final class ScreencaptureProcessTests: XCTestCase {
     @MainActor
     func testRightClickCancelCallsTerminate() async {
         let tempURL = makeTempDir().appendingPathComponent("capture-\(UUID().uuidString).png")
-        let fake = FakeScreencaptureProcess(exitStatus: 0, runDelay: 2_000_000_000)
+        let fake = FakeScreencaptureProcess(exitStatus: 0, staysRunning: true)
         let launcher = FakeLauncher { _ in fake }
 
         var capturedCancelHandler: (() -> Void)?
@@ -287,7 +317,9 @@ final class ScreencaptureProcessTests: XCTestCase {
         }
 
         // Wait for run() to be called
-        try? await Task.sleep(nanoseconds: 30_000_000)
+        let started = await TestHelpers.eventually { fake.isRunning }
+        XCTAssertTrue(started, "Process should be running")
+
         // Simulate right-click cancel
         await MainActor.run {
             capturedCancelHandler?()
@@ -295,6 +327,7 @@ final class ScreencaptureProcessTests: XCTestCase {
         _ = await task.value
 
         XCTAssertGreaterThanOrEqual(fake.terminateCallCount, 1)
+        XCTAssertFalse(fake.isRunning)
     }
 
     // MARK: ScreenRecordingService.runScreencapture tests
@@ -321,18 +354,21 @@ final class ScreencaptureProcessTests: XCTestCase {
 
     /// Terminates the process when task is cancelled.
     func testScreenRecordingRunScreencaptureTerminatesOnCancel() async {
-        let fake = FakeScreencaptureProcess(exitStatus: 0, runDelay: 2_000_000_000)
+        let fake = FakeScreencaptureProcess(exitStatus: 0, staysRunning: true)
         let launcher = FakeLauncher { _ in fake }
 
         let task = Task {
             await ScreenRecordingService.runScreencapture(arguments: ["-test"], launcher: launcher)
         }
 
-        try? await Task.sleep(nanoseconds: 20_000_000)
+        let started = await TestHelpers.eventually { fake.isRunning }
+        XCTAssertTrue(started, "Process should be running")
+
         task.cancel()
         _ = await task.value
 
         XCTAssertGreaterThanOrEqual(fake.terminateCallCount, 1)
+        XCTAssertFalse(fake.isRunning)
     }
 
     // MARK: Helpers
