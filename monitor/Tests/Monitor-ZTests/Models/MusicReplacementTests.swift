@@ -1,5 +1,4 @@
 import Foundation
-@testable import NetSpeedMonitor
 import Testing
 
 @Suite("MusicReplacement Tests")

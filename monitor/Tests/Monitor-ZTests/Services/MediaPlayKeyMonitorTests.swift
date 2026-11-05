@@ -1,5 +1,4 @@
 import AppKit
-@testable import NetSpeedMonitor
 import Testing
 
 @Suite("MediaPlayKeyMonitor Tests")

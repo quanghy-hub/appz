@@ -40,12 +40,33 @@ targets:
     type: bundle.unit-test
     platform: macOS
     deploymentTarget: "14.4"
+    # Unhosted: the app sources are compiled into the bundle, so tests never launch (or touch the data of) the real app.
     sources:
       - path: Tests/Monitor-ZTests
         name: Monitor-ZTests
+      - path: Sources/Monitor-Z
+        name: MonitorZApp
+        excludes:
+          - Info.plist
+          - Monitor-Z.entitlements
     dependencies:
-      - target: Monitor-Z
+      - package: AppzKit
+        product: AppzPermissions
+      - package: AppzKit
+        product: AppzFoundation
+      - package: AppzKit
+        product: AppzUI
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.elegracer.Monitor-ZTests
         GENERATE_INFOPLIST_FILE: "YES"
+
+schemes:
+  Monitor-Z:
+    build:
+      targets:
+        Monitor-Z: all
+    test:
+      gatherCoverageData: true
+      targets:
+        - Monitor-ZTests

@@ -1,5 +1,4 @@
 import Foundation
-@testable import NetSpeedMonitor
 
 final class MockAppleScriptRunner: AppleScriptRunning, @unchecked Sendable {
     var stubbedResult: Result<String, Error> = .success("")

@@ -1,4 +1,3 @@
-@testable import NetSpeedMonitor
 import Testing
 
 actor MockAudioCatalog: AudioSessionProviding {

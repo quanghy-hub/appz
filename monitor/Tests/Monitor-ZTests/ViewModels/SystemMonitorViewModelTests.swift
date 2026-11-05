@@ -1,4 +1,3 @@
-@testable import NetSpeedMonitor
 import Testing
 
 /// Mock implementations for ViewModel testing
