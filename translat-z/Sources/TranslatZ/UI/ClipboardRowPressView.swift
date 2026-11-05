@@ -26,7 +26,7 @@ final class ClipboardRowPressNSView: NSView {
     var tapAction: (() -> Void)?
     var longPressAction: (() -> Void)?
 
-    private var didLongPress = false
+    private var gesture = RowPressGesture()
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -38,28 +38,30 @@ final class ClipboardRowPressNSView: NSView {
     }
 
     override func mouseDown(with _: NSEvent) {
-        didLongPress = false
-
-        guard canPreview else { return }
-        perform(#selector(fireLongPress), with: nil, afterDelay: 0.45)
+        let action = gesture.down(canPreview: canPreview)
+        if action == .scheduleLongPress {
+            perform(#selector(fireLongPress), with: nil, afterDelay: 0.45)
+        }
     }
 
-    override func mouseUp(with _: NSEvent) {
+    override func mouseUp(with event: NSEvent) {
         NSObject.cancelPreviousPerformRequests(
             withTarget: self,
             selector: #selector(fireLongPress),
             object: nil
         )
 
-        if didLongPress {
-            didLongPress = false
-        } else {
+        let pointInView = convert(event.locationInWindow, from: nil)
+        let insideBounds = bounds.contains(pointInView)
+        let action = gesture.up(insideBounds: insideBounds)
+        if action == .fireTap {
             tapAction?()
         }
     }
 
     override func mouseDragged(with event: NSEvent) {
-        if abs(event.deltaX) > 3 || abs(event.deltaY) > 3 {
+        let action = gesture.dragged(deltaX: event.deltaX, deltaY: event.deltaY)
+        if action == .cancelLongPress {
             NSObject.cancelPreviousPerformRequests(
                 withTarget: self,
                 selector: #selector(fireLongPress),
@@ -68,8 +70,27 @@ final class ClipboardRowPressNSView: NSView {
         }
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil {
+            NSObject.cancelPreviousPerformRequests(
+                withTarget: self,
+                selector: #selector(fireLongPress),
+                object: nil
+            )
+            _ = gesture.cancel()
+        }
+    }
+
     @objc private func fireLongPress() {
-        didLongPress = true
-        longPressAction?()
+        guard window != nil else {
+            _ = gesture.cancel()
+            return
+        }
+
+        let action = gesture.longPressFired()
+        if action == .fireLongPress {
+            longPressAction?()
+        }
     }
 }

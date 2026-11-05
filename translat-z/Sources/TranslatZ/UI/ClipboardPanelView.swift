@@ -17,23 +17,18 @@ struct ClipboardPanelView: View {
     @MacroFreeState private var activeOCRItemID: UUID?
 
     private var filteredItems: [ClipboardHistoryItem] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let filteredByKind = store.items.filter(matchesActiveFilter)
-        guard !query.isEmpty else { return filteredByKind }
-
-        return filteredByKind.filter {
-            $0.preview.lowercased().contains(query) || ($0.text?.lowercased().contains(query) ?? false)
-        }
+        let filter = ClipboardItemFilter(searchText: searchText, filter: activeFilter)
+        return filter.filter(store.items)
     }
 
     var selectedItems: [ClipboardHistoryItem] {
-        selectedItemIDs.compactMap { id in
-            store.items.first { $0.id == id }
-        }
+        ClipboardSelectionLookup.selectedItems(from: store.items, selectedIDs: selectedItemIDs)
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        let selectionLookup = ClipboardSelectionLookup(selectedItemIDs: selectedItemIDs)
+
+        return VStack(spacing: 0) {
             header
 
             if filteredItems.isEmpty {
@@ -46,7 +41,7 @@ struct ClipboardPanelView: View {
                                 item: item,
                                 image: store.thumbnail(for: item),
                                 fontSize: appSettings.clipzFontSize,
-                                selectionNumber: selectionNumber(for: item),
+                                selectionNumber: selectionLookup.selectionNumber(for: item),
                                 toggleSelectionAction: { toggleSelection(for: item) },
                                 pasteAction: { paste(item) },
                                 searchAction: { search(item) },
@@ -80,21 +75,6 @@ struct ClipboardPanelView: View {
             runScreenTool: runScreenTool,
             pasteSelection: pasteSelection
         )
-    }
-
-    private func matchesActiveFilter(_ item: ClipboardHistoryItem) -> Bool {
-        guard let activeFilter else { return true }
-
-        switch activeFilter {
-        case .text:
-            return item.kind == .text
-        case .images:
-            return item.kind == .image
-        case .file:
-            return item.kind == .file
-        case .folder:
-            return item.kind == .folder
-        }
     }
 
     private var footer: some View {
@@ -141,11 +121,6 @@ struct ClipboardPanelView: View {
         store.delete(item)
     }
 
-    private func selectionNumber(for item: ClipboardHistoryItem) -> Int? {
-        guard let index = selectedItemIDs.firstIndex(of: item.id) else { return nil }
-        return index + 1
-    }
-
     private func move(_ item: ClipboardHistoryItem) {
         guard item.kind == .file || item.kind == .folder, pendingPasteItemID == nil else { return }
         pendingPasteItemID = item.id
@@ -168,11 +143,8 @@ struct ClipboardPanelView: View {
         }
 
         store.markUsed(item)
-        NotificationCenter.default.post(
-            name: .requestTranslationNotification,
-            object: nil,
-            userInfo: ["text": text]
-        )
+        ClipboardPanel.onRequestTranslation?(text)
+        ClipboardPanel.translationRequests.send(text)
     }
 
     private func search(_ item: ClipboardHistoryItem) {
@@ -202,7 +174,11 @@ struct ClipboardPanelView: View {
     }
 
     private func runOCR(for item: ClipboardHistoryItem) {
-        guard activeOCRItemID == nil, item.kind == .image, let image = store.image(for: item) else { return }
+        guard activeOCRItemID == nil, item.kind == .image else { return }
+        guard let image = store.image(for: item) else {
+            NSSound.beep()
+            return
+        }
         activeOCRItemID = item.id
 
         Task {

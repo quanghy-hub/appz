@@ -1,8 +1,12 @@
 import AppKit
 import AppzUI
+import Combine
 import SwiftUI
 
 public final class ClipboardPanel: AppzPopupPanel {
+    @MainActor public static var onRequestTranslation: ((String) -> Void)?
+    public static let translationRequests = PassthroughSubject<String, Never>()
+
     private let outsideClickDismissalMonitor = PanelOutsideClickDismissalMonitor()
     private let store: ClipboardHistoryStore
     private let clipboardManager: ClipboardManager
