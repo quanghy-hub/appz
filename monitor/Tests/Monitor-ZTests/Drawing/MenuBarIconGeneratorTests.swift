@@ -85,6 +85,20 @@ struct MenuBarIconGeneratorTests {
         #expect(combinedImage.size.width > textOnlyImage.size.width)
     }
 
+    // MARK: - Auto unit width test
+
+    // JOB-H: Icon with unit suffix ("999.9M\n999.9M") must be wider than without ("999.9\n999.9")
+    // because generateIcon uses text.size(withAttributes:) for dynamic width calculation.
+    @Test("Auto-unit text icon is wider than plain-number icon of same magnitude")
+    func autoUnitTextIconWiderThanPlainNumber() {
+        let iconWithUnit = MenuBarIconGenerator.generateIcon(text: "999.9M\n999.9M")
+        let iconPlain = MenuBarIconGenerator.generateIcon(text: "999.9\n999.9")
+        #expect(
+            iconWithUnit.size.width > iconPlain.size.width,
+            "Icon for '999.9M\n999.9M' (\(iconWithUnit.size.width)pt) should be wider than '999.9\n999.9' (\(iconPlain.size.width)pt)"
+        )
+    }
+
     // MARK: - F1 Content tests via pixel sampling
 
     /// Renders an NSImage into a bitmap at exact pixel scale for sampling.
