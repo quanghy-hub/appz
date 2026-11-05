@@ -11,10 +11,10 @@ public final class ClipboardPanel: AppzPopupPanel {
     private let store: ClipboardHistoryStore
     private let clipboardManager: ClipboardManager
     private let appSettings: AppSettings
-    private var pasteTargetProcessIdentifier: pid_t?
+    private(set) var pasteTargetProcessIdentifier: pid_t?
     private var dismissalSuspensionCount = 0
 
-    private var isDismissalSuspended: Bool {
+    var isDismissalSuspended: Bool {
         dismissalSuspensionCount > 0
     }
 
@@ -98,7 +98,8 @@ public final class ClipboardPanel: AppzPopupPanel {
                 clipboardManager: clipboardManager,
                 appSettings: appSettings,
                 pasteTargetProcessIdentifier: pasteTargetProcessIdentifier,
-                panel: self
+                panel: self,
+                state: nil
             )
         )
     }

@@ -2,19 +2,41 @@ import AppKit
 import SwiftUI
 
 extension ClipboardPanelView {
-    func runScreenTool(_ tool: ClipboardScreenTool) {
-        guard activeScreenTool == nil else { return }
-        activeScreenTool = tool
+    func runScreenTool(
+        _ tool: ClipboardScreenTool,
+        capture: (@Sendable (ClipboardScreenTool) async -> (image: NSImage, data: Data?)?)? = nil,
+        outputResolver: (@Sendable (ClipboardScreenTool, (image: NSImage, data: Data?)) async -> ClipboardScreenToolOutput?)? = nil,
+        skipInteractiveWait: Bool = false
+    ) {
+        guard state.activeScreenTool == nil else { return }
+        state.activeScreenTool = tool
 
         Task {
-            await prepareForInteractiveScreenCapture()
-            guard let capture = await tool.captureContent(),
-                  let output = await tool.output(from: capture)
-            else {
+            await prepareForInteractiveScreenCapture(skipDelay: skipInteractiveWait)
+            let captureResult: (image: NSImage, data: Data?)? = if let capture {
+                await capture(tool)
+            } else {
+                await tool.captureContent()
+            }
+            guard let captureResult else {
                 await MainActor.run {
                     (panel as? ClipboardPanel)?.resumeDismissalAfterScreenCapture()
                     panel?.makeKeyAndOrderFront(nil)
-                    activeScreenTool = nil
+                    state.activeScreenTool = nil
+                }
+                return
+            }
+
+            let outputResult: ClipboardScreenToolOutput? = if let outputResolver {
+                await outputResolver(tool, captureResult)
+            } else {
+                await tool.output(from: captureResult)
+            }
+            guard let output = outputResult else {
+                await MainActor.run {
+                    (panel as? ClipboardPanel)?.resumeDismissalAfterScreenCapture()
+                    panel?.makeKeyAndOrderFront(nil)
+                    state.activeScreenTool = nil
                 }
                 return
             }
@@ -23,15 +45,17 @@ extension ClipboardPanelView {
                 saveScreenToolOutput(output)
                 (panel as? ClipboardPanel)?.resumeDismissalAfterScreenCapture()
                 panel?.makeKeyAndOrderFront(nil)
-                activeScreenTool = nil
+                state.activeScreenTool = nil
             }
         }
     }
 
     @MainActor
-    private func prepareForInteractiveScreenCapture() async {
+    func prepareForInteractiveScreenCapture(skipDelay: Bool = false) async {
         (panel as? ClipboardPanel)?.suspendDismissalForScreenCapture()
         panel?.orderOut(nil)
+
+        guard !skipDelay else { return }
 
         let deadline = Date().addingTimeInterval(0.4)
         while CGEventSource.buttonState(.hidSystemState, button: .left),
@@ -43,7 +67,7 @@ extension ClipboardPanelView {
         try? await Task.sleep(nanoseconds: 120_000_000)
     }
 
-    private func saveScreenToolOutput(_ output: ClipboardScreenToolOutput) {
+    func saveScreenToolOutput(_ output: ClipboardScreenToolOutput) {
         switch output {
         case let .text(text):
             clipboardManager.writeToClipboard(text)

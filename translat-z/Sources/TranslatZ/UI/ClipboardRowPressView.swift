@@ -25,8 +25,9 @@ final class ClipboardRowPressNSView: NSView {
     var canPreview = false
     var tapAction: (() -> Void)?
     var longPressAction: (() -> Void)?
+    var longPressDelay: TimeInterval = 0.45
 
-    private var gesture = RowPressGesture()
+    private(set) var gesture = RowPressGesture()
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -40,7 +41,7 @@ final class ClipboardRowPressNSView: NSView {
     override func mouseDown(with _: NSEvent) {
         let action = gesture.down(canPreview: canPreview)
         if action == .scheduleLongPress {
-            perform(#selector(fireLongPress), with: nil, afterDelay: 0.45)
+            perform(#selector(fireLongPress), with: nil, afterDelay: longPressDelay)
         }
     }
 
@@ -82,7 +83,7 @@ final class ClipboardRowPressNSView: NSView {
         }
     }
 
-    @objc private func fireLongPress() {
+    @objc func fireLongPress() {
         guard window != nil else {
             _ = gesture.cancel()
             return

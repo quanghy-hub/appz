@@ -1,8 +1,14 @@
 import AppKit
 
 extension ClipboardPanelView {
-    func pasteSelection() {
-        guard pendingPasteItemID == nil else { return }
+    func pasteSelection(
+        pasteClipboard: ((pid_t?) -> Void)? = nil,
+        delayExecution: (@escaping () -> Void) -> Void = { block in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: block)
+        },
+        sequentialPaster: (([(ClipboardHistoryItem, ClipboardContent)]) -> Void)? = nil
+    ) {
+        guard state.pendingPasteItemID == nil else { return }
 
         let pairs = ClipboardBatchPastePlan.orderedPairs(for: selectedItems) { item in
             store.content(for: item)
@@ -12,49 +18,87 @@ extension ClipboardPanelView {
             return
         }
 
-        pendingPasteItemID = firstItem.id
+        state.pendingPasteItemID = firstItem.id
 
         if ClipboardBatchPastePlan.shouldPasteSequentially(pairs.map(\.1)) {
-            pasteSequentially(pairs)
+            if let sequentialPaster {
+                sequentialPaster(pairs)
+            } else {
+                pasteSequentially(pairs)
+            }
             return
         }
 
         clipboardManager.writeToClipboard(pairs.map(\.1))
         panel?.orderOut(nil)
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-            SelectionManager.pasteClipboard(into: pasteTargetProcessIdentifier)
+        delayExecution {
+            if let pasteClipboard {
+                pasteClipboard(pasteTargetProcessIdentifier)
+            } else {
+                SelectionManager.pasteClipboard(into: pasteTargetProcessIdentifier)
+            }
             pairs.forEach { store.markUsed($0.0) }
-            selectedItemIDs.removeAll()
-            pendingPasteItemID = nil
+            state.selectedItemIDs.removeAll()
+            state.pendingPasteItemID = nil
         }
     }
 
-    private func pasteSequentially(_ pairs: [(ClipboardHistoryItem, ClipboardContent)]) {
+    func pasteSequentially(
+        _ pairs: [(ClipboardHistoryItem, ClipboardContent)],
+        pasteSimulator: (@MainActor () -> Void)? = nil,
+        appActivator: (@MainActor (pid_t) -> Void)? = nil,
+        sleepNanos: (@Sendable (UInt64) async -> Void)? = nil
+    ) {
         panel?.orderOut(nil)
 
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 80_000_000)
-            activatePasteTarget()
-            try? await Task.sleep(nanoseconds: 180_000_000)
+            if let sleepNanos {
+                await sleepNanos(80_000_000)
+            } else {
+                try? await Task.sleep(nanoseconds: 80_000_000)
+            }
+            activatePasteTarget(appActivator: appActivator)
+            if let sleepNanos {
+                await sleepNanos(180_000_000)
+            } else {
+                try? await Task.sleep(nanoseconds: 180_000_000)
+            }
 
             for pair in pairs {
                 clipboardManager.writeToClipboard(pair.1)
-                try? await Task.sleep(nanoseconds: 90_000_000)
-                KeyboardShortcutSimulator.paste()
+                if let sleepNanos {
+                    await sleepNanos(90_000_000)
+                } else {
+                    try? await Task.sleep(nanoseconds: 90_000_000)
+                }
+                if let pasteSimulator {
+                    pasteSimulator()
+                } else {
+                    KeyboardShortcutSimulator.paste()
+                }
                 store.markUsed(pair.0)
-                try? await Task.sleep(nanoseconds: 200_000_000)
+                if let sleepNanos {
+                    await sleepNanos(200_000_000)
+                } else {
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                }
             }
 
-            selectedItemIDs.removeAll()
-            pendingPasteItemID = nil
+            state.selectedItemIDs.removeAll()
+            state.pendingPasteItemID = nil
         }
     }
 
-    private func activatePasteTarget() {
-        guard let pasteTargetProcessIdentifier,
-              let app = NSRunningApplication(processIdentifier: pasteTargetProcessIdentifier)
-        else {
+    func activatePasteTarget(appActivator: (@MainActor (pid_t) -> Void)? = nil) {
+        guard let pasteTargetProcessIdentifier else { return }
+
+        if let appActivator {
+            appActivator(pasteTargetProcessIdentifier)
+            return
+        }
+
+        guard let app = NSRunningApplication(processIdentifier: pasteTargetProcessIdentifier) else {
             return
         }
 
