@@ -3,12 +3,14 @@ import CoreAudio
 import Foundation
 
 actor AudioSessionCatalog {
-    private let browserController: BrowserAudioController
+    private let browserController: BrowserAudioControlling
     private let volumeStore: AudioVolumePreferenceStore
     private let processVolumeEngine: ProcessVolumeEngine
+    /// Maps AudioMixerItem.id -> BrowserAudioTab for direct-addressing volume sets.
+    private var browserTabIndex: [String: BrowserAudioTab] = [:]
 
     init(
-        browserController: BrowserAudioController = BrowserAudioController(),
+        browserController: BrowserAudioControlling = BrowserAudioController(),
         volumeStore: AudioVolumePreferenceStore = AudioVolumePreferenceStore(),
         processVolumeEngine: ProcessVolumeEngine
     ) {
@@ -31,6 +33,7 @@ actor AudioSessionCatalog {
             }
             .map { self.item(for: $0) }
 
+        browserTabIndex = Dictionary(uniqueKeysWithValues: browserTabs.map { ($0.id, $0) })
         let tabItems = browserTabs.map { self.item(for: $0) }
         let items = (tabItems + appItems).sorted { lhs, rhs in
             if lhs.canSetVolume != rhs.canSetVolume {
@@ -52,15 +55,25 @@ actor AudioSessionCatalog {
         case .app:
             await processVolumeEngine.apply(volume: volume, targetID: item.id, audioObjectIDs: item.audioObjectIDs)
         case .browserTab:
-            // Use direct tab addressing to avoid re-scanning all tabs on every slider move
-            let tabs = await browserController.audibleTabs(matching: [])
-            guard let tab = tabs.first(where: { $0.id == item.id }) else {
-                logger.warning("AudioSessionCatalog: browser tab \(item.id) not found for volume set")
+            // Use the window/tab index already carried by the item for direct tab addressing
+            // (avoids re-scanning all tabs on every slider move).
+            guard let tab = browserTabIndex[item.id] else {
+                logger.warning("AudioSessionCatalog: browserTab not in index for item \(item.id)")
                 return
             }
             let success = await browserController.setVolume(volume, for: tab)
             if !success {
-                logger.warning("AudioSessionCatalog: failed to set volume for tab \(item.id)")
+                // One refresh attempt: scan to check whether the tab still exists.
+                logger.warning("AudioSessionCatalog: failed to set volume for tab \(item.id), refreshing")
+                let tabs = await browserController.audibleTabs(matching: [])
+                if let refreshedTab = tabs.first(where: { $0.id == item.id }) {
+                    let retried = await browserController.setVolume(volume, for: refreshedTab)
+                    if !retried {
+                        logger.warning("AudioSessionCatalog: volume set failed after refresh for \(item.id)")
+                    }
+                } else {
+                    logger.warning("AudioSessionCatalog: browser tab \(item.id) not found after refresh")
+                }
             }
         }
     }

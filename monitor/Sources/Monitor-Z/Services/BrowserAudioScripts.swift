@@ -22,7 +22,12 @@ enum BrowserAudioScripts {
                     set tabRef to tab tabIndex of window windowIndex
                     set tabTitle to my cleanText(name of tabRef)
                     set tabURL to my cleanText(URL of tabRef)
-                    set tabPID to pid of tabRef
+                    set tabPID to ""
+                    try
+                        set tabPID to (pid of tabRef) as text
+                    on error
+                        set tabPID to ""
+                    end try
                     set mediaInfo to do JavaScript "\(scanMediaJavaScript())" in tabRef
                     set end of outputLines to ((windowIndex as text) & tab & (tabIndex as text) & tab & (tabPID as text) & tab & tabTitle & tab & mediaInfo & tab & tabURL)
                 end repeat

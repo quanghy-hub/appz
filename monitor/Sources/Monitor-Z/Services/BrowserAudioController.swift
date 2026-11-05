@@ -1,6 +1,13 @@
 import AppKit
 import Foundation
 
+/// Abstraction over BrowserAudioController so AudioSessionCatalog can be tested
+/// without NSWorkspace or real AppleScript calls.
+protocol BrowserAudioControlling: Sendable {
+    func audibleTabs(matching audibleProcessIDs: Set<pid_t>) async -> [BrowserAudioTab]
+    func setVolume(_ volume: Double, for tab: BrowserAudioTab) async -> Bool
+}
+
 final class BrowserAudioController: Sendable {
     private let scriptRunner: AppleScriptRunning
 
@@ -84,3 +91,5 @@ final class BrowserAudioController: Sendable {
         NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == bundleID }
     }
 }
+
+extension BrowserAudioController: BrowserAudioControlling {}
