@@ -11,7 +11,7 @@ macOS menu bar utility for instant screen translation, OCR capture, Clipz clipbo
 ## Directory Roles
 - `Sources/TranslatZ/Capture/` & `Tests/TranslatZTests/Capture/`: OCR, screen recording, accessibility text reader, and hotkeys.
 - `Sources/TranslatZ/Clipboard/` & `Tests/TranslatZTests/Clipboard/`: Clipz clipboard history store, item factory, and disk persistence.
-- `Sources/TranslatZ/TranslationEngine/` & `Tests/TranslatZTests/TranslationEngine/`: Translation providers (Google, Youdao, MyMemory, Offline).
+- `Sources/TranslatZ/TranslationEngine/` & `Tests/TranslatZTests/TranslationEngine/`: Translation providers (Google, Youdao, MyMemory, Offline Phrasebook).
 - `Sources/TranslatZ/UI/` & `Tests/TranslatZTests/UI/`: Floating panels, settings views, and permission window.
 - `Tests/TranslatZTests/TestDoubles/`: Test doubles and mock engines.
 

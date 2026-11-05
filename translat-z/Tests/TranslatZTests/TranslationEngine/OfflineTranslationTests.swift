@@ -1,147 +1,190 @@
+import Foundation
 @testable import TranslatZ
 import XCTest
 
 @MainActor
 final class OfflineTranslationTests: XCTestCase {
-    func testDownloadPlanHasCorrectKeys() {
-        XCTAssertEqual(OfflineDownloadPlan.totalSteps, 5)
-        XCTAssertTrue(OfflineDownloadPlan.requiredKeys.contains("engine.glue"))
-        XCTAssertTrue(OfflineDownloadPlan.requiredKeys.contains("engine.wasm"))
-        XCTAssertTrue(OfflineDownloadPlan.requiredKeys.contains("en-vi:model"))
-        XCTAssertTrue(OfflineDownloadPlan.requiredKeys.contains("en-vi:lex"))
-        XCTAssertTrue(OfflineDownloadPlan.requiredKeys.contains("en-vi:vocab"))
-        XCTAssertEqual(OfflineDownloadPlan.pair.key, "en-vi")
-        XCTAssertEqual(OfflineDownloadPlan.pair.modelSha256, "04fa6044593a404c2aa02b3096f203880852df6f8f41e5eb966ed9f2b4366737")
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+    private var credentialStore: TranslationCredentialStore!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "test.offline.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)!
+        credentialStore = TranslationCredentialStore(service: suiteName, backend: InMemorySecretBackend())
     }
 
-    func testIsPairSupported() throws {
-        let store = try OfflineTranslationStore(
-            defaults: XCTUnwrap(UserDefaults(suiteName: "test.offline.pair.\(UUID().uuidString)")),
-            fileManager: .default,
-            urlSession: .shared,
-            storageDirectory: temporaryDirectory()
-        )
-        XCTAssertTrue(store.isPairSupported(source: .english, target: .vietnamese))
-        XCTAssertFalse(store.isPairSupported(source: .vietnamese, target: .english))
-        XCTAssertFalse(store.isPairSupported(source: .english, target: .chinese))
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        credentialStore = nil
+        super.tearDown()
     }
 
-    func testIsNotReadyWhenEmpty() async throws {
-        let store = try OfflineTranslationStore(
-            defaults: XCTUnwrap(UserDefaults(suiteName: "test.offline.empty.\(UUID().uuidString)")),
-            fileManager: .default,
-            urlSession: .shared,
-            storageDirectory: temporaryDirectory()
-        )
-        let ready = await store.isReady()
-        XCTAssertFalse(ready)
-    }
+    // MARK: - OfflinePhrasebook Tests
 
-    func testIsReadyAfterCreatingFiles() async throws {
-        let dir = temporaryDirectory()
-        let store = try OfflineTranslationStore(
-            defaults: XCTUnwrap(UserDefaults(suiteName: "test.offline.ready.\(UUID().uuidString)")),
-            fileManager: .default,
-            urlSession: .shared,
-            storageDirectory: dir
-        )
-        for key in OfflineDownloadPlan.requiredKeys {
-            let safe = key.replacingOccurrences(of: ":", with: "_")
-            let url = dir.appendingPathComponent(safe)
-            try? "dummy".write(to: url, atomically: true, encoding: .utf8)
-        }
-        let ready = await store.isReady()
-        XCTAssertTrue(ready)
-    }
-
-    func testPhrasebookDirectMatch() {
+    func testPhrasebookDirectMatches() {
         XCTAssertEqual(OfflinePhrasebook.translate("hello world"), "xin chào thế giới")
         XCTAssertEqual(OfflinePhrasebook.translate("Hello World"), "xin chào thế giới")
-        XCTAssertEqual(OfflinePhrasebook.translate("thank you"), "cảm ơn")
+        XCTAssertEqual(OfflinePhrasebook.translate("  thank you  "), "cảm ơn")
+        XCTAssertEqual(OfflinePhrasebook.translate("yes"), "vâng")
+        XCTAssertEqual(OfflinePhrasebook.translate("no"), "không")
     }
 
-    func testPhrasebookWordFallback() throws {
-        // "hello friend" -> "xin chào bạn bè" via word fallback
-        let result = OfflinePhrasebook.translate("hello friend")
-        XCTAssertNotNil(result)
-        XCTAssertTrue(try XCTUnwrap(result?.contains("xin chào")))
+    func testPhrasebookTrailingPunctuationStripping() {
+        XCTAssertEqual(OfflinePhrasebook.translate("hello!"), "xin chào")
+        XCTAssertEqual(OfflinePhrasebook.translate("Hello World..."), "xin chào thế giới")
+        XCTAssertEqual(OfflinePhrasebook.translate("Thank you?!"), "cảm ơn")
+        XCTAssertEqual(OfflinePhrasebook.translate("What is your name?"), "bạn tên là gì?")
     }
 
-    func testPhrasebookReturnsNilForUnknown() {
+    func testPhrasebookBidirectionalTranslation() {
+        // en -> vi
+        XCTAssertEqual(OfflinePhrasebook.translate("hello", from: .english, to: .vietnamese), "xin chào")
+        // vi -> en
+        XCTAssertEqual(OfflinePhrasebook.translate("xin chào", from: .vietnamese, to: .english), "hello")
+        XCTAssertEqual(OfflinePhrasebook.translate("xin chào thế giới!", from: .vietnamese, to: .english), "hello world")
+    }
+
+    func testPhrasebookRejectsUnsupportedPairs() {
+        XCTAssertNil(OfflinePhrasebook.translate("hello", from: .english, to: .chinese))
+        XCTAssertNil(OfflinePhrasebook.translate("hello", from: .chinese, to: .english))
+    }
+
+    func testPhrasebookRejectsPartialOrUnknownPhrases() {
         XCTAssertNil(OfflinePhrasebook.translate("completely unknown phrase xyz"))
+        XCTAssertNil(OfflinePhrasebook.translate("i love this software"))
+        XCTAssertNil(OfflinePhrasebook.translate("hello friend"))
+        XCTAssertNil(OfflinePhrasebook.translate(""))
+        XCTAssertNil(OfflinePhrasebook.translate("   "))
     }
 
-    func testOfflineTranslatorThrowsWhenNotReady() async throws {
-        let dir = temporaryDirectory()
-        let store = try OfflineTranslationStore(
-            defaults: XCTUnwrap(UserDefaults(suiteName: "test.offline.throw.\(UUID().uuidString)")),
-            fileManager: .default,
-            urlSession: .shared,
-            storageDirectory: dir
-        )
-        let translator = OfflineTranslator(store: store)
+    // MARK: - OfflineTranslator Tests
+
+    func testOfflineTranslatorExactMatch() async throws {
+        let translator = OfflineTranslator()
+        XCTAssertEqual(translator.name, "Offline phrasebook")
+
+        let result = try await translator.translate(text: "Hello world!", from: .english, to: .vietnamese)
+        XCTAssertEqual(result.text, "xin chào thế giới")
+        XCTAssertEqual(result.engineName, "Offline phrasebook")
+        XCTAssertEqual(result.sourceLanguage, .english)
+        XCTAssertEqual(result.targetLanguage, .vietnamese)
+    }
+
+    func testOfflineTranslatorThrowsNotAvailableForUnknownPhrase() async {
+        let translator = OfflineTranslator()
         do {
-            // Use sentence NOT in phrasebook so it requires Bergamot files
-            _ = try await translator.translate(text: "This is a long sentence not in phrasebook xyz", from: .english, to: .vietnamese)
-            XCTFail("Should throw notReady")
+            _ = try await translator.translate(text: "Random unknown sentence", from: .english, to: .vietnamese)
+            XCTFail("Expected OfflineTranslationError.notAvailable")
+        } catch let error as OfflineTranslationError {
+            XCTAssertEqual(error, .notAvailable)
+            XCTAssertNotNil(error.errorDescription)
         } catch {
-            // Expect OfflineTranslationError.notReady
-            XCTAssertTrue(error is OfflineTranslationError)
+            XCTFail("Unexpected error: \(error)")
         }
     }
 
-    func testOfflineTranslatorThrowsForUnsupportedPair() async throws {
-        let dir = temporaryDirectory()
-        let store = try OfflineTranslationStore(
-            defaults: XCTUnwrap(UserDefaults(suiteName: "test.offline.unsupported.\(UUID().uuidString)")),
-            fileManager: .default,
-            urlSession: .shared,
-            storageDirectory: dir
-        )
-        // Create dummy files to make ready
-        for key in OfflineDownloadPlan.requiredKeys {
-            let safe = key.replacingOccurrences(of: ":", with: "_")
-            let url = dir.appendingPathComponent(safe)
-            try? "dummy".write(to: url, atomically: true, encoding: .utf8)
-        }
-        let translator = OfflineTranslator(store: store)
+    func testOfflineTranslatorThrowsPairNotSupported() async {
+        let translator = OfflineTranslator()
         do {
-            _ = try await translator.translate(text: "hello", from: .vietnamese, to: .english)
-            XCTFail("Should throw pairNotSupported")
-        } catch let err as OfflineTranslationError {
-            if case .pairNotSupported = err { } else {
-                XCTFail("Wrong error")
-            }
+            _ = try await translator.translate(text: "hello", from: .english, to: .chinese)
+            XCTFail("Expected OfflineTranslationError.pairNotSupported")
+        } catch let error as OfflineTranslationError {
+            XCTAssertEqual(error, .pairNotSupported)
+            XCTAssertNotNil(error.errorDescription)
         } catch {
-            XCTFail("Wrong error type")
+            XCTFail("Unexpected error: \(error)")
         }
     }
 
-    func testTranslationManagerOfflineFirst() async throws {
-        let dir = temporaryDirectory()
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "test.manager.offline.\(UUID().uuidString)"))
-        // Enable offline in defaults? We'll init store separately
-        let store = OfflineTranslationStore(defaults: defaults, fileManager: .default, urlSession: .shared, storageDirectory: dir)
-        for key in OfflineDownloadPlan.requiredKeys {
-            let safe = key.replacingOccurrences(of: ":", with: "_")
-            let url = dir.appendingPathComponent(safe)
-            try? "dummy".write(to: url, atomically: true, encoding: .utf8)
-        }
-        store.isEnabled = true
-        // Wait for readyCache to be invalidated - create new manager with same store
-        let manager = TranslationManager(offlineStore: store)
+    func testOfflineTranslatorEmptyText() async throws {
+        let translator = OfflineTranslator()
+        let result = try await translator.translate(text: "   ", from: .english, to: .vietnamese)
+        XCTAssertEqual(result.text, "")
+    }
+
+    func testOfflineTranslatorTryTranslateResult() {
+        let translator = OfflineTranslator()
+        let hit = translator.tryTranslateResult(text: "Thank you!", from: .english, to: .vietnamese)
+        XCTAssertNotNil(hit)
+        XCTAssertEqual(hit?.text, "cảm ơn")
+
+        let miss = translator.tryTranslateResult(text: "Unknown text here", from: .english, to: .vietnamese)
+        XCTAssertNil(miss)
+    }
+
+    // MARK: - TranslationManager Integration with Offline Phrasebook
+
+    func testTranslationManagerUsesOfflinePhrasebookOnExactHit() async throws {
+        let mockOnline = MockTranslationEngine(name: "Mock Online")
+        let manager = TranslationManager(
+            defaults: defaults,
+            credentialStore: credentialStore,
+            engines: [mockOnline]
+        )
         manager.offlineTranslationEnabled = true
-        // hello world should be translated via phrasebook offline (now returns phrasebook suffix)
-        let result = try? await manager.translate(text: "hello world")
-        XCTAssertNotNil(result)
-        XCTAssertEqual(result?.text, "xin chào thế giới")
-        XCTAssertTrue(result?.engineName.contains("Offline (en→vi)") == true)
+        manager.autoDetectLanguage = false
+        manager.sourceLanguage = .english
+        manager.targetLanguage = .vietnamese
+        manager.activeEngineName = "Mock Online"
+
+        let result = try await manager.translate(text: "Hello world")
+        XCTAssertEqual(result.text, "xin chào thế giới")
+        XCTAssertEqual(result.engineName, "Offline phrasebook")
+        XCTAssertEqual(mockOnline.translateCallCount, 0)
     }
 
-    /// Helper
-    private func temporaryDirectory() -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("offline-test-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
+    func testTranslationManagerFallsBackToOnlineWhenPhrasebookMisses() async throws {
+        let mockOnline = MockTranslationEngine(name: "Mock Online")
+        mockOnline.stubResult = TranslationResult(
+            text: "online translation result",
+            sourceText: "This is not in phrasebook",
+            sourceLanguage: .english,
+            targetLanguage: .vietnamese,
+            engineName: "Mock Online"
+        )
+        let manager = TranslationManager(
+            defaults: defaults,
+            credentialStore: credentialStore,
+            engines: [mockOnline]
+        )
+        manager.offlineTranslationEnabled = true
+        manager.autoDetectLanguage = false
+        manager.sourceLanguage = .english
+        manager.targetLanguage = .vietnamese
+        manager.activeEngineName = "Mock Online"
+
+        let result = try await manager.translate(text: "This is not in phrasebook")
+        XCTAssertEqual(result.text, "online translation result")
+        XCTAssertEqual(result.engineName, "Mock Online")
+        XCTAssertEqual(mockOnline.translateCallCount, 1)
+    }
+
+    func testTranslationManagerSkipsOfflineWhenDisabled() async throws {
+        let mockOnline = MockTranslationEngine(name: "Mock Online")
+        mockOnline.stubResult = TranslationResult(
+            text: "online hello",
+            sourceText: "hello",
+            sourceLanguage: .english,
+            targetLanguage: .vietnamese,
+            engineName: "Mock Online"
+        )
+        let manager = TranslationManager(
+            defaults: defaults,
+            credentialStore: credentialStore,
+            engines: [mockOnline]
+        )
+        manager.offlineTranslationEnabled = false
+        manager.autoDetectLanguage = false
+        manager.sourceLanguage = .english
+        manager.targetLanguage = .vietnamese
+        manager.activeEngineName = "Mock Online"
+
+        let result = try await manager.translate(text: "hello")
+        XCTAssertEqual(result.text, "online hello")
+        XCTAssertEqual(result.engineName, "Mock Online")
+        XCTAssertEqual(mockOnline.translateCallCount, 1)
     }
 }

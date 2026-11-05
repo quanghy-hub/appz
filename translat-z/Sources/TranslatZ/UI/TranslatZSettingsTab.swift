@@ -91,20 +91,6 @@ struct TranslatZSettingsTab: View {
                     )
                 }
 
-                // Card 4: Offline Model
-                AppzSettingsCard(title: String(localized: "offline.title"), icon: "wifi.slash") {
-                    AppzSettingsRow(title: String(localized: "offline.enable"), subtitle: String(localized: "offline.enable.info")) {
-                        Toggle("", isOn: $manager.offlineTranslationEnabled)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                    }
-
-                    AppzSettingsDivider()
-
-                    OfflineInlineStatusView(store: OfflineTranslationStore.shared)
-                        .padding(.vertical, 4)
-                }
-
                 SettingsInfoRow(text: "Examples: option+d, cmd+shift+t, control+option+s")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
