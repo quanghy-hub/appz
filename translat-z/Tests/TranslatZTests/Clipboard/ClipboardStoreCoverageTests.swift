@@ -190,7 +190,7 @@ final class ClipboardStoreCoverageTests: XCTestCase {
         XCTAssertNotNil(image.clipboardPNGData)
     }
 
-    func testStoreDeleteImageItemRemovesFile() async throws {
+    func testStoreDeleteImageItemRemovesFile() async {
         let storageDir = TestHelpers.temporaryDirectory()
         let store = ClipboardHistoryStore(limit: 5, storageDirectory: storageDir)
         let img = TestHelpers.makeTestImage(width: 8, height: 8)
@@ -207,7 +207,10 @@ final class ClipboardStoreCoverageTests: XCTestCase {
 
         store.delete(imageItem)
         store.waitForWriteToComplete()
-        try await Task.sleep(nanoseconds: 50_000_000)
+        // waitForWriteToComplete drains ioQueue, but afterSuccessfulWrite is dispatched
+        // to @MainActor via Task{}; poll until the file is gone.
+        let fileGone = await TestHelpers.eventually { !FileManager.default.fileExists(atPath: filePath) }
+        XCTAssertTrue(fileGone, "Image file should be removed after delete")
         XCTAssertEqual(store.items.count, 0)
         XCTAssertFalse(FileManager.default.fileExists(atPath: filePath))
     }
@@ -268,7 +271,7 @@ final class ClipboardStoreCoverageTests: XCTestCase {
         XCTAssertNil(issue)
     }
 
-    func testStoreEnforceLimitDeletesImageFiles() async throws {
+    func testStoreEnforceLimitDeletesImageFiles() async {
         let storageDir = TestHelpers.temporaryDirectory()
         let store = ClipboardHistoryStore(limit: 1, storageDirectory: storageDir)
         let img = TestHelpers.makeTestImage(width: 8, height: 8)
@@ -282,10 +285,11 @@ final class ClipboardStoreCoverageTests: XCTestCase {
         // Add second item, which pushes out the first item
         store.add(.text("Second item"))
         store.waitForWriteToComplete()
-        try await Task.sleep(nanoseconds: 50_000_000)
-
-        XCTAssertEqual(store.items.count, 1)
+        // afterSuccessfulWrite runs on @MainActor via Task{}; poll until the file is gone.
         let imagePath = storageDir.appendingPathComponent("Images/\(firstFileName)").path
+        let evicted = await TestHelpers.eventually { !FileManager.default.fileExists(atPath: imagePath) }
+        XCTAssertTrue(evicted, "Evicted image file should be removed after limit enforcement")
+        XCTAssertEqual(store.items.count, 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: imagePath))
     }
 }
