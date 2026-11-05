@@ -25,7 +25,8 @@ struct ClipZSettingsTab: View {
                             title: "Clipz shortcut:",
                             icon: "keyboard",
                             text: $appSettings.clipzShortcutText,
-                            shortcut: appSettings.clipzShortcut
+                            shortcut: appSettings.clipzShortcut,
+                            allowsClearing: true
                         )
 
                         AppzSettingsDivider()
@@ -34,7 +35,8 @@ struct ClipZSettingsTab: View {
                             title: "Capture shortcut:",
                             icon: "camera.viewfinder",
                             text: $appSettings.clipzCaptureShortcutText,
-                            shortcut: appSettings.clipzCaptureShortcut
+                            shortcut: appSettings.clipzCaptureShortcut,
+                            allowsClearing: true
                         )
 
                         AppzSettingsDivider()
@@ -43,7 +45,8 @@ struct ClipZSettingsTab: View {
                             title: "Window capture:",
                             icon: "macwindow",
                             text: $appSettings.clipzWindowCaptureShortcutText,
-                            shortcut: appSettings.clipzWindowCaptureShortcut
+                            shortcut: appSettings.clipzWindowCaptureShortcut,
+                            allowsClearing: true
                         )
 
                         AppzSettingsDivider()
@@ -52,7 +55,8 @@ struct ClipZSettingsTab: View {
                             title: "OCR shortcut:",
                             icon: "text.viewfinder",
                             text: $appSettings.clipzOCRShortcutText,
-                            shortcut: appSettings.clipzOCRShortcut
+                            shortcut: appSettings.clipzOCRShortcut,
+                            allowsClearing: true
                         )
 
                         AppzSettingsDivider()
@@ -61,7 +65,8 @@ struct ClipZSettingsTab: View {
                             title: "AI UI debug:",
                             icon: "ladybug",
                             text: $appSettings.uiDebugCaptureShortcutText,
-                            shortcut: appSettings.uiDebugCaptureShortcut
+                            shortcut: appSettings.uiDebugCaptureShortcut,
+                            allowsClearing: true
                         )
 
                         AppzSettingsDivider()
@@ -70,7 +75,8 @@ struct ClipZSettingsTab: View {
                             title: "AI debug window:",
                             icon: "window.badge.magnifyingglass",
                             text: $appSettings.uiDebugWindowCaptureShortcutText,
-                            shortcut: appSettings.uiDebugWindowCaptureShortcut
+                            shortcut: appSettings.uiDebugWindowCaptureShortcut,
+                            allowsClearing: true
                         )
 
                         AppzSettingsDivider()
@@ -79,8 +85,20 @@ struct ClipZSettingsTab: View {
                             title: "Google selected:",
                             icon: "magnifyingglass",
                             text: $appSettings.searchSelectionShortcutText,
-                            shortcut: appSettings.searchSelectionShortcut
+                            shortcut: appSettings.searchSelectionShortcut,
+                            allowsClearing: true
                         )
+                    }
+
+                    AppzSettingsDivider()
+
+                    AppzSettingsRow(
+                        title: "Bỏ qua nội dung từ trình quản lý mật khẩu",
+                        subtitle: "Những mục này không bao giờ được lưu vào lịch sử."
+                    ) {
+                        Toggle("", isOn: $appSettings.ignoreConcealedClipboardItems)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
                     }
                 }
 

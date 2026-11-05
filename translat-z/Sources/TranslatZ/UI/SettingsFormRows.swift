@@ -59,10 +59,11 @@ struct ShortcutSettingRow: View {
     var icon: String?
     @Binding var text: String
     let shortcut: AppzShortcut?
+    var allowsClearing: Bool = false
 
     var body: some View {
         AppzSettingsRow(title: title, subtitle: subtitle, icon: icon) {
-            ShortcutCaptureField(shortcutText: $text)
+            ShortcutCaptureField(shortcutText: $text, allowsClearing: allowsClearing)
                 .frame(width: 140, height: 24)
         }
     }
