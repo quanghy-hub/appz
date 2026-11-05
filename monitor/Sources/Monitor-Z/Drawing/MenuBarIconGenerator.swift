@@ -1,12 +1,21 @@
 import AppKit
+import os
 
 enum MenuBarIconGenerator {
+    // F3: Static font avoids per-call allocation; nonisolated(unsafe) needed because NSFont is not Sendable
+    // but NSFont is immutable after creation and safe to share across threads.
+    private nonisolated(unsafe) static let defaultFont: NSFont = .monospacedSystemFont(ofSize: 9.5, weight: .semibold)
+    private static let nilContextLogger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "com.elegracer.monitor-z",
+        category: "MenuBarIconGenerator"
+    )
+
     // MARK: - Original Text Icon (Template)
 
     /// Generates a simple template image rendering text for the menu bar icon.
     static func generateIcon(
         text: String,
-        font: NSFont = .monospacedSystemFont(ofSize: 9.5, weight: .semibold)
+        font: NSFont = MenuBarIconGenerator.defaultFont
     ) -> NSImage {
         let style = NSMutableParagraphStyle()
         style.alignment = .center
@@ -80,7 +89,9 @@ enum MenuBarIconGenerator {
                 height: fillHeight
             )
 
-            // Color based on usage level
+            // F2 NOTE: HIGH-usage thresholds intentionally different from BatteryBarRenderer.
+            // CPU/RAM: >90% usage → red, >75% → orange (warn on overload).
+            // Battery uses low-level thresholds (≤10% red, ≤20% orange) in BatteryBarRenderer.
             let displayColor: NSColor = if clampedPercentage > 0.9 {
                 NSColor.systemRed
             } else if clampedPercentage > 0.75 {
@@ -113,7 +124,7 @@ enum MenuBarIconGenerator {
         cpuColor: NSColor,
         ramColor: NSColor,
         batteryColor: NSColor,
-        font: NSFont = .monospacedSystemFont(ofSize: 9.5, weight: .semibold)
+        font: NSFont = MenuBarIconGenerator.defaultFont
     ) -> NSImage {
         // If no bars shown, fall back to original text-only icon
         if !showCPU, !showRAM, !showBattery {
@@ -153,7 +164,12 @@ enum MenuBarIconGenerator {
 
         // Generate a single non-template image, but inside the draw handler we read the current appearance context!
         let image = NSImage(size: NSSize(width: totalWidth, height: menuBarHeight), flipped: false) { rect in
-            guard let context = NSGraphicsContext.current?.cgContext else { return true }
+            guard let context = NSGraphicsContext.current?.cgContext else {
+                // F3: Log once when no graphics context is available (AppKit convention: return true)
+                MenuBarIconGenerator.nilContextLogger
+                    .warning("generateCombinedIcon: NSGraphicsContext.current?.cgContext is nil; drawing skipped")
+                return true
+            }
 
             // Get the current drawing appearance context set by the system (menu bar)
             let menuBarAppearance = NSAppearance.currentDrawing()
