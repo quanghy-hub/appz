@@ -87,8 +87,6 @@ struct MenuBarIconGeneratorTests {
 
     // MARK: - Auto unit width test
 
-    // JOB-H: Icon with unit suffix ("999.9M\n999.9M") must be wider than without ("999.9\n999.9")
-    // because generateIcon uses text.size(withAttributes:) for dynamic width calculation.
     @Test("Auto-unit text icon is wider than plain-number icon of same magnitude")
     func autoUnitTextIconWiderThanPlainNumber() {
         let iconWithUnit = MenuBarIconGenerator.generateIcon(text: "999.9M\n999.9M")
@@ -102,23 +100,26 @@ struct MenuBarIconGeneratorTests {
     // MARK: - F1 Content tests via pixel sampling
 
     /// Renders an NSImage into a bitmap at exact pixel scale for sampling.
-    private func renderToBitmap(_ image: NSImage, scale: CGFloat = 1.0) -> NSBitmapImageRep {
+    /// J2e: uses try #require instead of force-unwraps.
+    private func renderToBitmap(_ image: NSImage, scale: CGFloat = 1.0) throws -> NSBitmapImageRep {
         let w = Int(image.size.width * scale)
         let h = Int(image.size.height * scale)
-        let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil,
-            pixelsWide: w,
-            pixelsHigh: h,
-            bitsPerSample: 8,
-            samplesPerPixel: 4,
-            hasAlpha: true,
-            isPlanar: false,
-            colorSpaceName: .calibratedRGB,
-            bytesPerRow: 0,
-            bitsPerPixel: 0
-        )!
+        let rep = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: w,
+                pixelsHigh: h,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .calibratedRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            )
+        )
         NSGraphicsContext.saveGraphicsState()
-        let ctx = NSGraphicsContext(bitmapImageRep: rep)!
+        let ctx = try #require(NSGraphicsContext(bitmapImageRep: rep))
         ctx.imageInterpolation = .none
         NSGraphicsContext.current = ctx
         // Black background so colors are legible
@@ -177,8 +178,7 @@ struct MenuBarIconGeneratorTests {
 
     // F1: CPU bar region has content when CPU=100%
     @Test("CPU bar region is non-empty at 100% usage")
-    func cpuBarNonEmptyAt100() {
-        // CPU bar is first bar slot (x=0..11), barSlotWidth=12, menuBarHeight=22
+    func cpuBarNonEmptyAt100() throws {
         let image = MenuBarIconGenerator.generateCombinedIcon(
             text: "",
             cpuUsage: 1.0,
@@ -192,16 +192,15 @@ struct MenuBarIconGeneratorTests {
             ramColor: .systemGreen,
             batteryColor: .systemGreen
         )
-        let rep = renderToBitmap(image)
+        let rep = try renderToBitmap(image)
         let imageH = rep.pixelsHigh
-        // CPU bar center column x≈6, full height
         let cpuBarHasContent = hasNonEmptyRegion(rep: rep, xRange: 3 ... 9, yRange: 0 ... (imageH - 1))
         #expect(cpuBarHasContent, "CPU bar region should have drawn content at 100% usage")
     }
 
     // F1: CPU bar differs at 0% vs 100% usage (at 100%: fill covers bar; at 0%: no fill)
     @Test("CPU bar fill region differs at 0% vs 100% usage")
-    func cpuBarDifferentFillAt0vs100() {
+    func cpuBarDifferentFillAt0vs100() throws {
         let image100 = MenuBarIconGenerator.generateCombinedIcon(
             text: "",
             cpuUsage: 1.0,
@@ -228,10 +227,9 @@ struct MenuBarIconGeneratorTests {
             ramColor: .systemGreen,
             batteryColor: .systemGreen
         )
-        let rep100 = renderToBitmap(image100)
-        let rep0 = renderToBitmap(image0)
+        let rep100 = try renderToBitmap(image100)
+        let rep0 = try renderToBitmap(image0)
         let imageH = rep100.pixelsHigh
-        // Top region of bar (high y in AppKit) should be more opaque at 100%
         let topRowY = max(0, imageH - 5)
         let avg100 = avgColor(rep: rep100, xRange: 3 ... 9, yRange: topRowY ... (imageH - 1))
         let avg0 = avgColor(rep: rep0, xRange: 3 ... 9, yRange: topRowY ... (imageH - 1))
@@ -240,8 +238,7 @@ struct MenuBarIconGeneratorTests {
 
     // F1: RAM bar region has content when RAM=100%
     @Test("RAM bar region is non-empty at 100% usage")
-    func ramBarNonEmptyAt100() {
-        // With showCPU=false, showRAM=true: RAM bar starts at x=0
+    func ramBarNonEmptyAt100() throws {
         let image = MenuBarIconGenerator.generateCombinedIcon(
             text: "",
             cpuUsage: 0.0,
@@ -255,7 +252,7 @@ struct MenuBarIconGeneratorTests {
             ramColor: .systemGreen,
             batteryColor: .systemGreen
         )
-        let rep = renderToBitmap(image)
+        let rep = try renderToBitmap(image)
         let imageH = rep.pixelsHigh
         let ramBarHasContent = hasNonEmptyRegion(rep: rep, xRange: 2 ... 9, yRange: 0 ... (imageH - 1))
         #expect(ramBarHasContent, "RAM bar should have drawn content at 100% usage")
@@ -263,7 +260,7 @@ struct MenuBarIconGeneratorTests {
 
     // F1: Text region is non-empty when text is non-empty
     @Test("Text region has content when menu text is non-empty")
-    func textRegionNonEmptyWithText() {
+    func textRegionNonEmptyWithText() throws {
         let image = MenuBarIconGenerator.generateCombinedIcon(
             text: "9.9",
             cpuUsage: 0.5,
@@ -277,10 +274,9 @@ struct MenuBarIconGeneratorTests {
             ramColor: .systemGreen,
             batteryColor: .systemGreen
         )
-        let rep = renderToBitmap(image, scale: 2.0)
+        let rep = try renderToBitmap(image, scale: 2.0)
         let imageW = rep.pixelsWide
         let imageH = rep.pixelsHigh
-        // Text is in right portion (after bar slots + gap); sample rightmost quarter
         let textStartX = imageW * 3 / 4
         let textHasContent = hasNonEmptyRegion(
             rep: rep,
@@ -311,10 +307,10 @@ struct MenuBarIconGeneratorTests {
         #expect(image.size.width > 0 && image.size.height > 0)
     }
 
-    // F1: CPU bar at 100% uses systemRed override (>0.9 threshold), not configured color
-    // Compare red channel vs blue channel: 100% → systemRed (r >> b); 50% with blue → blue (b >> r)
-    @Test("CPU bar at 100% uses systemRed override not configured color")
-    func cpuBarAt100UsesRedOverride() {
+    // J2e: CPU bar at 100% uses systemRed override (>0.9 threshold), not configured color.
+    // Assert: at 100% red is the dominant channel; at 0% and 50% the fills differ.
+    @Test("CPU bar at 100% uses systemRed override: red is dominant channel")
+    func cpuBarAt100UsesRedOverride() throws {
         let imageAt100 = MenuBarIconGenerator.generateCombinedIcon(
             text: "",
             cpuUsage: 1.0,
@@ -330,7 +326,20 @@ struct MenuBarIconGeneratorTests {
         )
         let imageAt50 = MenuBarIconGenerator.generateCombinedIcon(
             text: "",
-            cpuUsage: 0.5, // 50%: uses cpuColor (blue)
+            cpuUsage: 0.5,
+            ramUsage: 0.5,
+            batteryLevel: 0.5,
+            batteryIsCharging: false,
+            showCPU: true,
+            showRAM: false,
+            showBattery: false,
+            cpuColor: .systemBlue, // 50% → blue
+            ramColor: .systemGreen,
+            batteryColor: .systemGreen
+        )
+        let imageAt0 = MenuBarIconGenerator.generateCombinedIcon(
+            text: "",
+            cpuUsage: 0.0,
             ramUsage: 0.5,
             batteryLevel: 0.5,
             batteryIsCharging: false,
@@ -341,19 +350,28 @@ struct MenuBarIconGeneratorTests {
             ramColor: .systemGreen,
             batteryColor: .systemGreen
         )
-        let rep100 = renderToBitmap(imageAt100)
-        let rep50 = renderToBitmap(imageAt50)
+        let rep100 = try renderToBitmap(imageAt100)
+        let rep50 = try renderToBitmap(imageAt50)
+        let rep0 = try renderToBitmap(imageAt0)
         let imageH = rep100.pixelsHigh
-        // Sample center of bar region
-        let avg100 = avgColor(rep: rep100, xRange: 3 ... 9, yRange: (imageH / 4) ... (imageH * 3 / 4))
-        let avg50 = avgColor(rep: rep50, xRange: 3 ... 9, yRange: (imageH / 4) ... (imageH * 3 / 4))
-        // At 100% with red override: r > b
-        // At 50% with blue color: b >= r
-        // Tolerance: colors blend with background
-        let epsilon: CGFloat = 0.15
-        #expect(avg100.r > avg100.b - epsilon,
-                "At 100% CPU (red override), r should not be dominated by b (r:\(avg100.r) b:\(avg100.b))")
-        #expect(avg50.b > avg50.r - epsilon || avg50.a < 0.1,
-                "At 50% CPU (blue config), b channel expected (b:\(avg50.b) r:\(avg50.r))")
+        let xRange = 3 ... 9
+        let yRange = (imageH / 4) ... (imageH * 3 / 4)
+        let avg100 = avgColor(rep: rep100, xRange: xRange, yRange: yRange)
+        let avg50 = avgColor(rep: rep50, xRange: xRange, yRange: yRange)
+        let avg0 = avgColor(rep: rep0, xRange: xRange, yRange: yRange)
+
+        // J2e: At 100% with red override: r is dominant channel (r > b and r > g)
+        #expect(avg100.r > avg100.b,
+                "At 100% CPU (red override), r should dominate b (r:\(avg100.r) b:\(avg100.b))")
+        #expect(avg100.r > avg100.g,
+                "At 100% CPU (red override), r should dominate g (r:\(avg100.r) g:\(avg100.g))")
+
+        // J2e: 0%, 50%, 100% fills should differ from each other
+        // At 50% the fill covers half the bar (blue), so b should be elevated vs 0%
+        #expect(avg50.a >= avg0.a,
+                "At 50% the bar fill should be at least as opaque as at 0% (50:\(avg50.a) 0:\(avg0.a))")
+        // At 100% (red) vs 50% (blue): 100% has more r
+        #expect(avg100.r >= avg50.r - 0.05,
+                "100% (red) should have at least as much r as 50% (blue) (100:\(avg100.r) 50:\(avg50.r))")
     }
 }

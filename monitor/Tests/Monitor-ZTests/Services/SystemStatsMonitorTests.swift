@@ -35,9 +35,11 @@ func makeMachCPUBuffer(cpus: [CPUSample]) -> processor_info_array_t? {
 }
 
 /// Fake CPU info provider that returns canned tick samples sequentially.
-final class FakeCPUInfoProvider: CPUInfoProviding {
+/// `callIndex` is protected by a lock so it is safe to mutate from actor context (Swift 6).
+final class FakeCPUInfoProvider: CPUInfoProviding, @unchecked Sendable {
     private let samples: [[CPUSample]]
-    private var callIndex = 0
+    private var _callIndex = 0
+    private let lock = NSLock()
     private let shouldFail: Bool
 
     init(samples: [[CPUSample]], fail: Bool = false) {
@@ -54,8 +56,12 @@ final class FakeCPUInfoProvider: CPUInfoProviding {
         if shouldFail {
             return KERN_FAILURE
         }
-        let cpus = samples[min(callIndex, samples.count - 1)]
-        callIndex += 1
+        let idx = lock.withLock { () -> Int in
+            let i = _callIndex
+            _callIndex += 1
+            return i
+        }
+        let cpus = samples[min(idx, samples.count - 1)]
         guard let buf = makeMachCPUBuffer(cpus: cpus) else { return KERN_FAILURE }
         let stateCount = Int(CPU_STATE_MAX)
         numCPUs = natural_t(cpus.count)
@@ -91,6 +97,21 @@ final class FakeMemStatsProvider: MemStatsProviding {
         stats.wire_count = wired
         stats.compressor_page_count = compressed
         return KERN_SUCCESS
+    }
+}
+
+/// Fake page-size provider for testing host_page_size error handling.
+final class FakePageSizeProvider: PageSizeProviding {
+    private let pageSize: vm_size_t
+    private let result: kern_return_t
+
+    init(pageSize: vm_size_t = 4096, result: kern_return_t = KERN_SUCCESS) {
+        self.pageSize = pageSize
+        self.result = result
+    }
+
+    func getPageSize(host _: host_t) -> (vm_size_t, kern_return_t) {
+        (pageSize, result)
     }
 }
 
@@ -161,7 +182,7 @@ struct SystemStatsMonitorTests {
         #expect(usage == 0.0)
     }
 
-    // MARK: - RAM Tests (E4)
+    // MARK: - RAM Tests (E4 / J2b)
 
     @Test("RAM returns 0 when provider fails")
     func ramProviderFailureReturnsZero() async {
@@ -171,19 +192,47 @@ struct SystemStatsMonitorTests {
         #expect(ram == 0.0)
     }
 
-    @Test("RAM usage is in [0, 1] with canned page counts")
-    func ramUsageInRange() async {
-        let provider = FakeMemStatsProvider(active: 100, wired: 50, compressed: 50)
-        let monitor = SystemStatsMonitor(memStatsProvider: provider)
+    @Test("RAM returns 0 when host_page_size fails (kern_return_t checked)")
+    func ramPageSizeFailureReturnsZero() async {
+        let memProvider = FakeMemStatsProvider(active: 100, wired: 50, compressed: 50)
+        let psProvider = FakePageSizeProvider(pageSize: 0, result: KERN_FAILURE)
+        let monitor = SystemStatsMonitor(memStatsProvider: memProvider, pageSizeProvider: psProvider)
+        let ram = await monitor.getRAMUsage()
+        // host_page_size failed -> safe return 0
+        #expect(ram == 0.0)
+    }
+
+    @Test("RAM returns 0 when host_page_size returns 0 size with success")
+    func ramPageSizeZeroReturnsZero() async {
+        let memProvider = FakeMemStatsProvider(active: 100, wired: 50, compressed: 50)
+        let psProvider = FakePageSizeProvider(pageSize: 0, result: KERN_SUCCESS)
+        let monitor = SystemStatsMonitor(memStatsProvider: memProvider, pageSizeProvider: psProvider)
+        let ram = await monitor.getRAMUsage()
+        #expect(ram == 0.0)
+    }
+
+    @Test("RAM usage produces exact ratio for canned page counts and canned physical memory")
+    func ramUsageExactRatio() async {
+        // active=100, wired=50, compressed=50, pageSize=4096:
+        // usedMemory = (100 + 50 + 50) * 4096 = 200 * 4096 = 819_200 bytes.
+        // With canned physical memory = 1_000_000 bytes:
+        // usage = 819_200 / 1_000_000 = 0.8192 exactly.
+        let memProvider = FakeMemStatsProvider(active: 100, wired: 50, compressed: 50)
+        let psProvider = FakePageSizeProvider(pageSize: 4096, result: KERN_SUCCESS)
+        let monitor = SystemStatsMonitor(
+            memStatsProvider: memProvider,
+            pageSizeProvider: psProvider,
+            totalRAM: 1_000_000
+        )
         let usage = await monitor.getRAMUsage()
-        #expect(usage >= 0.0)
-        #expect(usage <= 1.0)
+        #expect(abs(usage - 0.8192) < 1e-9, "RAM usage should exactly equal 0.8192 (got \(usage))")
     }
 
     @Test("RAM usage is 0 when all page counts are 0")
     func ramUsageZeroPages() async {
         let provider = FakeMemStatsProvider(active: 0, wired: 0, compressed: 0)
-        let monitor = SystemStatsMonitor(memStatsProvider: provider)
+        let psProvider = FakePageSizeProvider(pageSize: 4096, result: KERN_SUCCESS)
+        let monitor = SystemStatsMonitor(memStatsProvider: provider, pageSizeProvider: psProvider)
         let usage = await monitor.getRAMUsage()
         #expect(usage == 0.0)
     }

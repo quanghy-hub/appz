@@ -14,6 +14,8 @@ final class AppIconCache {
     }
 
     private var cache: [Key: NSImage] = [:]
+    /// Tracks insertion order so we can evict the oldest half on overflow.
+    private var insertionOrder: [Key] = []
     private let maxSize: Int
 
     /// Injectable loader closure; production default uses NSRunningApplication + NSWorkspace.
@@ -47,16 +49,23 @@ final class AppIconCache {
             return cached
         }
         guard let image = loader(processID, bundleIdentifier) else { return nil }
-        // Evict oldest entry when at capacity (simple FIFO via re-creation)
+        // Evict the oldest half when at capacity so recent entries still hit.
         if cache.count >= maxSize {
-            cache.removeAll()
+            let evictCount = maxSize / 2
+            let toEvict = insertionOrder.prefix(evictCount)
+            for oldKey in toEvict {
+                cache.removeValue(forKey: oldKey)
+            }
+            insertionOrder.removeFirst(evictCount)
         }
         cache[key] = image
+        insertionOrder.append(key)
         return image
     }
 
     /// Remove all cached entries (e.g. on audio session refresh).
     func evictAll() {
         cache.removeAll()
+        insertionOrder.removeAll()
     }
 }

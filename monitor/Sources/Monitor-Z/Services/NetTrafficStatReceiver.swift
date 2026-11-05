@@ -20,8 +20,15 @@ actor NetTrafficStatReceiver {
     /// Test doubles return canned [(name, flags, inBytes, outBytes)] snapshots.
     private let scan: @Sendable () -> [IfaceSnapshot]
 
-    init(scan: (@Sendable () -> [IfaceSnapshot])? = nil) {
+    /// Injectable clock. Default uses `Date()`. Tests pass a fake advancing clock.
+    private let now: @Sendable () -> Date
+
+    init(
+        scan: (@Sendable () -> [IfaceSnapshot])? = nil,
+        now: (@Sendable () -> Date)? = nil
+    ) {
         self.scan = scan ?? NetTrafficStatReceiver.realScan
+        self.now = now ?? { Date() }
     }
 
     func reset() {
@@ -38,7 +45,7 @@ actor NetTrafficStatReceiver {
 
     private func updateStats() -> [String: NetTrafficStat]? {
         let snapshots = scan()
-        let now = Date()
+        let currentTime = now()
         var seenInterfaces = Set<String>()
 
         for iface in snapshots {
@@ -56,7 +63,7 @@ actor NetTrafficStatReceiver {
             let currentOBytes = iface.outBytes
 
             if stat.hasPrevious, let lastTime = stat.lastTime, (flags & IFF_UP) != 0 {
-                let elapsed = now.timeIntervalSince(lastTime)
+                let elapsed = currentTime.timeIntervalSince(lastTime)
                 stat.deltaTimeSec = elapsed
 
                 // Handles counter overflow (UInt32 wrap-around) correctly: +1 accounts for 0
@@ -81,7 +88,7 @@ actor NetTrafficStatReceiver {
                     stat.outBytesPerSec = 0.0
                     stat.lastInBytes = currentIBytes
                     stat.lastOutBytes = currentOBytes
-                    stat.lastTime = now
+                    stat.lastTime = currentTime
                     stats[name] = stat
                     continue
                 }
@@ -109,7 +116,7 @@ actor NetTrafficStatReceiver {
 
             stat.lastInBytes = currentIBytes
             stat.lastOutBytes = currentOBytes
-            stat.lastTime = now
+            stat.lastTime = currentTime
 
             stats[name] = stat
         }

@@ -1,5 +1,14 @@
 import SwiftUI
 
+// MARK: - Volume formatting (internal so tests can reach it)
+
+/// Converts a volume scalar to an integer percentage.
+/// Uses `.rounded()` so 0.994 → 99, 0.995 → 100; NaN/negative → 0.
+func mixerVolumePercent(_ volume: Double) -> Int {
+    guard volume.isFinite, volume >= 0 else { return 0 }
+    return Int((volume * 100).rounded())
+}
+
 struct AudioMixerSectionView: View {
     @EnvironmentObject var audioMixerVM: AudioMixerViewModel
 
@@ -118,10 +127,9 @@ private struct AudioMixerRow: View {
         .frame(height: Self.height)
     }
 
-    /// G6: Pure function; uses rounded() so 0.994 -> 99, 0.995 -> 100; NaN/negative -> 0.
+    /// G6: delegates to internal free function.
     static func volumePercent(_ volume: Double) -> Int {
-        guard volume.isFinite, volume >= 0 else { return 0 }
-        return Int((volume * 100).rounded())
+        mixerVolumePercent(volume)
     }
 }
 

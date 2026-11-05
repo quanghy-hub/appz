@@ -48,6 +48,20 @@ struct SystemMemStatsProvider: MemStatsProviding {
     }
 }
 
+/// Protocol for injecting page-size retrieval in tests.
+protocol PageSizeProviding {
+    /// Returns `(pageSize, kern_return_t)`.
+    func getPageSize(host: host_t) -> (vm_size_t, kern_return_t)
+}
+
+struct SystemPageSizeProvider: PageSizeProviding {
+    func getPageSize(host: host_t) -> (vm_size_t, kern_return_t) {
+        var ps: vm_size_t = 0
+        let kr = host_page_size(host, &ps)
+        return (ps, kr)
+    }
+}
+
 /// Actor providing CPU, RAM, and battery statistics using Darwin/Mach kernel APIs.
 /// CPU usage is computed as a delta between successive polling calls.
 /// Properly deallocates Mach kernel pointers (processor_info_array_t) to prevent memory leaks.
@@ -62,12 +76,12 @@ actor SystemStatsMonitor {
 
     private let cpuInfoProvider: any CPUInfoProviding
     private let memStatsProvider: any MemStatsProviding
+    private let pageSizeProvider: any PageSizeProviding
 
     // MARK: - RAM
 
-    /// Total physical RAM in bytes, resolved once at initialization.
-    /// Using a stored constant avoids lazy var actor-isolation issues under Swift 6.
-    private let totalRAM: UInt64 = {
+    /// Total physical RAM in bytes, resolved once at initialization (or injected for testing).
+    private static func realTotalRAM() -> UInt64 {
         var size: size_t = MemoryLayout<UInt64>.size
         var memsize: UInt64 = 0
         let result = sysctlbyname("hw.memsize", &memsize, &size, nil, 0)
@@ -75,16 +89,22 @@ actor SystemStatsMonitor {
             logger.warning("SystemStatsMonitor: sysctl hw.memsize failed with \(result)")
         }
         return memsize
-    }()
+    }
+
+    private let totalRAM: UInt64
 
     // MARK: - Init
 
     init(
         cpuInfoProvider: (any CPUInfoProviding)? = nil,
-        memStatsProvider: (any MemStatsProviding)? = nil
+        memStatsProvider: (any MemStatsProviding)? = nil,
+        pageSizeProvider: (any PageSizeProviding)? = nil,
+        totalRAM: UInt64? = nil
     ) {
         self.cpuInfoProvider = cpuInfoProvider ?? SystemCPUInfoProvider()
         self.memStatsProvider = memStatsProvider ?? SystemMemStatsProvider()
+        self.pageSizeProvider = pageSizeProvider ?? SystemPageSizeProvider()
+        self.totalRAM = totalRAM ?? SystemStatsMonitor.realTotalRAM()
     }
 
     // MARK: - CPU Usage (0.0 - 1.0)
@@ -174,8 +194,11 @@ actor SystemStatsMonitor {
             return 0.0
         }
 
-        var pageSize: vm_size_t = 0
-        host_page_size(mach_host_self(), &pageSize)
+        let (pageSize, pageSizeResult) = pageSizeProvider.getPageSize(host: mach_host_self())
+        guard pageSizeResult == KERN_SUCCESS, pageSize > 0 else {
+            logger.warning("SystemStatsMonitor: host_page_size failed or returned 0 (\(pageSizeResult))")
+            return 0.0
+        }
         let pageSizeUInt64 = UInt64(pageSize)
 
         let activeMemory = UInt64(vmStats.active_count) * pageSizeUInt64

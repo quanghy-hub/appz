@@ -28,7 +28,7 @@ struct AudioSessionCatalogBrowserTabTests {
     func setVolumeRunsOneScript() async {
         let suite = "test-B3-\(UUID())"
         let store = makeStore(suite: suite)
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
 
         let scanLine = tabLine(window: 1, tab: 2, pid: "1234", title: "Music")
         let engine = ProcessVolumeEngine()
@@ -79,7 +79,7 @@ struct AudioSessionCatalogBrowserTabTests {
     func setVolumeUnknownTabNoCrash() async {
         let suite = "test-B3b-\(UUID())"
         let store = makeStore(suite: suite)
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
 
         let engine = ProcessVolumeEngine()
         let controller = MockBrowserAudioController(tabLines: [])
