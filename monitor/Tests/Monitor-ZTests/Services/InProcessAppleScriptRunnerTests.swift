@@ -31,39 +31,30 @@ struct InProcessAppleScriptRunnerTests {
     func executorMaxConcurrencyIsOne() async {
         let executor = AppleScriptSerialExecutor()
         let counter = ConcurrencyCounter()
+        let releaseGate = DispatchSemaphore(value: 0)
 
         await withTaskGroup(of: Void.self) { group in
             for _ in 0 ..< 8 {
                 group.addTask {
                     _ = try? executor.execute {
                         counter.enter()
-                        Thread.sleep(forTimeInterval: 0.005)
+                        releaseGate.wait()
                         counter.leave()
                         return 1
                     }
                 }
             }
-        }
-
-        #expect(counter.maxObserved <= 1)
-        #expect(counter.totalCalls == 8)
-    }
-
-    // MARK: - Serial execution
-
-    @Test("Max concurrency is 1 with 8 concurrent callers", .timeLimit(.minutes(1)))
-    func maxConcurrencyIsOne() async {
-        // Use a counting runner that tracks concurrent calls.
-        let counter = ConcurrencyCounter()
-        let runner = CountingRunner(counter: counter)
-
-        await withTaskGroup(of: String?.self) { group in
-            for i in 0 ..< 8 {
-                group.addTask {
-                    try? runner.run(script: "task-\(i)")
+            // For each of the 8 callers, verify it enters alone, then release it.
+            for index in 0 ..< 8 {
+                // totalCalls identifies WHICH caller is inside, so a previous caller that is still leaving cannot be
+                // mistaken for the next one.
+                let entered = await TestHelpers.eventually(timeout: 2.0) {
+                    counter.totalCalls == index + 1 && counter.currentActive == 1
                 }
+                #expect(entered, "Caller must enter executor")
+                #expect(counter.currentActive == 1)
+                releaseGate.signal()
             }
-            for await _ in group {}
         }
 
         #expect(counter.maxObserved <= 1)
@@ -72,30 +63,31 @@ struct InProcessAppleScriptRunnerTests {
 
     @Test("Each caller receives its own result", .timeLimit(.minutes(1)))
     func eachCallerGetsOwnResult() async {
-        let runner = EchoRunner()
+        let executor = AppleScriptSerialExecutor()
 
-        let results = await withTaskGroup(of: String.self) { group in
+        let results = await withTaskGroup(of: (Int, String).self) { group in
             for i in 0 ..< 8 {
                 let idx = i
                 group.addTask {
-                    (try? runner.run(script: "result-\(idx)")) ?? ""
+                    let r = (try? executor.execute { "result-\(idx)" }) ?? ""
+                    return (idx, r)
                 }
             }
-            var out: [String] = []
-            for await r in group {
-                out.append(r)
+            var out: [(Int, String)] = []
+            for await pair in group {
+                out.append(pair)
             }
             return out
         }
 
-        // Every result must be a non-empty "result-N" string – no mix-ups.
         #expect(results.count == 8)
-        for r in results {
-            #expect(r.hasPrefix("result-"))
+        // Every caller must receive exactly the script it submitted – no mix-ups.
+        for (idx, result) in results {
+            #expect(result == "result-\(idx)",
+                    "Caller \(idx) expected \"result-\(idx)\" but got \"\(result)\"")
         }
-        // All 8 distinct results must appear.
-        let unique = Set(results)
-        #expect(unique.count == 8)
+        let unique = Set(results.map(\.1))
+        #expect(unique.count == 8, "All 8 distinct results must appear")
     }
 }
 
@@ -106,6 +98,12 @@ private final class ConcurrencyCounter: @unchecked Sendable {
     private var active = 0
     private(set) var maxObserved = 0
     private(set) var totalCalls = 0
+
+    var currentActive: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return active
+    }
 
     func enter() {
         lock.lock()
@@ -121,40 +119,5 @@ private final class ConcurrencyCounter: @unchecked Sendable {
         lock.lock()
         active -= 1
         lock.unlock()
-    }
-}
-
-/// Wraps ConcurrencyCounter and uses the real serial executor from InProcessAppleScriptRunner
-/// by supplying itself as the AppleScriptRunning protocol via a thin wrapper that uses
-/// a shared AppleScriptSerialExecutorTestHarness.
-private final class CountingRunner: AppleScriptRunning, @unchecked Sendable {
-    private let counter: ConcurrencyCounter
-    private let lock = NSLock()
-
-    init(counter: ConcurrencyCounter) {
-        self.counter = counter
-    }
-
-    func run(script: String) throws -> String {
-        // Simulate serialisation by going through the serial queue directly:
-        // We use a dedicated serial DispatchQueue (the same mechanism InProcessAppleScriptRunner uses).
-        Self.serialQueue.sync {
-            self.counter.enter()
-            // Brief sleep so overlapping tasks can be detected if the queue were concurrent.
-            Thread.sleep(forTimeInterval: 0.005)
-            self.counter.leave()
-        }
-        return script
-    }
-
-    private static let serialQueue = DispatchQueue(
-        label: "test.applescript.serial",
-        qos: .userInitiated
-    )
-}
-
-private final class EchoRunner: AppleScriptRunning, @unchecked Sendable {
-    func run(script: String) throws -> String {
-        script
     }
 }

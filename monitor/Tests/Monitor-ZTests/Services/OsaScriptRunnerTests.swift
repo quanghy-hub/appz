@@ -55,7 +55,8 @@ struct OsaScriptRunnerTests {
     // MARK: - Timeout
 
     @Test("Timeout terminates child process and throws", .timeLimit(.minutes(1)))
-    func timeoutKillsChild() throws {
+    func timeoutKillsChild() async throws {
+        let uniqueDuration = "10.\(Int.random(in: 100_000 ... 999_999))"
         let runner = OsaScriptRunner(
             executableURL: URL(fileURLWithPath: "/bin/sleep"),
             extraArguments: [],
@@ -63,15 +64,30 @@ struct OsaScriptRunnerTests {
         )
         var caught: Error?
         do {
-            _ = try runner.run(script: "10")
+            _ = try runner.run(script: uniqueDuration)
         } catch {
             caught = error
         }
         #expect(caught != nil)
         let nsErr = caught as? NSError
         #expect(nsErr?.code == -1)
+        #expect(nsErr?.domain == "OsaScriptRunner")
         let desc = nsErr?.localizedDescription ?? ""
         #expect(desc.contains("timed out"))
+
+        // After throwing, the child process (/bin/sleep <uniqueDuration>) must have been terminated;
+        // verify by confirming no process with that unique argument lingers.
+        let isGone = await TestHelpers.eventually(timeout: 2.0) {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/bin/sh")
+            proc.arguments = ["-c", "ps -eo args | grep -v grep | grep 'sleep \(uniqueDuration)'"]
+            let pipe = Pipe()
+            proc.standardOutput = pipe
+            try? proc.run()
+            proc.waitUntilExit()
+            return proc.terminationStatus != 0
+        }
+        #expect(isGone, "The child process /bin/sleep must be terminated and gone")
     }
 
     // MARK: - Missing executable

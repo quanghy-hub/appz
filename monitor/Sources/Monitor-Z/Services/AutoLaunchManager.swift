@@ -24,10 +24,4 @@ final class AutoLaunchManager: AutoLaunchManaging {
     func setEnabled(_ enabled: Bool) throws {
         try LaunchAtLoginManager.setAppServiceEnabled(enabled)
     }
-
-    /// Legacy setter for @AppStorage didSet; logs but does not throw (UI binding compatibility)
-    var isEnabledSetter: Bool {
-        get { isEnabled }
-        set { try? setEnabled(newValue) }
-    }
 }

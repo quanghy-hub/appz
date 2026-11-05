@@ -113,7 +113,7 @@ final class MusicBlockerService {
     ) {
         self.workspace = workspace
         self.playKeyMonitor = playKeyMonitor ?? MediaPlayKeyMonitor()
-        self.graceDelayNanoseconds = graceDelayNanoseconds
+        self.graceDelayNanoseconds = max(0, graceDelayNanoseconds)
         self.playKeyMonitor.onPlayPressed = { [weak self] in
             Task { @MainActor in self?.handlePlayKeyPress() }
         }
@@ -177,7 +177,8 @@ final class MusicBlockerService {
 
     @objc private func applicationDidLaunch(_ notification: Notification) {
         guard isEnabled,
-              let application = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+              let application = notification
+                  .userInfo?[NSWorkspace.applicationUserInfoKey] as? (any RunningApplicationProtocol),
               isBlockedApplication(application)
         else {
             return
@@ -263,7 +264,7 @@ final class MusicBlockerService {
             }
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.activates = true
-            workspace.openApplication(at: replacement.url, configuration: configuration) { [weak self] _, error in
+            workspace.openApplication(at: resolvedURL, configuration: configuration) { [weak self] _, error in
                 Task { @MainActor in
                     self?.handleLaunchCompletion(error)
                 }

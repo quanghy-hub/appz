@@ -98,12 +98,8 @@ struct MusicBlockerServiceTests {
         let service = makeService(workspace: workspace, monitor: monitor)
         service.setEnabled(true)
 
-        // Yield to let the zero-delay Task run to completion on the main actor
-        for _ in 0 ..< 10 {
-            await Task.yield()
-        }
-
-        #expect(stubApp.forceTerminateCalled, "forceTerminate() should have been called after grace period")
+        let called = await TestHelpers.eventually { @MainActor in stubApp.forceTerminateCalled }
+        #expect(called, "forceTerminate() should have been called after grace period")
     }
 
     // MARK: - D7: does not block same pid twice (pendingProcessIdentifiers)
@@ -154,19 +150,14 @@ struct MusicBlockerServiceTests {
         // Simulate a Play key press (onPlayPressed schedules a Task { @MainActor })
         monitor.simulatePlayPress()
 
-        // Yield to let the scheduled Task run
-        for _ in 0 ..< 10 {
-            await Task.yield()
-        }
-
-        #expect(workspace.openApplicationCalled, "openApplication should have been called for the replacement")
+        let launched = await TestHelpers.eventually { @MainActor in workspace.openApplicationCalled }
+        #expect(launched, "openApplication should have been called for the replacement")
 
         // Try again immediately — should be blocked by 2s window
         workspace.openApplicationCalled = false
         monitor.simulatePlayPress()
-        for _ in 0 ..< 10 {
-            await Task.yield()
-        }
+        // Deterministic drain: await a MainActor task so scheduled play key handler completes
+        await Task { @MainActor in }.value
         #expect(!workspace.openApplicationCalled, "Should not launch replacement again within 2s window")
     }
 
@@ -196,36 +187,29 @@ struct MusicBlockerServiceTests {
 
         // Trigger a launch via play key (onPlayPressed schedules Task { @MainActor })
         monitor.simulatePlayPress()
-        for _ in 0 ..< 10 {
-            await Task.yield()
-        }
-
-        #expect(workspace.openApplicationCalled, "openApplication should be called on play key press")
+        let launched1 = await TestHelpers.eventually { @MainActor in workspace.openApplicationCalled }
+        #expect(launched1, "openApplication should be called on play key press")
 
         // Simulate a launch failure via the completion handler
         let error = NSError(domain: "test", code: 1, userInfo: nil)
         workspace.openApplicationCompletion?(nil, error)
         // The completion handler schedules Task { @MainActor in handleLaunchCompletion }
-        for _ in 0 ..< 10 {
-            await Task.yield()
-        }
-
-        let gotFailure = events.contains {
-            if case .failed = $0 {
-                return true
+        let gotFailure = await TestHelpers.eventually { @MainActor in
+            events.contains {
+                if case .failed = $0 {
+                    return true
+                }
+                return false
             }
-            return false
         }
         #expect(gotFailure, "Should receive a .failed event on launch failure")
 
         // Now try again: since date was reset, another launch should proceed
         workspace.openApplicationCalled = false
         monitor.simulatePlayPress()
-        for _ in 0 ..< 10 {
-            await Task.yield()
-        }
+        let launched2 = await TestHelpers.eventually { @MainActor in workspace.openApplicationCalled }
         #expect(
-            workspace.openApplicationCalled,
+            launched2,
             "After failure, lastReplacementLaunchDate should be reset, allowing retry"
         )
     }
@@ -256,10 +240,8 @@ struct MusicBlockerServiceTests {
         // Simulate successful termination
         musicApp.isTerminated = true
 
-        // Let the zero-delay Tasks drain via Swift concurrency
-        for _ in 0 ..< 20 {
-            await Task.yield()
-        }
+        // Deterministic drain of pending tasks
+        await Task { @MainActor in }.value
 
         let hasBlockedAfterDisable = events.contains {
             if case .blocked = $0 {
@@ -284,13 +266,17 @@ struct MusicBlockerServiceTests {
 
         service.setEnabled(true)
 
-        let hasFailure = events.contains { event in
-            if case .failed = event {
+        let failEvent = events.first {
+            if case .failed = $0 {
                 return true
             }
             return false
         }
-        #expect(hasFailure, "Should emit .failed event when key monitor fails to start")
+        #expect(failEvent != nil, "Should emit .failed event when key monitor fails to start")
+        if case let .failed(msg) = failEvent {
+            #expect(msg.lowercased().contains("play key") || msg.lowercased().contains("monitor"),
+                    "Failure message should mention the play key monitor; got: \(msg)")
+        }
     }
 
     // MARK: - D1: cleanup stops service fully
@@ -360,28 +346,25 @@ struct MusicBlockerServiceTests {
         let monitor = FakePlayKeyMonitor()
         let service = makeService(workspace: workspace, monitor: monitor)
 
+        var events: [MusicBlockerService.Event] = []
+        service.onEvent = { events.append($0) }
+
         service.updateReplacement("https://music.apple.com")
         service.setEnabled(true)
 
         // Trigger play key
         monitor.simulatePlayPress()
-        for _ in 0 ..< 10 {
-            await Task.yield()
-        }
-
-        // workspace.open should have been called (stubbedOpenResult = true)
-        // We can't directly observe open() calls, but can confirm no failure event
-        // and the replacement is set as website kind
-        let hasFailure = {
-            var captured: [MusicBlockerService.Event] = []
-            return captured.contains {
-                if case .failed = $0 {
-                    return true
-                }
-                return false
+        let opened = await TestHelpers.eventually { @MainActor in workspace.openedURL != nil }
+        #expect(opened, "workspace.open(_:) should have been called for the website replacement")
+        #expect(workspace.openedURL?.absoluteString == "https://music.apple.com",
+                "Opened URL must match the replacement URL; got: \(workspace.openedURL?.absoluteString ?? "nil")")
+        let hasFailure = events.contains {
+            if case .failed = $0 {
+                return true
             }
-        }()
-        #expect(!hasFailure)
+            return false
+        }
+        #expect(!hasFailure, "No failure event should be emitted for a successful website open")
     }
 
     // MARK: - Website replacement failure emits failed event
@@ -400,15 +383,13 @@ struct MusicBlockerServiceTests {
         service.setEnabled(true)
 
         monitor.simulatePlayPress()
-        for _ in 0 ..< 10 {
-            await Task.yield()
-        }
-
-        let hasFailure = events.contains {
-            if case .failed = $0 {
-                return true
+        let hasFailure = await TestHelpers.eventually { @MainActor in
+            events.contains {
+                if case .failed = $0 {
+                    return true
+                }
+                return false
             }
-            return false
         }
         #expect(hasFailure, "Failed workspace.open should emit .failed event")
     }
@@ -438,6 +419,150 @@ struct MusicBlockerServiceTests {
         service.setEnabled(true)
 
         #expect(musicApp.terminateCalled)
+    }
+
+    // MARK: - J1c: applicationDidLaunch notification path with fake RunningApplicationProtocol
+
+    @Test("Notification path blocks Music bundle ID via fake RunningApplicationProtocol")
+    func notificationPathBlocksMusicBundleID() {
+        let workspace = FakeWorkspace()
+        let monitor = FakePlayKeyMonitor()
+        let service = makeService(workspace: workspace, monitor: monitor)
+        service.setEnabled(true)
+
+        let musicApp = FakeRunningApplication(
+            pid: 300,
+            bundleIdentifier: "com.apple.Music",
+            localizedName: "Music"
+        )
+        // Post a notification carrying the fake RunningApplicationProtocol object directly.
+        workspace.simulateLaunch(fake: musicApp)
+        #expect(musicApp.terminateCalled, "Music app arriving via notification must be blocked")
+    }
+
+    @Test("Notification path blocks iTunes bundle ID via fake RunningApplicationProtocol")
+    func notificationPathBlocksiTunesBundleID() {
+        let workspace = FakeWorkspace()
+        let monitor = FakePlayKeyMonitor()
+        let service = makeService(workspace: workspace, monitor: monitor)
+        service.setEnabled(true)
+
+        let itunesApp = FakeRunningApplication(
+            pid: 301,
+            bundleIdentifier: "com.apple.iTunes",
+            localizedName: "iTunes"
+        )
+        workspace.simulateLaunch(fake: itunesApp)
+        #expect(itunesApp.terminateCalled, "iTunes app arriving via notification must be blocked")
+    }
+
+    @Test("Notification path ignores non-music apps")
+    func notificationPathIgnoresNonMusicApp() {
+        let workspace = FakeWorkspace()
+        let monitor = FakePlayKeyMonitor()
+        let service = makeService(workspace: workspace, monitor: monitor)
+        service.setEnabled(true)
+
+        let safariApp = FakeRunningApplication(
+            pid: 302,
+            bundleIdentifier: "com.apple.Safari",
+            localizedName: "Safari"
+        )
+        workspace.simulateLaunch(fake: safariApp)
+        #expect(!safariApp.terminateCalled, "Non-music apps arriving via notification must not be blocked")
+    }
+
+    @Test("Notification path ignores app when service is disabled")
+    func notificationPathIgnoresWhenDisabled() {
+        let workspace = FakeWorkspace()
+        let monitor = FakePlayKeyMonitor()
+        let service = makeService(workspace: workspace, monitor: monitor)
+        // Service is never enabled
+        service.setEnabled(false)
+
+        let musicApp = FakeRunningApplication(
+            pid: 303,
+            bundleIdentifier: "com.apple.Music",
+            localizedName: "Music"
+        )
+        workspace.simulateLaunch(fake: musicApp)
+        #expect(!musicApp.terminateCalled, "Disabled service must not block apps from notification")
+    }
+
+    // MARK: - J1d: Replacement app launched with resolved (symlink-free) URL
+
+    @Test("Replacement app launched with resolved symlink URL")
+    func replacementLaunchedWithResolvedURL() async throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MBSTests-J1d-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+
+        // Create the real .app bundle
+        let realApp = try makeFakeAppBundle(
+            name: "RealApp",
+            bundleIdentifier: "com.test.realapp",
+            inside: tmp
+        )
+        // Create a symlink pointing to the real app
+        let symlinkURL = tmp.appendingPathComponent("LinkApp.app")
+        try FileManager.default.createSymbolicLink(at: symlinkURL, withDestinationURL: realApp)
+
+        let workspace = FakeWorkspace()
+        let monitor = FakePlayKeyMonitor()
+        let service = makeService(workspace: workspace, monitor: monitor)
+        service.updateReplacement(symlinkURL.path)
+        service.setEnabled(true)
+
+        monitor.simulatePlayPress()
+        let launched = await TestHelpers.eventually { @MainActor in workspace.openApplicationCalled }
+        #expect(launched, "openApplication should be called after play key press with symlink replacement")
+
+        #expect(
+            workspace.openApplicationURL?.standardizedFileURL.path == realApp.standardizedFileURL.path,
+            "openApplication must receive the resolved (symlink-free) URL; got: \(workspace.openApplicationURL?.path ?? "nil")"
+        )
+        #expect(
+            workspace.openApplicationURL?.standardizedFileURL.path != symlinkURL.standardizedFileURL.path,
+            "openApplication must NOT receive the symlink URL"
+        )
+    }
+
+    // MARK: - J1e: graceDelayNanoseconds clamped to 0 when negative
+
+    @Test("Negative graceDelayNanoseconds is clamped to 0")
+    func negativeGraceDelayClampedToZero() async {
+        let workspace = FakeWorkspace()
+        let monitor = FakePlayKeyMonitor()
+
+        // Create service with negative grace delay
+        let service = MusicBlockerService(
+            workspace: workspace,
+            playKeyMonitor: monitor,
+            graceDelayNanoseconds: -1_000_000
+        )
+
+        let stubApp = FakeRunningApplication(
+            pid: 400,
+            bundleIdentifier: "com.apple.Music",
+            localizedName: "Music"
+        )
+        stubApp.terminatesOnTerminate = true
+        workspace.stubbedRunningApplications = [stubApp]
+
+        var events: [MusicBlockerService.Event] = []
+        service.onEvent = { events.append($0) }
+        // Should not crash with UInt64 overflow from negative value
+        service.setEnabled(true)
+        let blocked = await TestHelpers.eventually { @MainActor in
+            events.contains {
+                if case .blocked = $0 {
+                    return true
+                }
+                return false
+            }
+        }
+        #expect(blocked, "Service with negative grace delay should still emit .blocked after clamping to 0")
     }
 
     // MARK: - Non-music app is not blocked

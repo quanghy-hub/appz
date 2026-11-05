@@ -10,6 +10,7 @@ final class FakeRunningApplication: RunningApplicationProtocol {
     let bundleIdentifier: String?
     let localizedName: String?
     var isTerminated: Bool = false
+    var terminatesOnTerminate: Bool = false
 
     private(set) var terminateCalled = false
     private(set) var forceTerminateCalled = false
@@ -23,6 +24,9 @@ final class FakeRunningApplication: RunningApplicationProtocol {
     @discardableResult
     func terminate() -> Bool {
         terminateCalled = true
+        if terminatesOnTerminate {
+            isTerminated = true
+        }
         return true
     }
 
@@ -48,6 +52,7 @@ final class FakeWorkspace: WorkspaceProtocol {
     var openApplicationURL: URL?
     var openApplicationCompletion: (@Sendable (NSRunningApplication?, Error?) -> Void)?
     var stubbedOpenResult: Bool = true
+    var openedURL: URL?
 
     func openApplication(
         at applicationURL: URL,
@@ -60,12 +65,22 @@ final class FakeWorkspace: WorkspaceProtocol {
     }
 
     @discardableResult
-    func open(_: URL) -> Bool {
-        stubbedOpenResult
+    func open(_ url: URL) -> Bool {
+        openedURL = url
+        return stubbedOpenResult
     }
 
-    /// Simulate an app launch notification for the given app.
+    /// Simulate an app launch notification using an `NSRunningApplication` (production path).
     func simulateLaunch(_ app: NSRunningApplication) {
+        notificationCenter.post(
+            name: NSWorkspace.didLaunchApplicationNotification,
+            object: nil,
+            userInfo: [NSWorkspace.applicationUserInfoKey: app]
+        )
+    }
+
+    /// Simulate an app launch notification using any `RunningApplicationProtocol` (test double path).
+    func simulateLaunch(fake app: any RunningApplicationProtocol) {
         notificationCenter.post(
             name: NSWorkspace.didLaunchApplicationNotification,
             object: nil,
