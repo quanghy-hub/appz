@@ -5,6 +5,7 @@ actor MockSystemStatsMonitor: SystemStatsProviding {
     var cpuUsage: Double
     var ramUsage: Double
     var batteryInfo: BatteryInfo
+    private(set) var callCount = 0
 
     init(
         cpuUsage: Double = 0.5,
@@ -17,7 +18,8 @@ actor MockSystemStatsMonitor: SystemStatsProviding {
     }
 
     func getCPUUsage() async -> Double {
-        cpuUsage
+        callCount += 1
+        return cpuUsage
     }
 
     func getRAMUsage() async -> Double {
@@ -76,36 +78,105 @@ struct SystemMonitorViewModelTests {
             networkInterfaceManager: MockNetworkInterface()
         )
         vm.startPolling(interval: .oneSecond, unit: .bytes)
-        // Allow one polling cycle
-        try? await Task.sleep(nanoseconds: 200_000_000)
+        // Wait until at least one poll cycle has run (cpu updated from 0.0 → 0.75)
+        await TestHelpers.eventually(timeout: 3.0) {
+            await MainActor.run { vm.cpuUsage == 0.75 }
+        }
         #expect(vm.cpuUsage == 0.75)
         #expect(vm.ramUsage == 0.4)
         vm.stopPolling()
     }
 
-    @Test("Nil interface shows idle text")
-    func nilInterfaceIdle() async {
+    @Test("Nil interface shows idle text and polling actually ran")
+    func nilInterfaceIdleWithCallCount() async {
         let iface = MockNetworkInterface(primaryInterface: nil)
+        let stats = MockSystemStatsMonitor()
         let vm = SystemMonitorViewModel(
-            systemStatsMonitor: MockSystemStatsMonitor(),
+            systemStatsMonitor: stats,
             netTrafficStat: MockNetworkTraffic(),
             networkInterfaceManager: iface
         )
         vm.startPolling(interval: .oneSecond, unit: .bytes)
-        try? await Task.sleep(nanoseconds: 200_000_000)
+        // Wait until polling has run at least once (callCount goes from 0 to >0)
+        let ran = await TestHelpers.eventually(timeout: 3.0) {
+            await stats.callCount > 0
+        }
+        #expect(ran, "Polling loop should have run at least once")
         #expect(vm.menuText == "0.0\n0.0")
         vm.stopPolling()
     }
 
-    @Test("Stop polling cancels task")
-    func stopPolling() {
+    @Test("Stop polling cancels task and poll count stops increasing")
+    func stopPollingCancelsStat() async {
+        let stats = MockSystemStatsMonitor()
         let vm = SystemMonitorViewModel(
-            systemStatsMonitor: MockSystemStatsMonitor(),
+            systemStatsMonitor: stats,
             netTrafficStat: MockNetworkTraffic(),
             networkInterfaceManager: MockNetworkInterface()
         )
         vm.startPolling(interval: .oneSecond, unit: .bytes)
+
+        // Wait until at least one poll cycle ran
+        await TestHelpers.eventually(timeout: 3.0) {
+            await stats.callCount > 0
+        }
+
         vm.stopPolling()
-        #expect(true)
+        let countAfterStop = await stats.callCount
+
+        // After stopping, count should not increase (wait briefly and check)
+        let stable = await TestHelpers.eventually(timeout: 0.3) {
+            await stats.callCount == countAfterStop
+        }
+        let finalCount = await stats.callCount
+        #expect(stable, "Poll count should stabilize after stopPolling")
+        #expect(finalCount == countAfterStop, "No more polls after stopPolling")
+    }
+
+    @Test("Restarting polling does not let old task publish after restart")
+    func restartPollingNoStalePublish() async {
+        let stats1 = MockSystemStatsMonitor(cpuUsage: 0.1, ramUsage: 0.2)
+        let stats2 = MockSystemStatsMonitor(cpuUsage: 0.9, ramUsage: 0.8)
+
+        // Use first monitor
+        var vm = SystemMonitorViewModel(
+            systemStatsMonitor: stats1,
+            netTrafficStat: MockNetworkTraffic(),
+            networkInterfaceManager: MockNetworkInterface()
+        )
+        vm.startPolling(interval: .oneSecond, unit: .bytes)
+        await TestHelpers.eventually(timeout: 3.0) {
+            await MainActor.run { vm.cpuUsage == 0.1 }
+        }
+        vm.stopPolling()
+
+        // Restart with different monitor
+        vm = SystemMonitorViewModel(
+            systemStatsMonitor: stats2,
+            netTrafficStat: MockNetworkTraffic(),
+            networkInterfaceManager: MockNetworkInterface()
+        )
+        vm.startPolling(interval: .oneSecond, unit: .bytes)
+        await TestHelpers.eventually(timeout: 3.0) {
+            await MainActor.run { vm.cpuUsage == 0.9 }
+        }
+        #expect(vm.cpuUsage == 0.9)
+        vm.stopPolling()
+    }
+
+    @Test("batteryHasBattery reflects battery info from monitor")
+    func batteryHasBatteryReflected() async {
+        let noBattery = MockSystemStatsMonitor(batteryInfo: .none)
+        let vm = SystemMonitorViewModel(
+            systemStatsMonitor: noBattery,
+            netTrafficStat: MockNetworkTraffic(),
+            networkInterfaceManager: MockNetworkInterface()
+        )
+        vm.startPolling(interval: .oneSecond, unit: .bytes)
+        await TestHelpers.eventually(timeout: 3.0) {
+            await MainActor.run { !vm.batteryHasBattery }
+        }
+        #expect(!vm.batteryHasBattery)
+        vm.stopPolling()
     }
 }

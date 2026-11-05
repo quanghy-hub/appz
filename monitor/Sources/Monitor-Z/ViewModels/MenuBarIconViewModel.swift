@@ -27,6 +27,7 @@ final class MenuBarIconViewModel: ObservableObject {
         systemVM.$ramUsage.sink { [weak self] _ in self?.queueRefreshIcon() }.store(in: &cancellables)
         systemVM.$batteryLevel.sink { [weak self] _ in self?.queueRefreshIcon() }.store(in: &cancellables)
         systemVM.$batteryIsCharging.sink { [weak self] _ in self?.queueRefreshIcon() }.store(in: &cancellables)
+        systemVM.$batteryHasBattery.sink { [weak self] _ in self?.queueRefreshIcon() }.store(in: &cancellables)
 
         // Settings VM uses @AppStorage (triggers objectWillChange); debounce ensures
         // values are read after AppStorage has committed (80ms window covers runloop)
@@ -54,15 +55,19 @@ final class MenuBarIconViewModel: ObservableObject {
     }
 
     private func refreshIcon(force: Bool = false) {
+        // Battery bar is only shown when hardware has a battery AND the user has enabled it
+        let effectiveShowBattery = settingsVM.showBatteryBar && systemVM.batteryHasBattery
+
         let signature = [
             systemVM.menuText,
             String(Int(systemVM.cpuUsage * 100)),
             String(Int(systemVM.ramUsage * 100)),
             String(Int(systemVM.batteryLevel * 100)),
             String(systemVM.batteryIsCharging),
+            String(systemVM.batteryHasBattery),
             String(settingsVM.showCPUBar),
             String(settingsVM.showRAMBar),
-            String(settingsVM.showBatteryBar),
+            String(effectiveShowBattery),
             settingsVM.cpuBarColor.toHex(),
             settingsVM.ramBarColor.toHex(),
             settingsVM.batteryBarColor.toHex()
@@ -79,7 +84,7 @@ final class MenuBarIconViewModel: ObservableObject {
             batteryIsCharging: systemVM.batteryIsCharging,
             showCPU: settingsVM.showCPUBar,
             showRAM: settingsVM.showRAMBar,
-            showBattery: settingsVM.showBatteryBar,
+            showBattery: effectiveShowBattery,
             cpuColor: NSColor(settingsVM.cpuBarColor),
             ramColor: NSColor(settingsVM.ramBarColor),
             batteryColor: NSColor(settingsVM.batteryBarColor)
