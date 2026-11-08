@@ -63,6 +63,8 @@ private struct SearchRow: View {
     let entry: AppEntry
     let icon: NSImage
     let isSelected: Bool
+    /// Home directory, resolved once per row construction rather than on every render.
+    var home: String = NSHomeDirectory()
 
     var body: some View {
         HStack(spacing: 12) {
@@ -92,13 +94,6 @@ private struct SearchRow: View {
 
     private var parentPath: String {
         let path = entry.url.deletingLastPathComponent().path
-        let home = NSHomeDirectory()
-        if path == home {
-            return "~"
-        }
-        if path.hasPrefix(home + "/") {
-            return "~" + String(path.dropFirst(home.count))
-        }
-        return path
+        return abbreviatedParentPath(of: path, home: home)
     }
 }
