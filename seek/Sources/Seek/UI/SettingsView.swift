@@ -69,7 +69,7 @@ struct SettingsView: View {
             }
 
             AppzSettingsCard(title: "Terminal", icon: "terminal") {
-                AppzSettingsRow(title: "⌘V dán ảnh cho CLI", subtitle: "Ghostty, Terminal: clipboard chỉ có ảnh thì gửi ⌃V") {
+                AppzSettingsRow(title: "⌘V dán ảnh cho CLI", subtitle: "Zentty, Terminal: clipboard chỉ có ảnh thì gửi ⌃V") {
                     Toggle("", isOn: $settings.smartPasteEnabled)
                         .labelsHidden()
                         .toggleStyle(.switch)

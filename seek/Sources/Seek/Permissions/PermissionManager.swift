@@ -14,7 +14,7 @@ final class PermissionManager {
         id: "accessibility",
         type: .accessibility,
         title: "Trợ năng (Accessibility)",
-        description: "Cho phép đổi ⌘V thành ⌃V trong Ghostty/Terminal khi clipboard chỉ có ảnh, để CLI dán được ảnh.",
+        description: "Cho phép đổi ⌘V thành ⌃V trong Zentty/Terminal khi clipboard chỉ có ảnh, để CLI dán được ảnh.",
         iconSystemName: "hand.raised.fill",
         isRequired: true
     )

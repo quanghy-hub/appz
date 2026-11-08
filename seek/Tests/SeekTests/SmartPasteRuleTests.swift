@@ -17,7 +17,7 @@ struct SmartPasteRuleTests {
     }
 
     @Test func onlyTerminalsAreTargeted() {
-        #expect(SmartPasteRule.isTerminal("com.mitchellh.ghostty"))
+        #expect(SmartPasteRule.isTerminal("be.zenjoy.zentty"))
         #expect(SmartPasteRule.isTerminal("com.apple.Terminal"))
         #expect(!SmartPasteRule.isTerminal("com.apple.Safari"))
         #expect(!SmartPasteRule.isTerminal(nil))

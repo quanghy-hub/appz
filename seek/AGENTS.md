@@ -13,7 +13,7 @@ macOS menu bar utility: a global hotkey opens a minimal Spotlight-style search b
 - `Sources/Seek/UI/`: Search panel, result views, settings window.
 - `Sources/Seek/Settings/`: Persisted shortcut and launch at login.
 - `Sources/Seek/HotKey/`: Global shortcut registration and Spotlight ⌘Space conflict check.
-- `Sources/Seek/Paste/`: SmartPaste — in Ghostty/Terminal, ⌘V with an image-only clipboard becomes ⌃V so CLIs (claude, pi, opencode) read the image; needs Accessibility.
+- `Sources/Seek/Paste/`: SmartPaste — in Zentty/Terminal, ⌘V with an image-only clipboard becomes ⌃V so CLIs (claude, pi, opencode) read the image; needs Accessibility.
 - `Sources/Seek/Permissions/`: `PermissionManager` on the shared AppzPermissions coordinator (Accessibility item, permission window, granted callback).
 - `Tests/SeekTests/`: Swift Testing suites (AppMatcher, AppScanner, SeekSettings, RunningApps, SearchViewModel, SmartPasteRule), flat layout.
 
