@@ -35,7 +35,21 @@ struct AppScannerTests {
         defer { try? FileManager.default.removeItem(at: root) }
 
         let entries = AppScanner.scan(roots: [root, root])
-        #expect(entries.count == 4)
+        // Count is derived from makeFixture: A, B, C, E are found within maxDepth=2
+        let expectedNames: Set = ["A", "B", "C", "E"]
+        #expect(entries.count == expectedNames.count)
         #expect(Set(entries.map(\.id)).count == entries.count)
+    }
+
+    @Test
+    func unreadableRootDoesNotCrashAndReturnsPartialResult() throws {
+        let root = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let nonExistent = URL(fileURLWithPath: "/tmp/seek-no-such-dir-\(UUID().uuidString)")
+        // nonExistent is first; root is second. We should still get results from root.
+        let entries = AppScanner.scan(roots: [nonExistent, root])
+        #expect(!entries.isEmpty)
+        #expect(Set(entries.map(\.name)).isSuperset(of: ["A", "B"]))
     }
 }

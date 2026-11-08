@@ -61,15 +61,27 @@ struct AppMatcherTests {
     }
 
     @Test
-    func usageBonusPromotesFrequentApp() {
+    func usageBonusPromotesFrequentApp() throws {
         let result = AppMatcher.rank(query: "no", entries: entries, usage: ["notion-id": 10])
-        let notionIndex = result.firstIndex { $0.name == "Notion" }
-        let notesIndex = result.firstIndex { $0.name == "Notes" }
-        #expect(notionIndex != nil)
-        #expect(notesIndex != nil)
-        if let notionIndex, let notesIndex {
-            #expect(notionIndex < notesIndex)
-        }
+        let notionIndex = try #require(result.firstIndex { $0.name == "Notion" })
+        let notesIndex = try #require(result.firstIndex { $0.name == "Notes" })
+        #expect(notionIndex < notesIndex)
+    }
+}
+
+@Suite("AppMatcher Constants")
+struct AppMatcherConstantsTests {
+    @Test func usageCapAndWeightAreStable() {
+        // Characterization: changing these constants would shift rankings.
+        // Update this test intentionally if you change the weighting model.
+        #expect(AppMatcher.usageCap == 50)
+        #expect(AppMatcher.usageWeight == 4)
+    }
+
+    @Test func usageBonusAtCapIsLessThanPrefixScore() {
+        // usageCap * usageWeight = 200, which is less than prefixMatch bonus (800).
+        // This ensures heavy usage doesn't override a strong textual match.
+        #expect(AppMatcher.usageCap * AppMatcher.usageWeight < 800)
     }
 }
 

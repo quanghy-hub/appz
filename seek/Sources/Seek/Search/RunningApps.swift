@@ -11,8 +11,12 @@ enum RunningApps {
         let isRegular: Bool
     }
 
-    static func current(excluding ownBundleID: String? = Bundle.main.bundleIdentifier, limit: Int = 8) -> [AppEntry] {
-        let infos = NSWorkspace.shared.runningApplications.map {
+    static func current(
+        excluding ownBundleID: String? = Bundle.main.bundleIdentifier,
+        limit: Int = 8,
+        applicationProvider: @MainActor () -> [NSRunningApplication] = { NSWorkspace.shared.runningApplications }
+    ) -> [AppEntry] {
+        let infos = applicationProvider().map {
             Info(
                 bundleID: $0.bundleIdentifier,
                 name: $0.localizedName,
