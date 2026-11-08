@@ -5,10 +5,7 @@ import SwiftUI
 
 @MainActor
 final class SearchPanelController {
-    private static let headerHeight: CGFloat = 56
-    private static let rowHeight: CGFloat = 44
     private static let maxWidth: CGFloat = 680
-    private static let footerHeight: CGFloat = 28
 
     private let viewModel: SearchViewModel
     private let panel = SearchPanel()
@@ -17,6 +14,8 @@ final class SearchPanelController {
     private var keyMonitor: Any?
     private var panelWidth: CGFloat = 680
     private var topY: CGFloat = 0
+    /// Tracks whether a dismissal is in progress so that `hide()` is idempotent.
+    private var isDismissing = false
 
     var isVisible: Bool {
         panel.isVisible
@@ -44,17 +43,18 @@ final class SearchPanelController {
     }
 
     func show() {
+        isDismissing = false
         viewModel.reset()
         viewModel.refreshIndex()
 
         let visible = PanelFrameClamping.visibleFrame(near: NSEvent.mouseLocation)
         panelWidth = min(Self.maxWidth, visible.width - 40)
         topY = visible.maxY - visible.height * 0.22
-        let height = frameHeight(count: viewModel.results.count)
+        let height = PanelGeometry.panelHeight(resultCount: viewModel.results.count)
         panel.setFrame(
             NSRect(
                 x: visible.midX - panelWidth / 2,
-                y: topY - height,
+                y: PanelGeometry.panelOriginY(topY: topY, height: height),
                 width: panelWidth,
                 height: height
             ),
@@ -66,6 +66,8 @@ final class SearchPanelController {
     }
 
     func hide() {
+        guard !isDismissing else { return }
+        isDismissing = true
         if panel.isVisible {
             panel.dismiss()
         } else {
@@ -80,25 +82,26 @@ final class SearchPanelController {
 
     private func updateHeight(count: Int) {
         guard panel.isVisible else { return }
-        let height = frameHeight(count: count)
+        let height = PanelGeometry.panelHeight(resultCount: count)
         panel.setFrame(
-            NSRect(x: panel.frame.minX, y: topY - height, width: panelWidth, height: height),
+            NSRect(
+                x: panel.frame.minX,
+                y: PanelGeometry.panelOriginY(topY: topY, height: height),
+                width: panelWidth,
+                height: height
+            ),
             display: true
         )
-    }
-
-    private func frameHeight(count: Int) -> CGFloat {
-        count == 0
-            ? Self.headerHeight
-            : Self.headerHeight + 1 + CGFloat(count) * Self.rowHeight + 12 + Self.footerHeight
     }
 
     private func installKeyMonitor() {
         removeKeyMonitor()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let code = event.keyCode
-            let command = event.modifierFlags.contains(.command)
-            let handled = MainActor.assumeIsolated { self?.handleKey(code, command: command) ?? false }
+            let commandDown = event.modifierFlags.contains(.command)
+            let handled = MainActor.assumeIsolated {
+                self?.handleKey(code, commandModifier: commandDown) ?? false
+            }
             return handled ? nil : event
         }
     }
@@ -109,18 +112,23 @@ final class SearchPanelController {
         keyMonitor = nil
     }
 
-    private func handleKey(_ code: UInt16, command: Bool) -> Bool {
-        switch code {
-        case 126: viewModel.moveSelection(by: -1)
-        case 125: viewModel.moveSelection(by: 1)
-        case 36, 76:
-            if command {
+    private func handleKey(_ code: UInt16, commandModifier: Bool) -> Bool {
+        guard let cmd = SearchKeyCommand.command(keyCode: code, commandModifier: commandModifier) else {
+            return false
+        }
+        switch cmd {
+        case .moveUp:
+            viewModel.moveSelection(by: -1)
+        case .moveDown:
+            viewModel.moveSelection(by: 1)
+        case let .confirm(withCommand):
+            if withCommand {
                 viewModel.revealSelected()
             } else {
                 viewModel.launchSelected()
             }
-        case 53: hide()
-        default: return false
+        case .cancel:
+            hide()
         }
         return true
     }
