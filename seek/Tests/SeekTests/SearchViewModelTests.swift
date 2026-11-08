@@ -4,14 +4,14 @@ import Testing
 // MARK: - Shared helpers
 
 @MainActor
-private func makeDefaultRunning() -> [AppEntry] {
+func makeDefaultRunning() -> [AppEntry] {
     [
         AppEntry(name: "Finder", fileName: "Finder", url: URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"), bundleID: "com.apple.finder"),
         AppEntry(name: "Safari", fileName: "Safari", url: URL(fileURLWithPath: "/Applications/Safari.app"), bundleID: "com.apple.Safari")
     ]
 }
 
-private func makeDefaultIndex() -> [AppEntry] {
+func makeDefaultIndex() -> [AppEntry] {
     [
         AppEntry(name: "Xcode", fileName: "Xcode", url: URL(fileURLWithPath: "/Applications/Xcode.app"), bundleID: "com.apple.dt.Xcode"),
         AppEntry(name: "Safari", fileName: "Safari", url: URL(fileURLWithPath: "/Applications/Safari.app"), bundleID: "com.apple.Safari"),
@@ -20,7 +20,7 @@ private func makeDefaultIndex() -> [AppEntry] {
 }
 
 @MainActor
-private func makeVM(
+func makeVM(
     suiteName _: String,
     defaults: UserDefaults,
     idx: [AppEntry] = [],

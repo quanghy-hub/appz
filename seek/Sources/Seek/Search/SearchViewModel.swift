@@ -11,6 +11,7 @@ final class SearchViewModel: ObservableObject {
     }
 
     @Published private(set) var results: [AppEntry] = []
+    @Published private(set) var runningIDs: Set<String> = []
     @Published var selectedIndex: Int = 0
     var onLaunched: (() -> Void)?
 
@@ -97,6 +98,8 @@ final class SearchViewModel: ObservableObject {
                 usage.prune(keeping: Set(found.map(\.id)))
             }
 
+            runningIDs = Set(runningProvider().map(\.id))
+
             guard !isBrowsing else { return }
             results = AppMatcher.rank(query: query, entries: entries, usage: usage.counts)
             selectedIndex = min(selectedIndex, max(results.count - 1, 0))
@@ -108,9 +111,13 @@ final class SearchViewModel: ObservableObject {
 
     /// Chưa gõ gì thì hiện app đang chạy; đã gõ thì tìm như cũ.
     private func updateResults() {
-        results = isBrowsing
-            ? runningProvider()
-            : AppMatcher.rank(query: query, entries: entries, usage: usage.counts)
+        if isBrowsing {
+            let running = runningProvider()
+            runningIDs = Set(running.map(\.id))
+            results = running
+        } else {
+            results = AppMatcher.rank(query: query, entries: entries, usage: usage.counts)
+        }
         selectedIndex = 0
     }
 
@@ -143,6 +150,7 @@ final class SearchViewModel: ObservableObject {
     }
 
     func reset() {
+        runningIDs = Set(runningProvider().map(\.id))
         query = ""
     }
 
