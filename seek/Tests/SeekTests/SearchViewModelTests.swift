@@ -320,32 +320,50 @@ struct SearchViewModelRefreshTests {
         let slowIndex = [AppEntry(name: "Slow", fileName: "Slow", url: URL(fileURLWithPath: "/Applications/Slow.app"), bundleID: "slow")]
         let fastIndex = [AppEntry(name: "Fast", fileName: "Fast", url: URL(fileURLWithPath: "/Applications/Fast.app"), bundleID: "fast")]
 
-        actor Counter { var value = 0; func increment() -> Int {
-            let v = value; value += 1; return v
-        } }
-        let counter = Counter()
-        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        // Gate: first scanner suspends here until we explicitly release it.
+        let (gate, gateContinuation) = AsyncStream<Void>.makeStream()
+        // Barrier: second scanner signals here when it completes.
+        let (barrier, barrierContinuation) = AsyncStream<Void>.makeStream()
+
+        let counter = ScanCounter()
 
         let vm = SearchViewModel(
             usage: UsageStore(defaults: defaults),
             runningProvider: { [] },
             scanner: {
-                let call = await counter.increment()
+                let call = await counter.value
+                await counter.inc()
                 if call == 0 {
-                    for await _ in stream {
+                    // First scanner: block until released by test
+                    for await _ in gate {
                         break
                     }
                     return slowIndex
+                } else {
+                    // Second scanner: complete immediately, then signal barrier
+                    barrierContinuation.yield()
+                    barrierContinuation.finish()
+                    return fastIndex
                 }
-                return fastIndex
             }
         )
 
+        // Start first scan (it will block on the gate)
         vm.refreshIndex(force: true)
-        await Task.yield()
+        // Wait until the first scanner has started (counter becomes 1)
+        let firstStarted = await TestHelpers.eventually(timeout: 2.0) { await counter.value >= 1 }
+        #expect(firstStarted, "first scanner should have started")
+
+        // Start second scan (it will complete and signal barrier)
         vm.refreshIndex(force: true)
-        continuation.yield()
-        continuation.finish()
+        // Wait for second scanner to complete
+        for await _ in barrier {
+            break
+        }
+
+        // Now release the first scanner — it should be ignored since second already won
+        gateContinuation.yield()
+        gateContinuation.finish()
 
         let done = await TestHelpers.eventually(timeout: 3.0) { await MainActor.run { vm.entries.map(\.name) == ["Fast"] } }
         #expect(done)
@@ -357,9 +375,6 @@ struct SearchViewModelRefreshTests {
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
 
-        actor ScanCounter { var value = 0; func inc() {
-            value += 1
-        } }
         let counter = ScanCounter()
         let idx = makeDefaultIndex()
         var fakeNow = Date()
@@ -391,9 +406,6 @@ struct SearchViewModelRefreshTests {
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
 
-        actor ScanCounter { var value = 0; func inc() {
-            value += 1
-        } }
         let counter = ScanCounter()
         let idx = makeDefaultIndex()
         let frozenDate = Date()

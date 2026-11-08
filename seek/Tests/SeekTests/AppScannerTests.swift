@@ -50,6 +50,6 @@ struct AppScannerTests {
         // nonExistent is first; root is second. We should still get results from root.
         let entries = AppScanner.scan(roots: [nonExistent, root])
         #expect(!entries.isEmpty)
-        #expect(Set(entries.map(\.name)).isSuperset(of: ["A", "B"]))
+        #expect(Set(entries.map(\.name)) == ["A", "B", "C", "E"])
     }
 }

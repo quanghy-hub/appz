@@ -58,7 +58,7 @@ struct UsageStorePruneTests {
     }
 
     @Test @MainActor
-    func pruneWithAllKeepedIsNoop() throws {
+    func pruneKeepingAllIsNoop() throws {
         let suite = "seek.tests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
