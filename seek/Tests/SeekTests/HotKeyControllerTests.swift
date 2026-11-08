@@ -116,6 +116,9 @@ struct HotKeyControllerTests {
         #expect(errorText.contains(Self.cmdOptionP.displayString))
         // The old ID was unregistered when we tried to swap
         #expect(box.unregistrations.contains(firstID))
+        // The previous shortcut (cmdOptionK) must have been re-registered after the failure
+        let reregistrations = box.registrations.filter { $0.shortcut == Self.cmdOptionK }
+        #expect(reregistrations.count >= 2, "cmdOptionK should have been registered initially AND re-registered after rollback")
     }
 
     @Test func replacingShortcutUnregistersOldOneExactlyOnce() throws {

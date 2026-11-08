@@ -85,11 +85,7 @@ struct SeekSettingsTests {
     // A shortcut with modifiers only: use Space (keyCode 49, label "Space") with modifiers=[.function] only
     // — .function does NOT count, so it fails the "contains non-function modifier" check.
     @Test func modifierOnlyShortcutIsRejected() {
-        let controller = SeekHotKeyController(
-            onTrigger: {},
-            registrar: { _, _ in nil },
-            unregistrar: { _ in }
-        )
+        let controller = makeNoOpHotKeyController()
         // keyLabel is non-empty ("Space"), but the only modifier is .function which doesn't count.
         let functionOnly = AppzShortcut(modifiers: [.function], keyCode: KeyCodes.space, keyLabel: "Space")
         #expect(functionOnly.isValidGlobalHotKey == false, "function-only modifier must be rejected")
@@ -98,11 +94,7 @@ struct SeekSettingsTests {
     }
 
     @Test func emptyLabelShortcutIsRejected() {
-        let controller = SeekHotKeyController(
-            onTrigger: {},
-            registrar: { _, _ in nil },
-            unregistrar: { _ in }
-        )
+        let controller = makeNoOpHotKeyController()
         // keyCode 55 is the Command key itself; the label is empty when recorded from a key-down event.
         let emptyLabel = AppzShortcut(modifiers: [.command], keyCode: KeyCodes.command, keyLabel: "")
         #expect(emptyLabel.isValidGlobalHotKey == false, "empty label must be rejected")
@@ -111,11 +103,7 @@ struct SeekSettingsTests {
     }
 
     @Test func plainKeyShortcutIsRejected() {
-        let controller = SeekHotKeyController(
-            onTrigger: {},
-            registrar: { _, _ in nil },
-            unregistrar: { _ in }
-        )
+        let controller = makeNoOpHotKeyController()
         let plainD = AppzShortcut(modifiers: [], keyCode: KeyCodes.dKey, keyLabel: "D")
 
         #expect(controller.apply(plainD) == false)
@@ -123,11 +111,7 @@ struct SeekSettingsTests {
     }
 
     @Test func applyNilSucceeds() {
-        let controller = SeekHotKeyController(
-            onTrigger: {},
-            registrar: { _, _ in nil },
-            unregistrar: { _ in }
-        )
+        let controller = makeNoOpHotKeyController()
         #expect(controller.apply(nil) == true)
         #expect(controller.lastError == nil)
     }

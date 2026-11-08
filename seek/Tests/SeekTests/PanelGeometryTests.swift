@@ -18,11 +18,22 @@ struct PanelGeometryTests {
         #expect(PanelGeometry.panelHeight(resultCount: 1) == expected)
     }
 
-    @Test func maxRowsFivePinnedConstants() {
-        // Verify the concrete numbers match the original controller constants:
-        // headerHeight=56, rowHeight=44, footerHeight=28, padding=12, divider=1
+    @Test func maxRowsFiveDerivedFromNamedConstants() {
+        // Derive from named constants so the test stays in sync automatically.
         let count = 5
-        let expected: CGFloat = 56 + 1 + CGFloat(count) * 44 + 12 + 28
+        let expected: CGFloat = PanelGeometry.headerHeight
+            + PanelGeometry.dividerHeight
+            + CGFloat(count) * PanelGeometry.rowHeight
+            + PanelGeometry.rowListPadding
+            + PanelGeometry.footerHeight
+        #expect(PanelGeometry.panelHeight(resultCount: count) == expected)
+    }
+
+    @Test func maxRowsFivePinnedLiterals() {
+        // Characterisation test: pins the current concrete UI values.
+        // headerHeight=56, dividerHeight=1, rowHeight=44, rowListPadding=12, footerHeight=28
+        let count = 5
+        let expected: CGFloat = 56 + 1 + CGFloat(count) * 44 + 12 + 28 // = 317
         #expect(PanelGeometry.panelHeight(resultCount: count) == expected)
     }
 

@@ -19,7 +19,7 @@ final class SettingsWindowController {
         if window == nil {
             window = makeWindow()
         } else if let win = window,
-                  !Self.isWindowReachable(frame: win.frame, screens: NSScreen.screens)
+                  !Self.isWindowReachable(frame: win.frame, visibleFrames: NSScreen.screens.map(\.visibleFrame))
         {
             win.center()
         }
@@ -29,15 +29,15 @@ final class SettingsWindowController {
 
     // MARK: - Pure reachability check (testable without AppKit display)
 
-    /// Returns `true` when `frame` overlaps any visible screen frame by at least `minimumArea` points².
+    /// Returns `true` when `frame` overlaps any of the given visible frames by at least `minimumArea` points².
     /// A window dragged fully off every screen (or onto a screen that was later disconnected) returns `false`.
-    static func isWindowReachable(
-        frame: NSRect,
-        screens: [NSScreen],
+    nonisolated static func isWindowReachable(
+        frame: CGRect,
+        visibleFrames: [CGRect],
         minimumArea: CGFloat = 100
     ) -> Bool {
-        for screen in screens {
-            let intersection = frame.intersection(screen.visibleFrame)
+        for visible in visibleFrames {
+            let intersection = frame.intersection(visible)
             guard !intersection.isNull else { continue }
             if intersection.width * intersection.height >= minimumArea {
                 return true

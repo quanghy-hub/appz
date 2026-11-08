@@ -28,35 +28,23 @@ struct SearchKeyCommandTests {
 
     @Test func upArrowProducesMoveUp() {
         let cmd = SearchKeyCommand.command(keyCode: 126, commandModifier: false)
-        guard case .moveUp = cmd else {
-            Issue.record("Expected .moveUp, got \(String(describing: cmd))")
-            return
-        }
+        #expect(cmd == .moveUp)
     }
 
     @Test func upArrowWithCommandStillMoveUp() {
         // Modifier should not affect arrow behaviour
         let cmd = SearchKeyCommand.command(keyCode: 126, commandModifier: true)
-        guard case .moveUp = cmd else {
-            Issue.record("Expected .moveUp, got \(String(describing: cmd))")
-            return
-        }
+        #expect(cmd == .moveUp)
     }
 
     @Test func downArrowProducesMoveDown() {
         let cmd = SearchKeyCommand.command(keyCode: 125, commandModifier: false)
-        guard case .moveDown = cmd else {
-            Issue.record("Expected .moveDown, got \(String(describing: cmd))")
-            return
-        }
+        #expect(cmd == .moveDown)
     }
 
     @Test func downArrowWithCommandStillMoveDown() {
         let cmd = SearchKeyCommand.command(keyCode: 125, commandModifier: true)
-        guard case .moveDown = cmd else {
-            Issue.record("Expected .moveDown, got \(String(describing: cmd))")
-            return
-        }
+        #expect(cmd == .moveDown)
     }
 
     // MARK: - Return / Keypad Enter
@@ -101,18 +89,12 @@ struct SearchKeyCommandTests {
 
     @Test func escapeProducesCancel() {
         let cmd = SearchKeyCommand.command(keyCode: 53, commandModifier: false)
-        guard case .cancel = cmd else {
-            Issue.record("Expected .cancel, got \(String(describing: cmd))")
-            return
-        }
+        #expect(cmd == .cancel)
     }
 
     @Test func escapeWithCommandStillCancel() {
         let cmd = SearchKeyCommand.command(keyCode: 53, commandModifier: true)
-        guard case .cancel = cmd else {
-            Issue.record("Expected .cancel, got \(String(describing: cmd))")
-            return
-        }
+        #expect(cmd == .cancel)
     }
 
     // MARK: - Unknown keys return nil
