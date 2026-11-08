@@ -3,14 +3,41 @@ import Foundation
 
 @MainActor
 final class SeekHotKeyController {
+    // MARK: - Injectable registrar (live default uses AppzGlobalHotKeyManager)
+
+    typealias Registrar = @MainActor (_ shortcut: AppzShortcut, _ action: @escaping () -> Void) -> UInt32?
+    typealias Unregistrar = @MainActor (_ id: UInt32) -> Void
+
+    static let liveRegistrar: Registrar = { shortcut, action in
+        AppzGlobalHotKeyManager.shared.register(shortcut: shortcut, action: action)
+    }
+
+    static let liveUnregistrar: Unregistrar = { id in
+        AppzGlobalHotKeyManager.shared.unregister(id: id)
+    }
+
+    // MARK: - State
+
     private let onTrigger: @MainActor () -> Void
+    private let registrar: Registrar
+    private let unregistrar: Unregistrar
     private var currentID: UInt32?
-    private var current: AppzShortcut?
+    private(set) var current: AppzShortcut?
     private(set) var lastError: String?
 
-    init(onTrigger: @escaping @MainActor () -> Void) {
+    // MARK: - Init
+
+    init(
+        onTrigger: @escaping @MainActor () -> Void,
+        registrar: @escaping Registrar = SeekHotKeyController.liveRegistrar,
+        unregistrar: @escaping Unregistrar = SeekHotKeyController.liveUnregistrar
+    ) {
         self.onTrigger = onTrigger
+        self.registrar = registrar
+        self.unregistrar = unregistrar
     }
+
+    // MARK: - Apply
 
     @discardableResult
     func apply(_ shortcut: AppzShortcut?) -> Bool {
@@ -47,15 +74,15 @@ final class SeekHotKeyController {
         return false
     }
 
+    // MARK: - Private helpers
+
     private func register(_ shortcut: AppzShortcut) -> UInt32? {
-        AppzGlobalHotKeyManager.shared.register(shortcut: shortcut) { [onTrigger] in
-            onTrigger()
-        }
+        registrar(shortcut) { [onTrigger] in onTrigger() }
     }
 
     private func unregisterCurrent() {
-        if let currentID {
-            AppzGlobalHotKeyManager.shared.unregister(id: currentID)
+        if let id = currentID {
+            unregistrar(id)
         }
         currentID = nil
         current = nil
