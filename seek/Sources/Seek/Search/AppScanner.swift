@@ -1,4 +1,7 @@
 import Foundation
+import os.log
+
+private let scannerLogger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Seek", category: "scanner")
 
 enum AppScanner {
     static let defaultRoots: [URL] = [
@@ -26,11 +29,17 @@ enum AppScanner {
     }
 
     private static func collect(in directory: URL, depth: Int, maxDepth: Int) -> [AppEntry] {
-        let items = (try? FileManager.default.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        )) ?? []
+        let items: [URL]
+        do {
+            items = try FileManager.default.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            )
+        } catch {
+            scannerLogger.warning("AppScanner: unreadable root \(directory.path, privacy: .private): \(error.localizedDescription, privacy: .public)")
+            return []
+        }
 
         var found: [AppEntry] = []
         for item in items {

@@ -1,6 +1,13 @@
 import Foundation
 
 enum AppMatcher {
+    /// Maximum usage count considered for ranking (beyond this, additional launches add no weight).
+    static let usageCap = 50
+    /// Points added per launch, up to `usageCap`. A capped app gains 200 pts (50×4), which is
+    /// less than a prefix-match bonus (800) but enough to surface a heavily used app above a
+    /// weaker substring match (300) even when the usage is moderate.
+    static let usageWeight = 4
+
     private struct Scored {
         let entry: AppEntry
         let score: Int
@@ -13,7 +20,7 @@ enum AppMatcher {
         let scored: [Scored] = entries.compactMap { entry in
             let base = max(score(needle, normalize(entry.name)), score(needle, normalize(entry.fileName)))
             guard base > 0 else { return nil }
-            return Scored(entry: entry, score: base + min(usage[entry.id] ?? 0, 50) * 4)
+            return Scored(entry: entry, score: base + min(usage[entry.id] ?? 0, usageCap) * usageWeight)
         }
 
         return scored

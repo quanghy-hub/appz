@@ -1,58 +1,416 @@
 import Foundation
 import Testing
 
+// MARK: - Shared helpers
+
 @MainActor
-@Suite("SearchViewModel")
-struct SearchViewModelTests {
-    private let running = [
+private func makeDefaultRunning() -> [AppEntry] {
+    [
         AppEntry(name: "Finder", fileName: "Finder", url: URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"), bundleID: "com.apple.finder"),
         AppEntry(name: "Safari", fileName: "Safari", url: URL(fileURLWithPath: "/Applications/Safari.app"), bundleID: "com.apple.Safari")
     ]
+}
 
-    @MainActor
-    private struct Fixture {
-        let viewModel: SearchViewModel
-        let suite: String
-        let defaults: UserDefaults
+private func makeDefaultIndex() -> [AppEntry] {
+    [
+        AppEntry(name: "Xcode", fileName: "Xcode", url: URL(fileURLWithPath: "/Applications/Xcode.app"), bundleID: "com.apple.dt.Xcode"),
+        AppEntry(name: "Safari", fileName: "Safari", url: URL(fileURLWithPath: "/Applications/Safari.app"), bundleID: "com.apple.Safari"),
+        AppEntry(name: "Notes", fileName: "Notes", url: URL(fileURLWithPath: "/System/Applications/Notes.app"), bundleID: "com.apple.Notes")
+    ]
+}
 
-        func cleanUp() {
-            defaults.removePersistentDomain(forName: suite)
-        }
-    }
+@MainActor
+private func makeVM(
+    suiteName _: String,
+    defaults: UserDefaults,
+    idx: [AppEntry] = [],
+    running: [AppEntry]? = nil,
+    launcher: (@MainActor (AppEntry, @escaping (Error?) -> Void) -> Void)? = nil
+) -> SearchViewModel {
+    let runApps = running ?? makeDefaultRunning()
+    return SearchViewModel(
+        usage: UsageStore(defaults: defaults),
+        runningProvider: { runApps },
+        scanner: { idx },
+        launcher: launcher ?? { _, completion in completion(nil) }
+    )
+}
 
-    private func makeFixture() throws -> Fixture {
+// MARK: - Browsing & Query Tests
+
+@MainActor
+@Suite("SearchViewModel browsing")
+struct SearchViewModelBrowsingTests {
+    @Test func resetShowsRunningApps() throws {
         let suite = "seek.tests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
-        let apps = running
-        let viewModel = SearchViewModel(usage: UsageStore(defaults: defaults), runningProvider: { apps })
-        return Fixture(viewModel: viewModel, suite: suite, defaults: defaults)
-    }
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let vm = makeVM(suiteName: suite, defaults: defaults)
 
-    @Test func resetShowsRunningApps() throws {
-        let fixture = try makeFixture()
-        defer { fixture.cleanUp() }
-        let viewModel = fixture.viewModel
-
-        viewModel.reset()
-        #expect(viewModel.results.map(\.name) == ["Finder", "Safari"])
+        vm.reset()
+        #expect(vm.results.map(\.name) == ["Finder", "Safari"])
     }
 
     @Test func whitespaceQueryStillShowsRunningApps() throws {
-        let fixture = try makeFixture()
-        defer { fixture.cleanUp() }
-        let viewModel = fixture.viewModel
+        let suite = "seek.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let vm = makeVM(suiteName: suite, defaults: defaults)
 
-        viewModel.query = "   "
-        #expect(viewModel.results.map(\.name) == ["Finder", "Safari"])
+        vm.query = "   "
+        #expect(vm.results.map(\.name) == ["Finder", "Safari"])
     }
 
-    @Test func typedQueryUsesMatcherNotRunningApps() throws {
-        let fixture = try makeFixture()
-        defer { fixture.cleanUp() }
-        let viewModel = fixture.viewModel
+    @Test func browsingModeShowsRunningApps() throws {
+        let suite = "seek.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let vm = makeVM(suiteName: suite, defaults: defaults)
 
-        // Chưa refreshIndex nên danh sách app cài sẵn còn trống: gõ chữ phải không trả về app đang chạy.
-        viewModel.query = "saf"
-        #expect(viewModel.results.isEmpty)
+        vm.query = "x"
+        vm.query = ""
+        #expect(vm.results.map(\.name) == ["Finder", "Safari"])
+    }
+
+    @Test func typedQueryReturnsEmptyWhenIndexNotLoaded() throws {
+        let suite = "seek.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let vm = makeVM(suiteName: suite, defaults: defaults)
+
+        vm.query = "saf"
+        #expect(vm.results.isEmpty)
+    }
+
+    @Test func typedQueryUsesMatcherAfterIndexLoaded() async throws {
+        let suite = "seek.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let idx = makeDefaultIndex()
+        let vm = makeVM(suiteName: suite, defaults: defaults, idx: idx)
+
+        vm.refreshIndex(force: true)
+        let loaded = await TestHelpers.eventually(timeout: 2.0) { await MainActor.run { !vm.entries.isEmpty } }
+        #expect(loaded)
+
+        vm.query = "saf"
+        #expect(vm.results.map(\.name) == ["Safari"])
+    }
+
+    @Test func resetClearsQueryAndShowsRunning() throws {
+        let suite = "seek.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let vm = makeVM(suiteName: suite, defaults: defaults)
+
+        vm.query = "something"
+        vm.reset()
+        #expect(vm.query.isEmpty)
+        #expect(vm.results.map(\.name) == ["Finder", "Safari"])
+    }
+}
+
+// MARK: - Selection Tests
+
+@MainActor
+@Suite("SearchViewModel selection")
+struct SearchViewModelSelectionTests {
+    @Test func selectionClampsOnEmptyResults() throws {
+        let suite = "seek.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let vm = makeVM(suiteName: suite, defaults: defaults)
+
+        vm.query = "zzznomatch"
+        #expect(vm.results.isEmpty)
+        vm.moveSelection(by: 1)
+        #expect(vm.selectedIndex == 0)
+        vm.moveSelection(by: -1)
+        #expect(vm.selectedIndex == 0)
+    }
+
+    @Test func selectionAtBothEnds() async throws {
+        let suite = "seek.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let idx = makeDefaultIndex()
+        let vm = makeVM(suiteName: suite, defaults: defaults, idx: idx)
+
+        vm.refreshIndex(force: true)
+        let loaded = await TestHelpers.eventually(timeout: 2.0) { await MainActor.run { !vm.entries.isEmpty } }
+        #expect(loaded)
+
+        vm.query = "s"
+        guard !vm.results.isEmpty else { return }
+
+        let last = vm.results.count - 1
+        for _ in 0 ..< last {
+            vm.moveSelection(by: 1)
+        }
+        #expect(vm.selectedIndex == last)
+        vm.moveSelection(by: 1)
+        #expect(vm.selectedIndex == last)
+
+        for _ in 0 ..< last {
+            vm.moveSelection(by: -1)
+        }
+        #expect(vm.selectedIndex == 0)
+        vm.moveSelection(by: -1)
+        #expect(vm.selectedIndex == 0)
+    }
+
+    @Test func selectionResetToZeroOnQueryChange() async throws {
+        let suite = "seek.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let idx = makeDefaultIndex()
+        let vm = makeVM(suiteName: suite, defaults: defaults, idx: idx)
+
+        vm.refreshIndex(force: true)
+        let loaded = await TestHelpers.eventually(timeout: 2.0) { await MainActor.run { !vm.entries.isEmpty } }
+        #expect(loaded)
+
+        vm.query = "s"
+        if vm.results.count > 1 {
+            vm.moveSelection(by: 1)
+            #expect(vm.selectedIndex == 1)
+        }
+        vm.query = "x"
+        #expect(vm.selectedIndex == 0)
+    }
+}
+
+// MARK: - Launch Tests
+
+@MainActor
+@Suite("SearchViewModel launch")
+struct SearchViewModelLaunchTests {
+    @Test func confirmLaunchesSelectedEntryOnce() async throws {
+        let suite = "seek.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var launchedEntries: [AppEntry] = []
+        var onLaunchedCount = 0
+        let idx = makeDefaultIndex()
+
+        let vm = SearchViewModel(
+            usage: UsageStore(defaults: defaults),
+            runningProvider: { [] },
+            scanner: { idx },
+            launcher: { entry, completion in
+                launchedEntries.append(entry)
+                completion(nil)
+            }
+        )
+        vm.onLaunched = { onLaunchedCount += 1 }
+
+        vm.refreshIndex(force: true)
+        let loaded = await TestHelpers.eventually(timeout: 2.0) { await MainActor.run { !vm.entries.isEmpty } }
+        #expect(loaded)
+
+        vm.query = "xcode"
+        #expect(!vm.results.isEmpty)
+        vm.selectedIndex = 0
+        vm.launchSelected()
+
+        #expect(launchedEntries.count == 1)
+        #expect(launchedEntries.first?.name == "Xcode")
+        #expect(onLaunchedCount == 1)
+    }
+
+    @Test func launchRecordsUsage() throws {
+        let suite = "seek.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let usageStore = UsageStore(defaults: defaults)
+        let entry = makeDefaultIndex()[0]
+
+        let vm = SearchViewModel(
+            usage: usageStore,
+            runningProvider: { [] },
+            scanner: { [] },
+            launcher: { _, completion in completion(nil) }
+        )
+
+        vm.launch(entry)
+        #expect(usageStore.counts[entry.id] == 1)
+        vm.launch(entry)
+        #expect(usageStore.counts[entry.id] == 2)
+    }
+
+    @Test func launchFailureLogsButStillRecordsUsage() throws {
+        let suite = "seek.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let usageStore = UsageStore(defaults: defaults)
+        let entry = makeDefaultIndex()[0]
+
+        let vm = SearchViewModel(
+            usage: usageStore,
+            runningProvider: { [] },
+            scanner: { [] },
+            launcher: { _, completion in
+                completion(NSError(domain: "TestError", code: 1))
+            }
+        )
+
+        vm.launch(entry)
+        #expect(usageStore.counts[entry.id] == 1)
+    }
+
+    @Test func launchSelectedDoesNothingOnEmptyResults() throws {
+        let suite = "seek.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var launchedCount = 0
+        let vm = SearchViewModel(
+            usage: UsageStore(defaults: defaults),
+            runningProvider: { [] },
+            scanner: { [] },
+            launcher: { _, _ in launchedCount += 1 }
+        )
+
+        vm.query = "zzz"
+        #expect(vm.results.isEmpty)
+        vm.launchSelected()
+        #expect(launchedCount == 0)
+    }
+}
+
+// MARK: - Refresh / Race / Cooldown Tests
+
+@MainActor
+@Suite("SearchViewModel refresh")
+struct SearchViewModelRefreshTests {
+    @Test func refreshIndexPrunesUninstalledApps() async throws {
+        let suite = "seek.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let usageStore = UsageStore(defaults: defaults)
+        let staleEntry = AppEntry(
+            name: "Gone", fileName: "Gone",
+            url: URL(fileURLWithPath: "/Applications/Gone.app"), bundleID: "com.gone"
+        )
+        usageStore.recordLaunch(staleEntry)
+        #expect(usageStore.counts[staleEntry.id] == 1)
+
+        let liveIndex = makeDefaultIndex()
+        let vm = SearchViewModel(
+            usage: usageStore,
+            runningProvider: { [] },
+            scanner: { liveIndex }
+        )
+
+        vm.refreshIndex(force: true)
+        let done = await TestHelpers.eventually(timeout: 2.0) { await MainActor.run { !vm.entries.isEmpty } }
+        #expect(done)
+        #expect(usageStore.counts[staleEntry.id] == nil)
+    }
+
+    @Test func secondRefreshWinsRaceOverFirst() async throws {
+        let suite = "seek.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let slowIndex = [AppEntry(name: "Slow", fileName: "Slow", url: URL(fileURLWithPath: "/Applications/Slow.app"), bundleID: "slow")]
+        let fastIndex = [AppEntry(name: "Fast", fileName: "Fast", url: URL(fileURLWithPath: "/Applications/Fast.app"), bundleID: "fast")]
+
+        actor Counter { var value = 0; func increment() -> Int {
+            let v = value; value += 1; return v
+        } }
+        let counter = Counter()
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+
+        let vm = SearchViewModel(
+            usage: UsageStore(defaults: defaults),
+            runningProvider: { [] },
+            scanner: {
+                let call = await counter.increment()
+                if call == 0 {
+                    for await _ in stream {
+                        break
+                    }
+                    return slowIndex
+                }
+                return fastIndex
+            }
+        )
+
+        vm.refreshIndex(force: true)
+        await Task.yield()
+        vm.refreshIndex(force: true)
+        continuation.yield()
+        continuation.finish()
+
+        let done = await TestHelpers.eventually(timeout: 3.0) { await MainActor.run { vm.entries.map(\.name) == ["Fast"] } }
+        #expect(done)
+        #expect(vm.entries.map(\.name) == ["Fast"])
+    }
+
+    @Test func refreshIndexSkipsWhenTooRecent() async throws {
+        let suite = "seek.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        actor ScanCounter { var value = 0; func inc() {
+            value += 1
+        } }
+        let counter = ScanCounter()
+        let idx = makeDefaultIndex()
+        var fakeNow = Date()
+
+        let vm = SearchViewModel(
+            usage: UsageStore(defaults: defaults),
+            runningProvider: { [] },
+            scanner: { await counter.inc(); return idx },
+            minRefreshInterval: 10,
+            now: { fakeNow }
+        )
+
+        vm.refreshIndex(force: false)
+        let done1 = await TestHelpers.eventually(timeout: 2.0) { await counter.value >= 1 }
+        #expect(done1)
+
+        fakeNow = fakeNow.addingTimeInterval(5)
+        #expect(vm.refreshIndex(force: false) == false, "a scan inside the cooldown must be skipped")
+        #expect(await counter.value == 1)
+
+        fakeNow = fakeNow.addingTimeInterval(6)
+        #expect(vm.refreshIndex(force: false) == true)
+        let done2 = await TestHelpers.eventually(timeout: 2.0) { await counter.value >= 2 }
+        #expect(done2)
+    }
+
+    @Test func forceRefreshIgnoresCooldown() async throws {
+        let suite = "seek.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        actor ScanCounter { var value = 0; func inc() {
+            value += 1
+        } }
+        let counter = ScanCounter()
+        let idx = makeDefaultIndex()
+        let frozenDate = Date()
+
+        let vm = SearchViewModel(
+            usage: UsageStore(defaults: defaults),
+            runningProvider: { [] },
+            scanner: { await counter.inc(); return idx },
+            minRefreshInterval: 10,
+            now: { frozenDate }
+        )
+
+        vm.refreshIndex(force: true)
+        let done1 = await TestHelpers.eventually(timeout: 2.0) { await counter.value >= 1 }
+        #expect(done1)
+        vm.refreshIndex(force: true)
+        let done2 = await TestHelpers.eventually(timeout: 2.0) { await counter.value >= 2 }
+        #expect(done2)
     }
 }
