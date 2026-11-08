@@ -22,7 +22,7 @@ test: project ## Run unit test suite (unhosted, Swift Testing)
 coverage: project ## Run tests with code coverage and print per-file report
 	@set -e; set -o pipefail; \
 	RESULT="$${TMPDIR:-/tmp}/monitorz-coverage-$$$$.xcresult"; \
-	$(XCODEBUILD) test -scheme $(APP) -destination 'platform=macOS' -enableCodeCoverage YES -resultBundlePath "$$RESULT" CODE_SIGNING_ALLOWED=NO 2>&1 | tail -3; \
+	$(XCODEBUILD) test -scheme $(APP) -destination 'platform=macOS' -enableCodeCoverage YES -resultBundlePath "$$RESULT" CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40; \
 	echo "== targets"; \
 	xcrun xccov view --report --only-targets "$$RESULT"; \
 	echo "== per-file (lowest first)"; \

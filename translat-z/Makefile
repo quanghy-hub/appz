@@ -21,7 +21,7 @@ test: project ## Run unit test suite (TranslatZTests via xcodebuild)
 coverage: project ## Run tests with code coverage and print per-file report
 	@set -e; set -o pipefail; \
 	RESULT="$${TMPDIR:-/tmp}/translatz-coverage-$$$$.xcresult"; \
-	$(XCODEBUILD) test -scheme TranslatZTests -destination 'platform=macOS' -enableCodeCoverage YES -resultBundlePath "$$RESULT" 2>&1 | tail -3; \
+	$(XCODEBUILD) test -scheme TranslatZTests -destination 'platform=macOS' -enableCodeCoverage YES -resultBundlePath "$$RESULT" 2>&1 | tail -40; \
 	echo "== targets"; \
 	xcrun xccov view --report --only-targets "$$RESULT"; \
 	echo "== per-file (lowest first)"; \
