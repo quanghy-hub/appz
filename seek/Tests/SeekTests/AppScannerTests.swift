@@ -1,5 +1,4 @@
 import Foundation
-@testable import Seek
 import Testing
 
 @Suite("AppScanner Tests")

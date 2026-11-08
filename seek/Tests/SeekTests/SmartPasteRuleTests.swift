@@ -1,5 +1,4 @@
 import AppKit
-@testable import Seek
 import Testing
 
 @Suite("SmartPasteRule")

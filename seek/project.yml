@@ -38,12 +38,37 @@ targets:
     type: bundle.unit-test
     platform: macOS
     deploymentTarget: "14.0"
+    # Unhosted: the app sources are compiled into the bundle, so tests never launch (or touch the data of) the real app.
     sources:
       - path: Tests/SeekTests
         name: SeekTests
+      - path: Sources/Seek
+        name: SeekApp
+        excludes:
+          - Main.swift
+          - Info.plist
+          - Seek.entitlements
+          - Assets.xcassets
     dependencies:
-      - target: Seek
+      - package: AppzKit
+        product: AppzFoundation
+      - package: AppzKit
+        product: AppzUI
+      - package: AppzKit
+        product: AppzHotKey
+      - package: AppzKit
+        product: AppzPermissions
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.best.SeekTests
         GENERATE_INFOPLIST_FILE: "YES"
+
+schemes:
+  Seek:
+    build:
+      targets:
+        Seek: all
+    test:
+      gatherCoverageData: true
+      targets:
+        - SeekTests
