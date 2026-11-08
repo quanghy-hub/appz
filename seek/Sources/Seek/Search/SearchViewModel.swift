@@ -27,6 +27,7 @@ final class SearchViewModel: ObservableObject {
 
     @Published private(set) var folderResults: [FolderEntry] = []
     @Published private(set) var copiedPath: String?
+    @Published private(set) var isFolderIndexing: Bool = false
 
     var selectedFolder: FolderEntry? {
         guard isFolderMode, folderResults.indices.contains(selectedIndex) else { return nil }
@@ -55,6 +56,7 @@ final class SearchViewModel: ObservableObject {
     private let iconCache = NSCache<NSString, NSImage>()
     let home: String
     let minRefreshInterval: TimeInterval
+    let folderRefreshInterval: TimeInterval
 
     private var lastScanDate: Date?
     private var refreshTask: Task<Void, Never>?
@@ -104,7 +106,8 @@ final class SearchViewModel: ObservableObject {
             NSPasteboard.general.setString(path, forType: .string)
         },
         home: String = NSHomeDirectory(),
-        folderUsage: UsageStore? = nil
+        folderUsage: UsageStore? = nil,
+        folderRefreshInterval: TimeInterval = 60
     ) {
         self.usage = usage
         self.folderUsage = folderUsage ?? UsageStore(defaults: usage.defaults, key: "seek.folderUsage")
@@ -112,6 +115,7 @@ final class SearchViewModel: ObservableObject {
         self.scanner = scanner
         self.launcher = launcher
         self.minRefreshInterval = minRefreshInterval
+        self.folderRefreshInterval = folderRefreshInterval
         self.now = now
         self.folderScanner = folderScanner
         self.folderRootsProvider = folderRootsProvider
@@ -158,19 +162,27 @@ extension SearchViewModel {
 extension SearchViewModel {
     @discardableResult
     func refreshFolderIndex(force: Bool = false) -> Bool {
-        if !force, let last = lastFolderScanDate, now().timeIntervalSince(last) < minRefreshInterval {
+        if !force, isFolderIndexing {
+            return false
+        }
+        if !force, let last = lastFolderScanDate, now().timeIntervalSince(last) < folderRefreshInterval {
             return false
         }
         folderRefreshTask?.cancel()
         folderScanGeneration &+= 1
         let generation = folderScanGeneration
         let roots = folderRootsProvider()
+        isFolderIndexing = true
         folderRefreshTask = Task { [weak self] in
             guard let self else { return }
             let result = await folderScanner(roots)
-            guard !Task.isCancelled, folderScanGeneration == generation else { return }
+            guard !Task.isCancelled, folderScanGeneration == generation else {
+                isFolderIndexing = false
+                return
+            }
             folderEntries = result.entries
             lastFolderScanDate = now()
+            isFolderIndexing = false
             if !result.entries.isEmpty, !result.truncated {
                 folderUsage.prune(keeping: Set(result.entries.map(\.id)))
             }
@@ -192,11 +204,7 @@ extension SearchViewModel {
 extension SearchViewModel {
     private func updateResults() {
         if isFolderMode {
-            if folderEntries.isEmpty, lastFolderScanDate == nil {
-                refreshFolderIndex(force: true)
-            } else {
-                refreshFolderIndex(force: false)
-            }
+            refreshFolderIndex(force: false)
             updateFolderResults()
         } else if isBrowsing {
             let running = runningProvider()
@@ -233,6 +241,7 @@ extension SearchViewModel {
     }
 
     func moveSelection(by delta: Int) {
+        copiedPath = nil
         if isFolderMode {
             guard !folderResults.isEmpty else { return }
             selectedIndex = min(max(selectedIndex + delta, 0), folderResults.count - 1)

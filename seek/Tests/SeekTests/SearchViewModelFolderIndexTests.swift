@@ -78,7 +78,8 @@ struct SearchViewModelFolderIndexRefreshTests {
             folderOpener: { @MainActor _ in },
             folderRevealer: { @MainActor _ in },
             pathPasteboardWriter: { @MainActor _ in },
-            home: "/Users/testuser"
+            home: "/Users/testuser",
+            folderRefreshInterval: 10
         )
 
         vm.refreshFolderIndex(force: true)

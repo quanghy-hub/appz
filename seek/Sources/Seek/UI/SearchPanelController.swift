@@ -29,8 +29,43 @@ final class SearchPanelController {
 
         panel.onDismiss = { [weak self] in self?.didDismiss() }
         viewModel.onLaunched = { [weak self] in self?.hide() }
+
+        // Observe results, folderResults and isFolderMode for panel height
         viewModel.$results
-            .sink { [weak self] results in self?.updateHeight(count: results.count) }
+            .sink { [weak self] results in
+                guard let self, !self.viewModel.isFolderMode else { return }
+                updateHeight(count: results.count)
+            }
+            .store(in: &cancellables)
+
+        viewModel.$folderResults
+            .sink { [weak self] folderResults in
+                guard let self, self.viewModel.isFolderMode else { return }
+                // hint row counts as 1 when results are empty
+                let hint = folderHint(
+                    query: self.viewModel.query,
+                    isIndexing: self.viewModel.isFolderIndexing,
+                    hasResults: !folderResults.isEmpty
+                )
+                let count = hint != nil ? 1 : folderResults.count
+                updateHeight(count: count)
+            }
+            .store(in: &cancellables)
+
+        viewModel.$query
+            .sink { [weak self] query in
+                guard let self, panel.isVisible else { return }
+                if query.hasPrefix("/") {
+                    // Recalculate in folder mode on every query change
+                    let hint = folderHint(
+                        query: query,
+                        isIndexing: self.viewModel.isFolderIndexing,
+                        hasResults: !self.viewModel.folderResults.isEmpty
+                    )
+                    let count = hint != nil ? 1 : self.viewModel.folderResults.count
+                    updateHeight(count: count)
+                }
+            }
             .store(in: &cancellables)
     }
 
@@ -99,8 +134,9 @@ final class SearchPanelController {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let code = event.keyCode
             let commandDown = event.modifierFlags.contains(.command)
+            let shiftDown = event.modifierFlags.contains(.shift)
             let handled = MainActor.assumeIsolated {
-                self?.handleKey(code, commandModifier: commandDown) ?? false
+                self?.handleKey(code, commandModifier: commandDown, shiftModifier: shiftDown) ?? false
             }
             return handled ? nil : event
         }
@@ -112,8 +148,15 @@ final class SearchPanelController {
         keyMonitor = nil
     }
 
-    private func handleKey(_ code: UInt16, commandModifier: Bool) -> Bool {
-        guard let cmd = SearchKeyCommand.command(keyCode: code, commandModifier: commandModifier) else {
+    private func handleKey(_ code: UInt16, commandModifier: Bool, shiftModifier: Bool = false) -> Bool {
+        let textSelected = (panel.firstResponder as? NSTextView)?.selectedRange().length ?? 0 > 0
+        guard let cmd = SearchKeyCommand.command(
+            keyCode: code,
+            commandModifier: commandModifier,
+            isFolderMode: viewModel.isFolderMode,
+            hasTextSelection: textSelected,
+            shiftModifier: shiftModifier
+        ) else {
             return false
         }
         switch cmd {
@@ -129,6 +172,9 @@ final class SearchPanelController {
             }
         case .cancel:
             hide()
+        case let .copyPath(quoted):
+            viewModel.copySelectedPath(quoted: quoted)
+            // Panel stays open — do not call hide()
         }
         return true
     }

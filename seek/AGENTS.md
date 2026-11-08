@@ -17,6 +17,9 @@ macOS menu bar utility: a global hotkey opens a minimal Spotlight-style search b
 - `Sources/Seek/Permissions/`: `PermissionManager` on the shared AppzPermissions coordinator (Accessibility item, permission window, granted callback).
 - `Tests/SeekTests/`: Swift Testing suites (AppMatcher, AppScanner, SeekSettings, RunningApps, SearchViewModel, SmartPasteRule), flat layout.
 
+## Folder search
+Typing a query starting with "/" enters folder mode: `SearchViewModel.isFolderMode` is true, `folderResults` is populated by `FolderMatcher`, and `SearchView` renders `FolderRow` items with a copy button. ⌘C / ⌘⇧C (intercepted by `SearchKeyCommand.copyPath`) copy the path or its shell-quoted form; the panel stays open. Scan storms are prevented: `isFolderIndexing` is published and non-forced rescans return false while a scan is in-flight. `folderRefreshInterval` (default 60 s) is a separate init parameter from `minRefreshInterval` (10 s). `AppDelegate` wires `folderRootsProvider` from `SeekSettings.folderRoots` and subscribes to `settings.$folderRoots` to call `foldersRootsChanged()`.
+
 ## Essential Commands
 - `make build`: Build Seek.app using xcodebuild.
 - `make test`: Run unit test suite (SeekTests) via xcodebuild.
