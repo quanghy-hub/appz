@@ -72,9 +72,11 @@ final class SearchViewModel: ObservableObject {
     /// Rescans the installed-app index.
     /// - Parameter force: If `false` (default), skips the scan when the last completed scan
     ///   is younger than `minRefreshInterval`. The very first call always scans.
-    func refreshIndex(force: Bool = false) {
+    /// - Returns: `true` when a scan was started, `false` when the cooldown skipped it.
+    @discardableResult
+    func refreshIndex(force: Bool = false) -> Bool {
         if !force, let last = lastScanDate, now().timeIntervalSince(last) < minRefreshInterval {
-            return
+            return false
         }
 
         // Cancel any in-flight scan; bump the generation so a stale result cannot land.
@@ -99,6 +101,7 @@ final class SearchViewModel: ObservableObject {
             results = AppMatcher.rank(query: query, entries: entries, usage: usage.counts)
             selectedIndex = min(selectedIndex, max(results.count - 1, 0))
         }
+        return true
     }
 
     // MARK: - Navigation

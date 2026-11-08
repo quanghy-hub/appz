@@ -377,13 +377,11 @@ struct SearchViewModelRefreshTests {
         #expect(done1)
 
         fakeNow = fakeNow.addingTimeInterval(5)
-        vm.refreshIndex(force: false)
-        await Task.yield()
-        try await Task.sleep(nanoseconds: 50_000_000)
+        #expect(vm.refreshIndex(force: false) == false, "a scan inside the cooldown must be skipped")
         #expect(await counter.value == 1)
 
         fakeNow = fakeNow.addingTimeInterval(6)
-        vm.refreshIndex(force: false)
+        #expect(vm.refreshIndex(force: false) == true)
         let done2 = await TestHelpers.eventually(timeout: 2.0) { await counter.value >= 2 }
         #expect(done2)
     }
