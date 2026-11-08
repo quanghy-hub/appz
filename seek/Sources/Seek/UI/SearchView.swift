@@ -27,7 +27,8 @@ struct SearchView: View {
                         SearchRow(
                             entry: entry,
                             icon: viewModel.icon(for: entry),
-                            isSelected: index == viewModel.selectedIndex
+                            isSelected: index == viewModel.selectedIndex,
+                            isRunning: viewModel.runningIDs.contains(entry.id)
                         )
                         .contentShape(Rectangle())
                         .onTapGesture { viewModel.launch(entry) }
@@ -63,6 +64,7 @@ private struct SearchRow: View {
     let entry: AppEntry
     let icon: NSImage
     let isSelected: Bool
+    let isRunning: Bool
     /// Home directory, resolved once per row construction rather than on every render.
     var home: String = NSHomeDirectory()
 
@@ -82,6 +84,13 @@ private struct SearchRow: View {
                     .truncationMode(.middle)
             }
             Spacer(minLength: 0)
+            if isRunning {
+                Circle()
+                    .fill(Color.green)
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.9), lineWidth: 1.5))
+                    .frame(width: 8, height: 8)
+                    .accessibilityLabel("Đang chạy")
+            }
         }
         .padding(.horizontal, 10)
         .frame(height: 44)

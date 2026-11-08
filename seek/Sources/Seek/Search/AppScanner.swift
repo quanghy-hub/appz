@@ -44,12 +44,31 @@ enum AppScanner {
         var found: [AppEntry] = []
         for item in items {
             if item.pathExtension == "app" {
-                found.append(makeEntry(url: item))
+                if isGhostBundle(item) {
+                    scannerLogger.debug("AppScanner: skipping ghost bundle (no executable) \(item.path, privacy: .private)")
+                } else {
+                    found.append(makeEntry(url: item))
+                }
             } else if depth < maxDepth, isDirectory(item.resolvingSymlinksInPath()) {
                 found += collect(in: item, depth: depth + 1, maxDepth: maxDepth)
             }
         }
         return found
+    }
+
+    /// Returns `true` for App Store iOS-wrapper bundles: they have a bundle identifier
+    /// but no executable (or the executable file does not exist on disk).
+    /// Bare `.app` directories with no Info.plist (bundleIdentifier == nil) are NOT skipped.
+    private static func isGhostBundle(_ url: URL) -> Bool {
+        guard let bundle = Bundle(url: url),
+              bundle.bundleIdentifier != nil
+        else {
+            return false
+        }
+        guard let execURL = bundle.executableURL else {
+            return true
+        }
+        return !FileManager.default.fileExists(atPath: execURL.path)
     }
 
     private static func makeEntry(url: URL) -> AppEntry {
