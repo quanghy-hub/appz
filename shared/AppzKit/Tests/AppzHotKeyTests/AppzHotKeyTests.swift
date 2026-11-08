@@ -207,6 +207,23 @@ struct AppzHotKeyTests {
 }
 
 extension AppzHotKeyTests {
+    // MARK: - AppzHighPriorityEventTap.Mode (no real event tap created)
+
+    @Test("mode is .stopped before start() is called")
+    func eventTapModeStoppedInitially() {
+        let tap = AppzHighPriorityEventTap { _, _, _, _ in false }
+        #expect(tap.mode == .stopped)
+    }
+
+    @Test("mode returns to .stopped after stop() is called without ever starting")
+    func eventTapModeStoppedAfterStopWithoutStart() {
+        let tap = AppzHighPriorityEventTap { _, _, _, _ in false }
+        tap.stop()
+        #expect(tap.mode == .stopped)
+    }
+}
+
+extension AppzHotKeyTests {
     @Test
     func parseFunctionKeys() {
         #expect(AppzShortcut.parse("f1")?.keyCode == 122)

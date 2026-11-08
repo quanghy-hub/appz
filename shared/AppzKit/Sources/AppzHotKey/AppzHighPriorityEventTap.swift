@@ -9,11 +9,22 @@ import Foundation
 public final class AppzHighPriorityEventTap: @unchecked Sendable {
     public typealias EventHandler = @Sendable (NSEvent.EventType, UInt16, NSEvent.ModifierFlags, String?) -> Bool
 
+    /// Describes the active interception mode of the event tap.
+    public enum Mode: Sendable, Equatable {
+        case stopped
+        case hidTap
+        case sessionTap
+        case localMonitorOnly
+    }
+
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var localMonitor: Any?
     private let onEvent: EventHandler
     private let lock = NSLock()
+
+    /// The current interception mode. Protected by `lock`.
+    public private(set) var mode: Mode = .stopped
 
     /// Khởi tạo với handler. Nếu handler trả về `true` nghĩa là sự kiện đã được tiêu thụ và cần CHẶN HOÀN TOÀN (return nil).
     public init(onEvent: @escaping EventHandler) {
@@ -71,6 +82,7 @@ public final class AppzHighPriorityEventTap: @unchecked Sendable {
             callback: callback,
             userInfo: userInfo
         ) {
+            mode = .hidTap
             eventTap = tap
             if let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) {
                 runLoopSource = source
@@ -89,6 +101,7 @@ public final class AppzHighPriorityEventTap: @unchecked Sendable {
             callback: callback,
             userInfo: userInfo
         ) {
+            mode = .sessionTap
             eventTap = tap
             if let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) {
                 runLoopSource = source
@@ -99,6 +112,7 @@ public final class AppzHighPriorityEventTap: @unchecked Sendable {
         }
 
         // 3. Dự phòng 2: Local Event Monitor
+        mode = .localMonitorOnly
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { event in
@@ -130,5 +144,6 @@ public final class AppzHighPriorityEventTap: @unchecked Sendable {
             NSEvent.removeMonitor(localMonitor)
             self.localMonitor = nil
         }
+        mode = .stopped
     }
 }

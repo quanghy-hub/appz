@@ -17,6 +17,8 @@ extension PermissionManager: SmartPastePermissionProvider {}
 protocol EventTapLifecycle: AnyObject {
     func start()
     func stop()
+    /// True when the tap intercepts system-wide events (HID or session tap).
+    var isSystemWide: Bool { get }
 }
 
 /// Event handler signature matching AppzHighPriorityEventTap.EventHandler.
@@ -37,7 +39,11 @@ typealias ControlVPoster = () -> Bool
 
 // MARK: - Live conformance
 
-extension AppzHighPriorityEventTap: EventTapLifecycle {}
+extension AppzHighPriorityEventTap: EventTapLifecycle {
+    public var isSystemWide: Bool {
+        mode == .hidTap || mode == .sessionTap
+    }
+}
 
 // MARK: - SmartPasteController
 
@@ -57,6 +63,8 @@ final class SmartPasteController {
     // MARK: State
 
     private var tap: EventTapLifecycle?
+    /// Non-nil when the installed tap is not system-wide (local-monitor fallback).
+    private(set) var warning: String?
 
     // MARK: Init
 
@@ -104,6 +112,7 @@ final class SmartPasteController {
         guard enabled else {
             tap?.stop()
             tap = nil
+            warning = nil
             return
         }
         guard tap == nil else { return }
@@ -123,6 +132,13 @@ final class SmartPasteController {
         }
         newTap.start()
         tap = newTap
+        if newTap.isSystemWide {
+            warning = nil
+        } else {
+            let msg = "SmartPaste chỉ hoạt động trong cửa sổ của Seek: không tạo được event tap toàn hệ thống (kiểm tra quyền Trợ năng)"
+            warning = msg
+            log.warning("\(msg, privacy: .public)")
+        }
     }
 
     /// Returns `true` when Cmd+V was consumed and Ctrl+V was posted successfully.
