@@ -33,6 +33,32 @@ targets:
         product: AppzHotKey
       - package: AppzKit
         product: AppzPermissions
+    postBuildScripts:
+      - name: Embed fd
+        script: |
+          set -e
+          FD_SRC=""
+          if [ -x "/opt/homebrew/bin/fd" ]; then
+            FD_SRC="/opt/homebrew/bin/fd"
+          elif [ -x "/usr/local/bin/fd" ]; then
+            FD_SRC="/usr/local/bin/fd"
+          fi
+
+          if [ -z "$FD_SRC" ]; then
+            echo "warning: fd not found at /opt/homebrew/bin/fd or /usr/local/bin/fd; skipping embed"
+            exit 0
+          fi
+
+          DEST="${TARGET_BUILD_DIR}/${EXECUTABLE_FOLDER_PATH}/fd"
+          mkdir -p "$(dirname "$DEST")"
+          cp -L "$FD_SRC" "$DEST"
+          chmod 755 "$DEST"
+
+          if [ "${CODE_SIGNING_ALLOWED}" = "YES" ]; then
+            codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$DEST"
+          fi
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)/fd
 
   SeekTests:
     type: bundle.unit-test

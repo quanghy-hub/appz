@@ -89,7 +89,9 @@ final class SearchViewModel: ObservableObject {
         minRefreshInterval: TimeInterval = 10,
         now: @escaping () -> Date = { Date() },
         folderScanner: @escaping @Sendable ([URL]) async -> FolderScanResult = { roots in
-            await Task.detached(priority: .userInitiated) { FolderIndexer.scan(roots: roots) }.value
+            await Task.detached(priority: .userInitiated) {
+                FdIndexer.scan(roots: roots) ?? FolderIndexer.scan(roots: roots)
+            }.value
         },
         folderRootsProvider: @escaping () -> [URL] = {
             SeekSettings.defaultFolderRoots(home: NSHomeDirectory())
