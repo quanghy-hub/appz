@@ -55,7 +55,7 @@ final class SearchPanelController {
         panelWidth = min(Self.maxWidth, visible.width - 40)
         topY = visible.maxY - visible.height * 0.22
         let count = viewModel.isFolderMode ? viewModel.folderResults.count : viewModel.results.count
-        let height = PanelGeometry.panelHeight(resultCount: count)
+        let height = PanelGeometry.clampedPanelHeight(resultCount: count)
         panel.setFrame(
             NSRect(
                 x: visible.midX - panelWidth / 2,
@@ -87,7 +87,7 @@ final class SearchPanelController {
 
     private func updateHeight(count: Int) {
         guard panel.isVisible else { return }
-        let height = PanelGeometry.panelHeight(resultCount: count)
+        let height = PanelGeometry.clampedPanelHeight(resultCount: count)
         panel.setFrame(
             NSRect(
                 x: panel.frame.minX,

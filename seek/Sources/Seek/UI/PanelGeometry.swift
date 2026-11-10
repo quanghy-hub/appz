@@ -8,6 +8,7 @@ enum PanelGeometry {
     static let footerHeight: CGFloat = 28
     static let rowListPadding: CGFloat = 12 // bottom padding inside the list
     static let dividerHeight: CGFloat = 1
+    static let maxVisibleRows: Int = 10
 
     /// Height of the floating panel for a given result count.
     /// - 0 results → header only
@@ -19,6 +20,11 @@ enum PanelGeometry {
             + CGFloat(resultCount) * rowHeight
             + rowListPadding
             + footerHeight
+    }
+
+    /// Height of the floating panel clamped to at most `maxVisibleRows`.
+    static func clampedPanelHeight(resultCount: Int) -> CGFloat {
+        panelHeight(resultCount: min(resultCount, maxVisibleRows))
     }
 
     /// Y origin of the panel frame given the top anchor and the computed height,

@@ -22,48 +22,61 @@ struct SearchView: View {
 
             if hasResults {
                 Divider()
-                VStack(spacing: 0) {
-                    if viewModel.isFolderMode {
-                        ForEach(Array(viewModel.folderResults.enumerated()), id: \.element.id) { index, folder in
-                            FolderRow(
-                                folder: folder,
-                                isSelected: index == viewModel.selectedIndex,
-                                isCopied: viewModel.copiedPath == folder.url.path,
-                                onCopy: {
-                                    viewModel.selectedIndex = index
-                                    viewModel.copySelectedPath(quoted: false)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            if viewModel.isFolderMode {
+                                ForEach(Array(viewModel.folderResults.enumerated()), id: \.element.id) { index, folder in
+                                    FolderRow(
+                                        folder: folder,
+                                        isSelected: index == viewModel.selectedIndex,
+                                        isCopied: viewModel.copiedPath == folder.url.path,
+                                        onCopy: {
+                                            viewModel.selectedIndex = index
+                                            viewModel.copySelectedPath(quoted: false)
+                                        }
+                                    )
+                                    .id(index)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        viewModel.selectedIndex = index
+                                        viewModel.launchSelected()
+                                    }
+                                    .onHover {
+                                        if $0 {
+                                            viewModel.selectedIndex = index
+                                        }
+                                    }
                                 }
-                            )
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                viewModel.selectedIndex = index
-                                viewModel.launchSelected()
-                            }
-                            .onHover {
-                                if $0 {
-                                    viewModel.selectedIndex = index
+                            } else {
+                                ForEach(Array(viewModel.results.enumerated()), id: \.element.id) { index, entry in
+                                    SearchRow(
+                                        entry: entry,
+                                        icon: viewModel.icon(for: entry),
+                                        isSelected: index == viewModel.selectedIndex,
+                                        isRunning: viewModel.runningIDs.contains(entry.id)
+                                    )
+                                    .id(index)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { viewModel.launch(entry) }
+                                    .onHover {
+                                        if $0 {
+                                            viewModel.selectedIndex = index
+                                        }
+                                    }
                                 }
                             }
                         }
-                    } else {
-                        ForEach(Array(viewModel.results.enumerated()), id: \.element.id) { index, entry in
-                            SearchRow(
-                                entry: entry,
-                                icon: viewModel.icon(for: entry),
-                                isSelected: index == viewModel.selectedIndex,
-                                isRunning: viewModel.runningIDs.contains(entry.id)
-                            )
-                            .contentShape(Rectangle())
-                            .onTapGesture { viewModel.launch(entry) }
-                            .onHover {
-                                if $0 {
-                                    viewModel.selectedIndex = index
-                                }
-                            }
-                        }
+                        .padding(6)
+                    }
+                    .scrollIndicators(.visible)
+                    .onChange(of: viewModel.selectedIndex) { _, newIndex in
+                        proxy.scrollTo(newIndex)
+                    }
+                    .onChange(of: viewModel.query) { _, _ in
+                        proxy.scrollTo(0)
                     }
                 }
-                .padding(6)
                 Text(footerText)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)

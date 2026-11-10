@@ -8,6 +8,9 @@ private let searchLogger = AppLogger.make(category: "Search")
 
 @MainActor
 final class SearchViewModel: ObservableObject {
+    static let appResultsLimit = 50
+    static let folderResultsLimit = 100
+
     @Published var query: String = "" {
         didSet {
             copiedPath = nil
@@ -51,6 +54,8 @@ final class SearchViewModel: ObservableObject {
     private(set) var entries: [AppEntry] = []
     let usage: UsageStore
     let folderUsage: UsageStore
+    let recentApps: RecentStore
+    let recentFolders: RecentStore
     private let runningProvider: @MainActor () -> [AppEntry]
     private let iconCache = NSCache<NSString, NSImage>()
     let home: String
@@ -77,7 +82,7 @@ final class SearchViewModel: ObservableObject {
 
     init(
         usage: UsageStore,
-        runningProvider: @escaping @MainActor () -> [AppEntry] = { RunningApps.current() },
+        runningProvider: @escaping @MainActor () -> [AppEntry] = { RunningApps.current(limit: 30) },
         scanner: @escaping @Sendable () async -> [AppEntry] = {
             await Task.detached(priority: .userInitiated) { AppScanner.scan() }.value
         },
@@ -106,10 +111,14 @@ final class SearchViewModel: ObservableObject {
             NSPasteboard.general.setString(path, forType: .string)
         },
         home: String = NSHomeDirectory(),
-        folderUsage: UsageStore? = nil
+        folderUsage: UsageStore? = nil,
+        recentApps: RecentStore? = nil,
+        recentFolders: RecentStore? = nil
     ) {
         self.usage = usage
         self.folderUsage = folderUsage ?? UsageStore(defaults: usage.defaults, key: "seek.folderUsage")
+        self.recentApps = recentApps ?? RecentStore(defaults: usage.defaults, key: "seek.recentApps")
+        self.recentFolders = recentFolders ?? RecentStore(defaults: usage.defaults, key: "seek.recentFolders")
         self.runningProvider = runningProvider
         self.scanner = scanner
         self.launcher = launcher
@@ -145,9 +154,20 @@ extension SearchViewModel {
                 usage.prune(keeping: Set(found.map(\.id)))
             }
             runningIDs = Set(runningProvider().map(\.id))
-            guard !isBrowsing else { return }
+            if isBrowsing {
+                if !isFolderMode {
+                    results = computeBrowsingResults()
+                    selectedIndex = min(selectedIndex, max(results.count - 1, 0))
+                }
+                return
+            }
             if !isFolderMode {
-                results = AppMatcher.rank(query: query, entries: entries, usage: usage.counts)
+                results = AppMatcher.rank(
+                    query: query,
+                    entries: entries,
+                    usage: usage.counts,
+                    limit: Self.appResultsLimit
+                )
                 selectedIndex = min(selectedIndex, max(results.count - 1, 0))
             }
         }
@@ -201,37 +221,126 @@ extension SearchViewModel {
             }
             updateFolderResults()
         } else if isBrowsing {
-            let running = runningProvider()
-            runningIDs = Set(running.map(\.id))
-            results = running
+            results = computeBrowsingResults()
             folderResults = []
         } else {
-            results = AppMatcher.rank(query: query, entries: entries, usage: usage.counts)
+            results = AppMatcher.rank(
+                query: query,
+                entries: entries,
+                usage: usage.counts,
+                limit: Self.appResultsLimit
+            )
             folderResults = []
         }
         selectedIndex = 0
     }
 
+    private func computeBrowsingResults() -> [AppEntry] {
+        let running = runningProvider()
+        runningIDs = Set(running.map(\.id))
+        var seenIDs = Set<String>()
+        var list: [AppEntry] = []
+
+        let entriesByPath = Dictionary(entries.map { ($0.url.path, $0) }, uniquingKeysWith: { first, _ in first })
+
+        for path in recentApps.paths {
+            if let entry = entriesByPath[path] {
+                if seenIDs.insert(entry.id).inserted {
+                    list.append(entry)
+                }
+            } else if FileManager.default.fileExists(atPath: path) {
+                let entry = makeAppEntry(from: path)
+                if seenIDs.insert(entry.id).inserted {
+                    list.append(entry)
+                }
+            }
+        }
+
+        for app in running where seenIDs.insert(app.id).inserted {
+            list.append(app)
+        }
+
+        return list
+    }
+
+    private func makeAppEntry(from path: String) -> AppEntry {
+        let url = URL(fileURLWithPath: path)
+        let display = FileManager.default.displayName(atPath: path)
+        let name = display.hasSuffix(".app") ? String(display.dropLast(4)) : display
+        let fileName = url.deletingPathExtension().lastPathComponent
+        let bundleID = Bundle(url: url)?.bundleIdentifier
+        return AppEntry(
+            name: name.isEmpty ? fileName : name,
+            fileName: fileName,
+            url: url,
+            bundleID: bundleID
+        )
+    }
+
     func updateFolderResults() {
         let needle = String(query.dropFirst())
         guard !needle.isEmpty else {
-            let sorted = folderEntries
-                .filter { (folderUsage.counts[$0.id] ?? 0) > 0 }
-                .sorted {
-                    let lc = folderUsage.counts[$0.id] ?? 0
-                    let rc = folderUsage.counts[$1.id] ?? 0
-                    if lc != rc {
-                        return lc > rc
-                    }
-                    return $0.url.path.localizedCaseInsensitiveCompare($1.url.path) == .orderedAscending
-                }
-            folderResults = Array(sorted.prefix(8))
+            folderResults = computeEmptyFolderResults()
             return
         }
         folderResults = FolderMatcher.rank(
-            query: needle, entries: folderEntries,
-            usage: folderUsage.counts, home: home
+            query: needle,
+            entries: folderEntries,
+            usage: folderUsage.counts,
+            home: home,
+            limit: Self.folderResultsLimit
         )
+    }
+
+    private func computeEmptyFolderResults() -> [FolderEntry] {
+        var seenPaths = Set<String>()
+        var list: [FolderEntry] = []
+
+        let entriesByPath = Dictionary(folderEntries.map { ($0.url.path, $0) }, uniquingKeysWith: { first, _ in first })
+
+        for path in recentFolders.paths {
+            if let entry = entriesByPath[path] {
+                if seenPaths.insert(entry.id).inserted {
+                    list.append(entry)
+                    if list.count == Self.folderResultsLimit {
+                        return list
+                    }
+                }
+            } else {
+                var isDir: ObjCBool = false
+                if FileManager.default.fileExists(atPath: path, isDirectory: &isDir) {
+                    let url = URL(fileURLWithPath: path, isDirectory: isDir.boolValue)
+                    let name = url.lastPathComponent.isEmpty ? path : url.lastPathComponent
+                    let entry = FolderEntry(name: name, url: url, isDirectory: isDir.boolValue)
+                    if seenPaths.insert(entry.id).inserted {
+                        list.append(entry)
+                        if list.count == Self.folderResultsLimit {
+                            return list
+                        }
+                    }
+                }
+            }
+        }
+
+        let usedFolders = folderEntries
+            .filter { (folderUsage.counts[$0.id] ?? 0) > 0 }
+            .sorted {
+                let lc = folderUsage.counts[$0.id] ?? 0
+                let rc = folderUsage.counts[$1.id] ?? 0
+                if lc != rc {
+                    return lc > rc
+                }
+                return $0.url.path.localizedCaseInsensitiveCompare($1.url.path) == .orderedAscending
+            }
+
+        for folder in usedFolders where seenPaths.insert(folder.id).inserted {
+            list.append(folder)
+            if list.count == Self.folderResultsLimit {
+                return list
+            }
+        }
+
+        return list
     }
 
     func moveSelection(by delta: Int) {
@@ -246,8 +355,7 @@ extension SearchViewModel {
 
     func reset() {
         copiedPath = nil
-        runningIDs = Set(runningProvider().map(\.id))
-        query = ""
+        query = "" // didSet runs updateResults(), which refreshes runningIDs
     }
 }
 
@@ -270,6 +378,7 @@ extension SearchViewModel {
                 )
             }
         }
+        recentApps.record(entry.url.path)
         usage.recordLaunch(entry)
         onLaunched?()
     }
@@ -310,6 +419,7 @@ extension SearchViewModel {
     }
 
     private func recordFolderUsage(_ folder: FolderEntry) {
+        recentFolders.record(folder.url.path)
         folderUsage.recordLaunch(AppEntry(
             name: folder.name, fileName: folder.name, url: folder.url, bundleID: nil
         ))
