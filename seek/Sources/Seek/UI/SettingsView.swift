@@ -10,6 +10,7 @@ struct SettingsView: View {
     let hotKeyController: SeekHotKeyController
     @State private var errorText: String?
     @State private var spotlightConflict = false
+    @State private var folderFeedback: String?
 
     init(settings: SeekSettings, hotKeyController: SeekHotKeyController, permissionCoordinator: PermissionCoordinator) {
         _settings = ObservedObject(wrappedValue: settings)
@@ -68,6 +69,68 @@ struct SettingsView: View {
                 }
             }
 
+            AppzSettingsCard(title: "Thư mục tìm kiếm", icon: "folder") {
+                if settings.folderRoots.isEmpty {
+                    Text("Chưa có thư mục nào.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 7)
+                    AppzSettingsDivider()
+                } else {
+                    ForEach(settings.folderRoots, id: \.self) { root in
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(abbreviatedParentPath(of: root, home: NSHomeDirectory()))
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundColor(.primary)
+                                Text(root)
+                                    .font(.system(size: 10))
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+
+                            Spacer(minLength: 16)
+
+                            Button {
+                                settings.removeFolderRoot(root)
+                                folderFeedback = nil
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Xoá thư mục")
+                        }
+                        .padding(.vertical, 7)
+
+                        AppzSettingsDivider()
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    Button("Thêm thư mục…") {
+                        addFolder()
+                    }
+                    Button("Khôi phục mặc định") {
+                        settings.resetFolderRoots()
+                        folderFeedback = nil
+                    }
+                    Spacer()
+                }
+                .padding(.vertical, 7)
+
+                if let folderFeedback {
+                    Text(folderFeedback)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 4)
+                }
+            }
+
             AppzSettingsCard(title: "Terminal", icon: "terminal") {
                 AppzSettingsRow(title: "⌘V dán ảnh cho CLI", subtitle: "Zentty, Terminal: clipboard chỉ có ảnh thì gửi ⌃V") {
                     Toggle("", isOn: $settings.smartPasteEnabled)
@@ -121,5 +184,28 @@ struct SettingsView: View {
 
     private func refresh() {
         spotlightConflict = SpotlightConflict.conflicts(with: settings.shortcut)
+    }
+
+    private func addFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            let change = settings.addFolderRoot(url)
+            switch change {
+            case .added:
+                folderFeedback = nil
+            case .duplicate:
+                folderFeedback = "Thư mục này đã có trong danh sách."
+            case let .coveredByExisting(root):
+                folderFeedback = "Đã nằm trong thư mục gốc \(root)."
+            case let .replacedChildren(children):
+                folderFeedback = "Đã thay \(children.count) thư mục con."
+            case .notADirectory:
+                folderFeedback = "Không phải thư mục."
+            }
+        }
     }
 }

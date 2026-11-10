@@ -12,7 +12,7 @@ struct SearchView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 20))
                     .foregroundStyle(.secondary)
-                TextField("Tìm ứng dụng", text: $viewModel.query)
+                TextField("Tìm ứng dụng hoặc gõ / để tìm thư mục", text: $viewModel.query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 22))
                     .focused($isFocused)
@@ -20,27 +20,51 @@ struct SearchView: View {
             .padding(.horizontal, 16)
             .frame(height: 56)
 
-            if !viewModel.results.isEmpty {
+            if hasResults {
                 Divider()
                 VStack(spacing: 0) {
-                    ForEach(Array(viewModel.results.enumerated()), id: \.element.id) { index, entry in
-                        SearchRow(
-                            entry: entry,
-                            icon: viewModel.icon(for: entry),
-                            isSelected: index == viewModel.selectedIndex,
-                            isRunning: viewModel.runningIDs.contains(entry.id)
-                        )
-                        .contentShape(Rectangle())
-                        .onTapGesture { viewModel.launch(entry) }
-                        .onHover {
-                            if $0 {
+                    if viewModel.isFolderMode {
+                        ForEach(Array(viewModel.folderResults.enumerated()), id: \.element.id) { index, folder in
+                            FolderRow(
+                                folder: folder,
+                                isSelected: index == viewModel.selectedIndex,
+                                isCopied: viewModel.copiedPath == folder.url.path,
+                                onCopy: {
+                                    viewModel.selectedIndex = index
+                                    viewModel.copySelectedPath(quoted: false)
+                                }
+                            )
+                            .contentShape(Rectangle())
+                            .onTapGesture {
                                 viewModel.selectedIndex = index
+                                viewModel.launchSelected()
+                            }
+                            .onHover {
+                                if $0 {
+                                    viewModel.selectedIndex = index
+                                }
+                            }
+                        }
+                    } else {
+                        ForEach(Array(viewModel.results.enumerated()), id: \.element.id) { index, entry in
+                            SearchRow(
+                                entry: entry,
+                                icon: viewModel.icon(for: entry),
+                                isSelected: index == viewModel.selectedIndex,
+                                isRunning: viewModel.runningIDs.contains(entry.id)
+                            )
+                            .contentShape(Rectangle())
+                            .onTapGesture { viewModel.launch(entry) }
+                            .onHover {
+                                if $0 {
+                                    viewModel.selectedIndex = index
+                                }
                             }
                         }
                     }
                 }
                 .padding(6)
-                Text("⏎ mở · ⌘⏎ hiện trong Finder")
+                Text(footerText)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -57,6 +81,16 @@ struct SearchView: View {
                 isFocused = true
             }
         }
+    }
+
+    private var hasResults: Bool {
+        viewModel.isFolderMode ? !viewModel.folderResults.isEmpty : !viewModel.results.isEmpty
+    }
+
+    private var footerText: String {
+        viewModel.isFolderMode
+            ? "⏎ mở thư mục · ⌘C chép đường dẫn · ⌘⇧C chép lệnh cd"
+            : "⏎ mở · ⌘⏎ hiện trong Finder"
     }
 }
 
@@ -104,5 +138,68 @@ private struct SearchRow: View {
     private var parentPath: String {
         let path = entry.url.deletingLastPathComponent().path
         return abbreviatedParentPath(of: path, home: home)
+    }
+}
+
+private struct FolderRow: View {
+    let folder: FolderEntry
+    let isSelected: Bool
+    let isCopied: Bool
+    let onCopy: () -> Void
+    /// Home directory, resolved once per row construction rather than on every render.
+    var home: String = NSHomeDirectory()
+    @State private var isHovered = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(nsImage: icon)
+                .resizable()
+                .frame(width: 28, height: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(folder.name)
+                    .font(.system(size: 15, weight: .medium))
+                    .lineLimit(1)
+                Text(displayPath)
+                    .font(.system(size: 11))
+                    .foregroundStyle(isSelected ? Color.white.opacity(0.8) : Color.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
+            if isSelected || isHovered {
+                Group {
+                    if isCopied {
+                        Text("Đã chép")
+                            .font(.system(size: 11, weight: .medium))
+                    } else {
+                        Image(systemName: "doc.on.doc")
+                            .font(.system(size: 12))
+                            .accessibilityLabel("Chép đường dẫn")
+                    }
+                }
+                .foregroundStyle(isSelected ? Color.white.opacity(0.9) : Color.secondary)
+                .contentShape(Rectangle())
+                .highPriorityGesture(TapGesture().onEnded { onCopy() })
+                .accessibilityAddTraits(.isButton)
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 44)
+        .foregroundStyle(isSelected ? Color.white : Color.primary)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(isSelected ? Color.accentColor : Color.clear)
+        )
+        .onHover { isHovered = $0 }
+    }
+
+    private var icon: NSImage {
+        let image = NSWorkspace.shared.icon(forFile: folder.url.path)
+        image.size = NSSize(width: 28, height: 28)
+        return image
+    }
+
+    private var displayPath: String {
+        abbreviatedParentPath(of: folder.url.path, home: home)
     }
 }

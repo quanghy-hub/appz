@@ -30,7 +30,11 @@ final class SearchPanelController {
         panel.onDismiss = { [weak self] in self?.didDismiss() }
         viewModel.onLaunched = { [weak self] in self?.hide() }
         viewModel.$results
-            .sink { [weak self] results in self?.updateHeight(count: results.count) }
+            .combineLatest(viewModel.$folderResults)
+            .sink { [weak self] results, folders in
+                guard let self else { return }
+                updateHeight(count: self.viewModel.isFolderMode ? folders.count : results.count)
+            }
             .store(in: &cancellables)
     }
 
@@ -50,7 +54,8 @@ final class SearchPanelController {
         let visible = PanelFrameClamping.visibleFrame(near: NSEvent.mouseLocation)
         panelWidth = min(Self.maxWidth, visible.width - 40)
         topY = visible.maxY - visible.height * 0.22
-        let height = PanelGeometry.panelHeight(resultCount: viewModel.results.count)
+        let count = viewModel.isFolderMode ? viewModel.folderResults.count : viewModel.results.count
+        let height = PanelGeometry.panelHeight(resultCount: count)
         panel.setFrame(
             NSRect(
                 x: visible.midX - panelWidth / 2,
@@ -99,8 +104,9 @@ final class SearchPanelController {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let code = event.keyCode
             let commandDown = event.modifierFlags.contains(.command)
+            let shiftDown = event.modifierFlags.contains(.shift)
             let handled = MainActor.assumeIsolated {
-                self?.handleKey(code, commandModifier: commandDown) ?? false
+                self?.handleKey(code, commandModifier: commandDown, shiftModifier: shiftDown) ?? false
             }
             return handled ? nil : event
         }
@@ -112,8 +118,12 @@ final class SearchPanelController {
         keyMonitor = nil
     }
 
-    private func handleKey(_ code: UInt16, commandModifier: Bool) -> Bool {
-        guard let cmd = SearchKeyCommand.command(keyCode: code, commandModifier: commandModifier) else {
+    private func handleKey(_ code: UInt16, commandModifier: Bool, shiftModifier: Bool) -> Bool {
+        guard let cmd = SearchKeyCommand.command(
+            keyCode: code,
+            commandModifier: commandModifier,
+            shiftModifier: shiftModifier
+        ) else {
             return false
         }
         switch cmd {
@@ -127,6 +137,9 @@ final class SearchPanelController {
             } else {
                 viewModel.launchSelected()
             }
+        case let .copyPath(quoted):
+            guard viewModel.isFolderMode else { return false }
+            viewModel.copySelectedPath(quoted: quoted)
         case .cancel:
             hide()
         }

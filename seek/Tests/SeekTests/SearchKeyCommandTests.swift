@@ -97,6 +97,17 @@ struct SearchKeyCommandTests {
         #expect(cmd == .cancel)
     }
 
+    // MARK: - Copy path
+
+    @Test func commandCProducesCopyPath() {
+        #expect(SearchKeyCommand.command(keyCode: 8, commandModifier: true) == .copyPath(quoted: false))
+    }
+
+    @Test func commandShiftCProducesQuotedCopyPath() {
+        let cmd = SearchKeyCommand.command(keyCode: 8, commandModifier: true, shiftModifier: true)
+        #expect(cmd == .copyPath(quoted: true))
+    }
+
     // MARK: - Unknown keys return nil
 
     @Test func unknownKeyReturnsNil() {

@@ -10,7 +10,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var smartPasteController = SmartPasteController(permissionManager: permissionManager)
     private var smartPasteSubscription: AnyCancellable?
     private let usage = UsageStore()
-    private lazy var viewModel = SearchViewModel(usage: usage)
+    private var folderRootsSubscription: AnyCancellable?
+    private lazy var viewModel = SearchViewModel(
+        usage: usage,
+        folderRootsProvider: { [settings] in
+            settings.folderRoots.map { URL(fileURLWithPath: $0, isDirectory: true) }
+        }
+    )
     private lazy var panelController = SearchPanelController(viewModel: viewModel)
     private lazy var hotKeyController = SeekHotKeyController { [weak self] in self?.panelController.toggle() }
     private lazy var settingsWindowController = SettingsWindowController(
@@ -30,6 +36,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         smartPasteSubscription = settings.$smartPasteEnabled.sink { [weak self] enabled in
             self?.smartPasteController.setEnabled(enabled)
         }
+        folderRootsSubscription = settings.$folderRoots
+            .dropFirst()
+            .sink { [weak self] _ in
+                self?.viewModel.foldersRootsChanged()
+            }
 
         let registered = hotKeyController.apply(settings.shortcut)
         if !registered || SpotlightConflict.conflicts(with: settings.shortcut) {
