@@ -35,6 +35,18 @@ public final class AppzHighPriorityEventTap: @unchecked Sendable {
         stop()
     }
 
+    /// `charactersIgnoringModifiers` ném NSInternalInconsistencyException với sự kiện không phải phím
+    /// (flagsChanged khi bấm ⌘/⇧/⌥/⌃). Ngoại lệ văng giữa callback event tap làm hỏng vòng lặp sự kiện
+    /// của app, nên chỉ đọc ký tự với keyDown/keyUp.
+    static func keyCharacters(of event: NSEvent) -> String? {
+        switch event.type {
+        case .keyDown, .keyUp:
+            event.charactersIgnoringModifiers
+        default:
+            nil
+        }
+    }
+
     /// Bắt đầu lắng nghe và chặn sự kiện ở mức cao nhất
     public func start() {
         lock.lock()
@@ -63,7 +75,7 @@ public final class AppzHighPriorityEventTap: @unchecked Sendable {
                     nsEvent.type,
                     nsEvent.keyCode,
                     nsEvent.modifierFlags,
-                    nsEvent.charactersIgnoringModifiers
+                    AppzHighPriorityEventTap.keyCharacters(of: nsEvent)
                 )
                 if consumed {
                     // QUYỀN ƯU TIÊN CAO NHẤT: Trả về nil để nuốt/chặn hoàn toàn sự kiện khỏi hệ thống và các app khác!
@@ -120,7 +132,7 @@ public final class AppzHighPriorityEventTap: @unchecked Sendable {
                     event.type,
                     event.keyCode,
                     event.modifierFlags,
-                    event.charactersIgnoringModifiers
+                    AppzHighPriorityEventTap.keyCharacters(of: event)
                 )
                 return consumed ? nil : event
             }
