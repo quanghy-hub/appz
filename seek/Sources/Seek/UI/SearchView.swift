@@ -4,7 +4,6 @@ import SwiftUI
 
 struct SearchView: View {
     @ObservedObject var viewModel: SearchViewModel
-    @FocusState private var isFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -12,10 +11,20 @@ struct SearchView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 20))
                     .foregroundStyle(.secondary)
-                TextField("Tìm ứng dụng hoặc gõ / để tìm thư mục", text: $viewModel.query)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 22))
-                    .focused($isFocused)
+                ZStack(alignment: .leading) {
+                    if viewModel.query.isEmpty {
+                        Text("Tìm ứng dụng hoặc gõ / để tìm thư mục")
+                            .font(.system(size: 22))
+                            .foregroundStyle(.secondary)
+                            .allowsHitTesting(false)
+                    }
+                    SearchTextField(
+                        text: $viewModel.query,
+                        placeholder: "Tìm ứng dụng hoặc gõ / để tìm thư mục",
+                        fontSize: 22
+                    )
+                    .frame(height: 30)
+                }
             }
             .padding(.horizontal, 16)
             .frame(height: 56)
@@ -36,7 +45,6 @@ struct SearchView: View {
                                             viewModel.copySelectedPath(quoted: false)
                                         }
                                     )
-                                    .id(index)
                                     .contentShape(Rectangle())
                                     .onTapGesture {
                                         viewModel.selectedIndex = index
@@ -56,7 +64,6 @@ struct SearchView: View {
                                         isSelected: index == viewModel.selectedIndex,
                                         isRunning: viewModel.runningIDs.contains(entry.id)
                                     )
-                                    .id(index)
                                     .contentShape(Rectangle())
                                     .onTapGesture { viewModel.launch(entry) }
                                     .onHover {
@@ -70,11 +77,17 @@ struct SearchView: View {
                         .padding(6)
                     }
                     .scrollIndicators(.visible)
+                    // Rows are identified by the result's own id (ForEach). Keying them by
+                    // index made SwiftUI keep the old row when the match count did not change.
                     .onChange(of: viewModel.selectedIndex) { _, newIndex in
-                        proxy.scrollTo(newIndex)
+                        if let id = rowID(at: newIndex) {
+                            proxy.scrollTo(id)
+                        }
                     }
                     .onChange(of: viewModel.query) { _, _ in
-                        proxy.scrollTo(0)
+                        if let id = rowID(at: 0) {
+                            proxy.scrollTo(id)
+                        }
                     }
                 }
                 Text(footerText)
@@ -88,12 +101,13 @@ struct SearchView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(MacVisualEffectView(material: .hudWindow))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .onAppear { isFocused = true }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
-            if note.object is SearchPanel {
-                isFocused = true
-            }
+    }
+
+    private func rowID(at index: Int) -> String? {
+        if viewModel.isFolderMode {
+            return viewModel.folderResults.indices.contains(index) ? viewModel.folderResults[index].id : nil
         }
+        return viewModel.results.indices.contains(index) ? viewModel.results[index].id : nil
     }
 
     private var hasResults: Bool {

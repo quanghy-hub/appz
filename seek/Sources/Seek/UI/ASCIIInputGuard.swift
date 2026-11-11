@@ -84,7 +84,19 @@ final class ASCIIInputGuard {
         }
         backend.select(ascii)
         let now = backend.currentID() ?? "nil"
-        inputGuardLogger.info("engage: \(current, privacy: .public) -> \(ascii, privacy: .public), now \(now, privacy: .public)")
+        inputGuardLogger.notice("engage: \(current, privacy: .public) -> \(ascii, privacy: .public), now \(now, privacy: .public)")
+    }
+
+    /// Re-asserts ABC if the input method switched back while we were engaged.
+    func verifyEngaged() {
+        guard savedID != nil, let ascii = backend.asciiID(), let current = backend.currentID() else { return }
+        if current == ascii {
+            inputGuardLogger.notice("verify: still \(ascii, privacy: .public)")
+            return
+        }
+        inputGuardLogger.notice("verify: reverted to \(current, privacy: .public), reselecting \(ascii, privacy: .public)")
+        backend.select(ascii)
+        inputGuardLogger.notice("verify: now \(self.backend.currentID() ?? "nil", privacy: .public)")
     }
 
     /// Restores the input source that was active before `engage()`.
@@ -93,6 +105,6 @@ final class ASCIIInputGuard {
         guard let id = savedID else { return }
         savedID = nil
         backend.select(id)
-        inputGuardLogger.info("release: restore \(id, privacy: .public)")
+        inputGuardLogger.notice("release: restore \(id, privacy: .public)")
     }
 }

@@ -83,6 +83,34 @@ struct ASCIIInputGuardTests {
 
         #expect(calls.value == [abc, telex])
     }
+
+    @Test func verifyReassertsAfterRevert() {
+        let telex = "com.viettelex.inputmethod.telex.vi"
+        let abc = "com.apple.keylayout.ABC"
+
+        let calls = Box<[String]>([])
+        let currentBox = Box(telex)
+        let backend = ASCIIInputGuard.Backend(
+            currentID: { currentBox.value },
+            asciiID: { abc },
+            select: { id in
+                calls.value.append(id)
+                currentBox.value = id
+            }
+        )
+        let sut = ASCIIInputGuard(backend: backend)
+
+        sut.engage()
+        #expect(calls.value == [abc])
+
+        // Simulate input method reverting back to telex while engaged
+        currentBox.value = telex
+        sut.verifyEngaged()
+        #expect(calls.value == [abc, abc])
+
+        sut.release()
+        #expect(calls.value == [abc, abc, telex])
+    }
 }
 
 // MARK: - Utilities

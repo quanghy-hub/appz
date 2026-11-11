@@ -17,6 +17,7 @@ final class SearchPanelController {
     /// Tracks whether a dismissal is in progress so that `hide()` is idempotent.
     private var isDismissing = false
     private let inputGuard = ASCIIInputGuard()
+    private var reassertTask: Task<Void, Never>?
 
     var isVisible: Bool {
         panel.isVisible
@@ -70,6 +71,7 @@ final class SearchPanelController {
         installKeyMonitor()
         panel.makeKeyAndOrderFront(nil)
         inputGuard.engage()
+        scheduleInputSourceReassert()
     }
 
     func hide() {
@@ -83,9 +85,24 @@ final class SearchPanelController {
     }
 
     private func didDismiss() {
+        reassertTask?.cancel()
+        reassertTask = nil
         removeKeyMonitor()
         viewModel.reset()
         inputGuard.release()
+    }
+
+    private func scheduleInputSourceReassert() {
+        reassertTask?.cancel()
+        reassertTask = Task { [weak self] in
+            // The input method can take over again right after the panel gains
+            // focus, so check twice shortly after showing.
+            for delay in [200, 500] {
+                try? await Task.sleep(for: .milliseconds(delay))
+                guard !Task.isCancelled else { return }
+                self?.inputGuard.verifyEngaged()
+            }
+        }
     }
 
     private func updateHeight(count: Int) {
