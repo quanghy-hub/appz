@@ -43,6 +43,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             defer: false
         )
         window.title = "TapMouse Settings"
+        // `minSize` is a frame size (titlebar included); the content area is shorter than this by
+        // the titlebar height. Keep it that way and never mirror it as a SwiftUI minHeight.
         window.minSize = AppDelegateHelpers.defaultMinimumSettingsSize
         window.isReleasedWhenClosed = false
         window.center()

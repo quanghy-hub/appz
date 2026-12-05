@@ -7,28 +7,20 @@ struct SettingsMouseView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: 8) {
-                    ForEach(ActionCatalog.primaryButtons, id: \.self) { button in
-                        let layer = viewModel.config.holdCombo.layer(for: button) ?? HoldLayer(primaryButton: button, enabled: false)
-                        let profile = viewModel.config.buttonActions.profile(for: button) ?? ButtonActionProfile(button: button)
+            List(selection: sidebarSelection) {
+                ForEach(ActionCatalog.primaryButtons, id: \.self) { button in
+                    let layer = viewModel.config.holdCombo.layer(for: button) ?? HoldLayer(primaryButton: button, enabled: false)
+                    let profile = viewModel.config.buttonActions.profile(for: button) ?? ButtonActionProfile(button: button)
 
-                        PrimaryCardView(
-                            button: button,
-                            layer: layer,
-                            actionProfile: profile,
-                            isSelected: viewModel.selectedPrimaryButton == button,
-                            action: {
-                                viewModel.selectedPrimaryButton = button
-                            }
-                        )
-                    }
+                    PrimaryRowLabel(button: button, layer: layer, actionProfile: profile)
+                        .tag(button)
+                        .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
                 }
-                .padding()
             }
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            .background(Color(NSColor.windowBackgroundColor))
             .frame(width: 250)
-
-            Divider()
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -41,6 +33,17 @@ struct SettingsMouseView: View {
         }
     }
 
+    private var sidebarSelection: Binding<MouseButton?> {
+        Binding(
+            get: { viewModel.selectedPrimaryButton },
+            set: { newValue in
+                if let newValue {
+                    viewModel.selectedPrimaryButton = newValue
+                }
+            }
+        )
+    }
+
     @ViewBuilder
     private var detailHeader: some View {
         let button = viewModel.selectedPrimaryButton
@@ -50,6 +53,7 @@ struct SettingsMouseView: View {
             HStack {
                 Text("Hold \(button.displayName)")
                     .font(.system(size: 21, weight: .bold))
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Toggle("Use as modifier", isOn: Binding(
                     get: { layer.enabled },
@@ -62,9 +66,7 @@ struct SettingsMouseView: View {
             Toggle("Block original secondary input while combo is active", isOn: Binding(
                 get: { viewModel.config.holdCombo.blockOriginalSecondaryInput },
                 set: { newValue in
-                    var newConfig = viewModel.config
-                    newConfig.holdCombo.blockOriginalSecondaryInput = newValue
-                    viewModel.config = newConfig
+                    viewModel.mutateConfig { $0.holdCombo.blockOriginalSecondaryInput = newValue }
                 }
             ))
         }
@@ -84,31 +86,31 @@ struct SettingsMouseView: View {
                             trigger: trigger,
                             mapping: mapping,
                             toggleAction: { enabled in
-                                var newConfig = viewModel.config
-                                newConfig.buttonActions.upsertMapping(
-                                    button: button,
-                                    trigger: trigger,
-                                    enabled: enabled,
-                                    action: mapping.effectiveAction
-                                )
-                                viewModel.config = newConfig
+                                viewModel.mutateConfig {
+                                    $0.buttonActions.upsertMapping(
+                                        button: button,
+                                        trigger: trigger,
+                                        enabled: enabled,
+                                        action: mapping.effectiveAction
+                                    )
+                                }
                             },
                             recordAction: {
                                 viewModel.showActionPicker { action in
-                                    var newConfig = viewModel.config
-                                    newConfig.buttonActions.upsertMapping(
-                                        button: button,
-                                        trigger: trigger,
-                                        enabled: action?.isExecutable == true,
-                                        action: action
-                                    )
-                                    viewModel.config = newConfig
+                                    viewModel.mutateConfig {
+                                        $0.buttonActions.upsertMapping(
+                                            button: button,
+                                            trigger: trigger,
+                                            enabled: action?.isExecutable == true,
+                                            action: action
+                                        )
+                                    }
                                 }
                             },
                             clearAction: {
-                                var newConfig = viewModel.config
-                                newConfig.buttonActions.clearShortcut(button: button, trigger: trigger)
-                                viewModel.config = newConfig
+                                viewModel.mutateConfig {
+                                    $0.buttonActions.clearShortcut(button: button, trigger: trigger)
+                                }
                             }
                         )
                     }
@@ -142,26 +144,26 @@ struct SettingsMouseView: View {
             secondary: input,
             mapping: mapping,
             toggleAction: { enabled in
-                var newConfig = viewModel.config
-                newConfig.holdCombo.upsertMapping(primaryButton: primaryButton, secondary: input, enabled: enabled, action: mapping.effectiveAction)
-                viewModel.config = newConfig
+                viewModel.mutateConfig {
+                    $0.holdCombo.upsertMapping(primaryButton: primaryButton, secondary: input, enabled: enabled, action: mapping.effectiveAction)
+                }
             },
             recordAction: {
                 viewModel.showActionPicker { action in
-                    var newConfig = viewModel.config
-                    newConfig.holdCombo.upsertMapping(
-                        primaryButton: primaryButton,
-                        secondary: input,
-                        enabled: action?.isExecutable == true,
-                        action: action
-                    )
-                    viewModel.config = newConfig
+                    viewModel.mutateConfig {
+                        $0.holdCombo.upsertMapping(
+                            primaryButton: primaryButton,
+                            secondary: input,
+                            enabled: action?.isExecutable == true,
+                            action: action
+                        )
+                    }
                 }
             },
             clearAction: {
-                var newConfig = viewModel.config
-                newConfig.holdCombo.clearShortcut(primaryButton: primaryButton, secondary: input)
-                viewModel.config = newConfig
+                viewModel.mutateConfig {
+                    $0.holdCombo.clearShortcut(primaryButton: primaryButton, secondary: input)
+                }
             }
         )
     }

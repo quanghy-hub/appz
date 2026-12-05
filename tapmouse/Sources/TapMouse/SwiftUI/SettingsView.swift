@@ -2,6 +2,40 @@ import AppKit
 import AppzUI
 import SwiftUI
 
+/// Window/content sizing for the settings screen.
+///
+/// `SettingsWindowController` pins `NSWindow.minSize` to `AppDelegateHelpers.defaultMinimumSettingsSize`
+/// while the SwiftUI root used to be a fixed 860×660 frame, which clipped at the window minimum.
+/// The root view now grows with the window and never demands less than the window allows, so the two
+/// sizes cannot disagree (`SettingsUIRegressionTests` checks this).
+enum SettingsWindowLayout {
+    /// Smallest content size = the smallest window size the controller allows.
+    static var contentMinimumSize: CGSize {
+        AppDelegateHelpers.defaultMinimumSettingsSize
+    }
+
+    /// Preferred (initial) content size, matching the shared design-system settings size.
+    static var contentIdealSize: CGSize {
+        CGSize(width: AppzPanelMetrics.standardSettingsWidth, height: AppzPanelMetrics.standardSettingsHeight)
+    }
+
+    /// Minimum height the SwiftUI root demands.
+    ///
+    /// Must stay 0. `NSWindow.minSize` is a *frame* size (titlebar included), so the content area at
+    /// the minimum window size is shorter than `contentMinimumSize`. Demanding that height as a root
+    /// minimum makes `NSHostingView` center and clip the oversized content: the top padding of the
+    /// header disappears and the segmented picker loses its top edge.
+    static let rootMinimumHeight: CGFloat = 0
+
+    /// Leading inset of the section-picker header row.
+    ///
+    /// Must stay 0: the header spans the full window width, so the picker is centered on the window.
+    /// Adding a leading inset to "center" it over the content column shifts it right by half the
+    /// inset. If the picker ever needs to be centered on the content column, move the header into
+    /// the right column instead of padding it.
+    static let headerLeadingInset: CGFloat = 0
+}
+
 @MainActor
 struct SettingsView: View {
     @StateObject var viewModel: SettingsViewModel
@@ -38,6 +72,7 @@ struct SettingsView: View {
                 Spacer()
             }
             .padding(.vertical, 10)
+            .padding(.leading, SettingsWindowLayout.headerLeadingInset)
             .background(Color(NSColor.windowBackgroundColor))
 
             Divider()
@@ -56,12 +91,26 @@ struct SettingsView: View {
             }
             .background(Color(NSColor.windowBackgroundColor))
         }
-        .frame(width: AppzPanelMetrics.standardSettingsWidth, height: AppzPanelMetrics.standardSettingsHeight)
+        .frame(
+            minWidth: SettingsWindowLayout.contentMinimumSize.width,
+            idealWidth: SettingsWindowLayout.contentIdealSize.width,
+            maxWidth: .infinity
+        )
+        // No hard minimum height: `NSWindow.minSize` is a *frame* size, so the content area is
+        // shorter than it by the titlebar. Demanding the frame height here made the hosting view
+        // clip the top of the header (the segmented picker lost its top padding) at small sizes.
+        .frame(
+            minHeight: SettingsWindowLayout.rootMinimumHeight,
+            idealHeight: SettingsWindowLayout.contentIdealSize.height,
+            maxHeight: .infinity
+        )
         .onAppear {
             permissionManager.startMonitoring(interval: 1.0)
         }
         .onDisappear {
-            permissionManager.stopMonitoring()
+            // The settings window hiding must NOT stop monitoring: accessibility permission state is
+            // app-wide and monitored for the whole app lifetime. Only flush a coalesced config write.
+            viewModel.flushPendingConfig()
         }
     }
 }
@@ -74,24 +123,26 @@ private struct PermissionWarningBanner: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundColor(.orange)
                 .font(.system(size: 16))
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Chưa cấp quyền Trợ năng (Accessibility)")
+                Text("Accessibility permission required")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.primary)
 
-                Text("TapMouse cần quyền Trợ năng để nhận diện nút chuột và cử chỉ Trackpad.")
+                Text("TapMouse needs Accessibility access to recognize mouse buttons and trackpad gestures.")
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
             }
 
             Spacer()
 
-            Button("Mở Cài đặt") {
+            Button("Open System Settings") {
                 permissionManager.openAccessibilitySettings()
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.small)
+            .accessibilityLabel("Open Accessibility settings")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -102,5 +153,6 @@ private struct PermissionWarningBanner: View {
                 .foregroundColor(Color.orange.opacity(0.25)),
             alignment: .bottom
         )
+        .accessibilityElement(children: .contain)
     }
 }
