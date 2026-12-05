@@ -35,7 +35,7 @@ final class ActionRunnerKeyboardTests: XCTestCase {
 
         // At t = 0: only keyDown should be posted immediately
         XCTAssertEqual(captured.count, 1)
-        XCTAssertEqual(captured[0].target, .tap(.cgSessionEventTap))
+        XCTAssertEqual(captured[0].target, .tap(.cghidEventTap))
         XCTAssertEqual(captured[0].event.type, .keyDown)
         XCTAssertEqual(captured[0].time, 0.0, accuracy: 0.0001)
         XCTAssertTrue(captured[0].event.flags.contains(.maskCommand))
@@ -49,7 +49,7 @@ final class ActionRunnerKeyboardTests: XCTestCase {
         // Advance 1ms (total 8ms): keyUp is due now
         scheduler.advance(by: 0.001)
         XCTAssertEqual(captured.count, 2)
-        XCTAssertEqual(captured[1].target, .tap(.cgSessionEventTap))
+        XCTAssertEqual(captured[1].target, .tap(.cghidEventTap))
         XCTAssertEqual(captured[1].event.type, .keyUp)
         XCTAssertEqual(captured[1].time, 0.008, accuracy: 0.0001)
         XCTAssertTrue(captured[1].event.flags.contains(.maskCommand))
@@ -82,7 +82,7 @@ final class ActionRunnerKeyboardTests: XCTestCase {
 
         // At t = 0: modifierDown posted immediately
         XCTAssertEqual(captured.count, 1)
-        XCTAssertEqual(captured[0].target, .tap(.cgSessionEventTap))
+        XCTAssertEqual(captured[0].target, .tap(.cghidEventTap))
         XCTAssertEqual(captured[0].event.type, .flagsChanged)
         XCTAssertEqual(captured[0].time, 0.0, accuracy: 0.0001)
 
@@ -103,7 +103,7 @@ final class ActionRunnerKeyboardTests: XCTestCase {
         // Advance 1ms (total 12ms): modifierUp is due
         scheduler.advance(by: 0.001)
         XCTAssertEqual(captured.count, 2)
-        XCTAssertEqual(captured[1].target, .tap(.cgSessionEventTap))
+        XCTAssertEqual(captured[1].target, .tap(.cghidEventTap))
         XCTAssertEqual(captured[1].event.type, .flagsChanged)
         XCTAssertEqual(captured[1].time, 0.012, accuracy: 0.0001)
 

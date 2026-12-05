@@ -38,11 +38,14 @@ extension ActionRunner {
             let accessibilityTrusted = self.isAccessibilityTrusted()
             self.log("ActionRunner posting shortcut: \(shortcut.displayString), accessibilityTrusted=\(accessibilityTrusted ? 1 : 0)")
 
-            self.eventPoster(keyDown, .tap(.cgSessionEventTap))
+            // Post ở HID để app nghe bằng HID tap (Dictation-Z, Karabiner…) cũng thấy,
+            // giống phím thật. Inject ở session sẽ nằm dưới các tap đó.
+            let target: EventPostTarget = accessibilityTrusted ? .tap(.cghidEventTap) : .tap(.cgSessionEventTap)
+            self.eventPoster(keyDown, target)
 
             self.scheduler.schedule(after: 0.008) { [weak self] in
                 guard let self else { return }
-                self.eventPoster(keyUp, .tap(.cgSessionEventTap))
+                self.eventPoster(keyUp, target)
             }
 
             guard !accessibilityTrusted else {
@@ -108,11 +111,12 @@ extension ActionRunner {
             let accessibilityTrusted = self.isAccessibilityTrusted()
             self.log("ActionRunner posting modifier-only shortcut: \(shortcut.displayString), accessibilityTrusted=\(accessibilityTrusted ? 1 : 0)")
 
-            self.eventPoster(modifierDown, .tap(.cgSessionEventTap))
+            let target: EventPostTarget = accessibilityTrusted ? .tap(.cghidEventTap) : .tap(.cgSessionEventTap)
+            self.eventPoster(modifierDown, target)
 
             self.scheduler.schedule(after: 0.012) { [weak self] in
                 guard let self else { return }
-                self.eventPoster(modifierUp, .tap(.cgSessionEventTap))
+                self.eventPoster(modifierUp, target)
             }
 
             guard !accessibilityTrusted else {
