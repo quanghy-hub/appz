@@ -81,11 +81,13 @@ final class SettingsCoverageConfigStoreTests: XCTestCase {
         var config1 = AppConfig.default
         config1.mouseScroll.verticalScrollLines = 5
         try store.save(config1)
+        store.flushPendingWrites()
         XCTAssertFalse(FileManager.default.fileExists(atPath: previousFile.path))
 
         var config2 = config1
         config2.mouseScroll.verticalScrollLines = 7
         try store.save(config2)
+        store.flushPendingWrites()
         XCTAssertTrue(FileManager.default.fileExists(atPath: previousFile.path))
 
         // Saving multiple times generates backups
@@ -94,6 +96,7 @@ final class SettingsCoverageConfigStoreTests: XCTestCase {
             nextConfig.mouseScroll.verticalScrollLines = lines
             try store.save(nextConfig)
         }
+        store.flushPendingWrites()
 
         let backupsDir = dir.appendingPathComponent("Backups")
         let backups = try FileManager.default.contentsOfDirectory(atPath: backupsDir.path)

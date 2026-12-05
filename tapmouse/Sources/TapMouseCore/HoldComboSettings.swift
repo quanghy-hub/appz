@@ -29,6 +29,23 @@ public struct SecondaryMapping: Codable, Hashable, Identifiable, Sendable {
     public var isActive: Bool {
         enabled && (effectiveAction?.isExecutable == true)
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case secondary
+        case enabled
+        case action
+        case shortcut
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            secondary: container.decode(SecondaryInput.self, forKey: .secondary),
+            enabled: container.decodeLossy(Bool.self, forKey: .enabled, from: decoder, fallback: false),
+            action: container.decodeLossyOptional(UserAction.self, forKey: .action, from: decoder),
+            shortcut: container.decodeLossyOptional(KeyboardShortcut.self, forKey: .shortcut, from: decoder)
+        )
+    }
 }
 
 public struct HoldLayer: Codable, Hashable, Identifiable, Sendable {
@@ -63,9 +80,14 @@ public struct HoldLayer: Codable, Hashable, Identifiable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         primaryButton = try container.decode(MouseButton.self, forKey: .primaryButton)
-        let decodedEnabled = try container.decode(Bool.self, forKey: .enabled)
+        let decodedEnabled = container.decodeLossy(Bool.self, forKey: .enabled, from: decoder, fallback: false)
         enabled = primaryButton.canBeHoldComboPrimary && decodedEnabled
-        secondaryMappings = container.decodeLossyArray(SecondaryMapping.self, forKey: .secondaryMappings) ?? []
+        secondaryMappings = container.decodeLossyArray(
+            SecondaryMapping.self,
+            forKey: .secondaryMappings,
+            path: "holdCombo.layers[].secondaryMappings",
+            decoder: decoder
+        ) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -113,9 +135,14 @@ public struct HoldComboTiming: Codable, Hashable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let rawTapActionDelayMS = try container.decodeIfPresent(Int.self, forKey: .tapActionDelayMS) ?? 250
-        let rawScrollStepThreshold = try container.decodeIfPresent(Int.self, forKey: .scrollStepThreshold) ?? 1
-        let rawScrollRepeatIntervalMS = try container.decodeIfPresent(Int.self, forKey: .scrollRepeatIntervalMS) ?? 80
+        let rawTapActionDelayMS = container.decodeLossy(Int.self, forKey: .tapActionDelayMS, from: decoder, fallback: 250)
+        let rawScrollStepThreshold = container.decodeLossy(Int.self, forKey: .scrollStepThreshold, from: decoder, fallback: 1)
+        let rawScrollRepeatIntervalMS = container.decodeLossy(
+            Int.self,
+            forKey: .scrollRepeatIntervalMS,
+            from: decoder,
+            fallback: 80
+        )
         self.init(
             tapActionDelayMS: rawTapActionDelayMS,
             scrollStepThreshold: rawScrollStepThreshold,
@@ -168,11 +195,21 @@ public struct HoldComboSettings: Codable, Hashable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         layers = (
-            container.decodeLossyArray(HoldLayer.self, forKey: .layers)
+            container.decodeLossyArray(
+                HoldLayer.self,
+                forKey: .layers,
+                path: "holdCombo.layers",
+                decoder: decoder
+            )
                 ?? HoldComboSettings.defaultLayers
         ).normalizedForAllPrimaryButtons()
-        blockOriginalSecondaryInput = try container.decodeIfPresent(Bool.self, forKey: .blockOriginalSecondaryInput) ?? true
-        timing = try container.decodeIfPresent(HoldComboTiming.self, forKey: .timing) ?? HoldComboTiming()
+        blockOriginalSecondaryInput = container.decodeLossy(
+            Bool.self,
+            forKey: .blockOriginalSecondaryInput,
+            from: decoder,
+            fallback: true
+        )
+        timing = container.decodeLossy(HoldComboTiming.self, forKey: .timing, from: decoder, fallback: HoldComboTiming())
     }
 
     public func encode(to encoder: Encoder) throws {

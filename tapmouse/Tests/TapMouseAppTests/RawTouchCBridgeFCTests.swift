@@ -19,7 +19,7 @@ final class RawTouchCBridgeFIFOTests: XCTestCase {
         scheduler = ManualScheduler()
         gestures = []
         recognizer = RawTouchTrackpadRecognizer(
-            onGesture: { [weak self] g in self?.gestures.append(g) },
+            onGesture: { [weak self] gesture in self?.gestures.append(gesture) },
             scheduler: scheduler
         )
         recognizer.updateTuning(TrackpadTuningSettings(
@@ -74,8 +74,8 @@ final class RawTouchCBridgeFIFOTests: XCTestCase {
             RawTouchPoint(id: 0, position: CGPoint(x: 0.4, y: 0.5)),
             RawTouchPoint(id: 1, position: CGPoint(x: 0.6, y: 0.5))
         ]
-        for i in 0 ..< 5 {
-            let frame = RawTouchFrame(timestamp: Double(i) * 0.008, contacts: contacts)
+        for index in 0 ..< 5 {
+            let frame = RawTouchFrame(timestamp: Double(index) * 0.008, contacts: contacts)
             recognizer.handle(frame)
         }
         recognizer.endFrame()

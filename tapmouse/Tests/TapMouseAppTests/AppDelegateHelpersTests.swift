@@ -1,4 +1,5 @@
 import AppKit
+import AppzUI
 import TapMouseCore
 import XCTest
 
@@ -61,15 +62,19 @@ final class AppDelegateHelpersTests: XCTestCase {
             return
         }
 
+        let minimumSize = AppDelegateHelpers.defaultMinimumSettingsSize
         XCTAssertEqual(
             window.minSize,
-            NSSize(width: 820, height: 440),
-            "Settings window must set a non-zero minimum size"
+            minimumSize,
+            "Settings window must set the shared minimum size"
         )
+        XCTAssertGreaterThanOrEqual(minimumSize.width, AppzPanelMetrics.standardSettingsWidth)
+        XCTAssertGreaterThanOrEqual(minimumSize.height, AppzPanelMetrics.standardSettingsHeight)
     }
 
     func testResizedSettingsFrameDoesNotShrinkBelowMinimumSize() {
-        let initialFrame = NSRect(x: 200, y: 200, width: 820, height: 440)
+        let minimumSize = AppDelegateHelpers.defaultMinimumSettingsSize
+        let initialFrame = NSRect(x: 200, y: 200, width: minimumSize.width, height: minimumSize.height)
         let screen = NSRect(x: 0, y: 0, width: 1920, height: 1080)
 
         var frame = initialFrame
@@ -81,12 +86,13 @@ final class AppDelegateHelpersTests: XCTestCase {
             )
         }
 
-        XCTAssertEqual(frame.width, 820)
-        XCTAssertEqual(frame.height, 440)
+        XCTAssertEqual(frame.width, minimumSize.width)
+        XCTAssertEqual(frame.height, minimumSize.height)
     }
 
     func testResizedSettingsFrameWithZeroMinimumSizeFallsBackToDefaultMinimum() {
-        let initialFrame = NSRect(x: 200, y: 200, width: 820, height: 440)
+        let minimumSize = AppDelegateHelpers.defaultMinimumSettingsSize
+        let initialFrame = NSRect(x: 200, y: 200, width: minimumSize.width, height: minimumSize.height)
         let screen = NSRect(x: 0, y: 0, width: 1920, height: 1080)
 
         let frame = AppDelegateHelpers.resizedSettingsFrame(
@@ -96,8 +102,8 @@ final class AppDelegateHelpersTests: XCTestCase {
             minimumSize: .zero
         )
 
-        XCTAssertEqual(frame.width, 820)
-        XCTAssertEqual(frame.height, 440)
+        XCTAssertEqual(frame.width, minimumSize.width)
+        XCTAssertEqual(frame.height, minimumSize.height)
     }
 
     func testShouldSyncNativePreferencesWhenRunningAndChangedReturnsTrue() {

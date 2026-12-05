@@ -20,6 +20,20 @@ public struct ContactDelta: Sendable {
     }
 }
 
+/// Giới hạn di chuyển cho một tap: độ lệch tâm cực đại + ngưỡng cho phép.
+/// Gom 2 tham số rời của `GestureClassification.isTap` lại (giữ nguyên hành vi).
+public struct TapMovementLimits: Sendable, Equatable {
+    /// Độ lệch tâm cực đại (normalized) trong cử chỉ.
+    public var maxDisplacement: Double
+    /// Ngưỡng di chuyển tối đa để vẫn còn là tap.
+    public var movementThreshold: Double
+
+    public init(maxDisplacement: Double, movementThreshold: Double) {
+        self.maxDisplacement = maxDisplacement
+        self.movementThreshold = movementThreshold
+    }
+}
+
 /// Các ngưỡng nhận dạng swipe.
 public struct SwipeThresholds: Sendable {
     /// Khoảng cách tối thiểu trung bình (0..1) để xác nhận là swipe.
@@ -55,18 +69,20 @@ public enum GestureClassification {
     ///   - duration: Thời gian từ khi bắt đầu (hoặc từ baseline di chuyển) đến khi kết thúc chạm.
     ///   - tapTimeout: Ngưỡng thời gian tối đa cho tap.
     ///   - movementExceededSlop: `true` nếu ngón tay đã vượt qua ngưỡng di chuyển trong khi chạm.
-    ///   - maxDisplacement: Độ lệch tâm cực đại (normalized) trong cử chỉ.
-    ///   - movementThreshold: Ngưỡng di chuyển tối đa để vẫn còn là tap.
+    ///   - limits: Độ lệch tâm cực đại (normalized) và ngưỡng di chuyển tối đa để vẫn còn là tap.
     ///   - gestureConsumed: `true` nếu cử chỉ đã được phân loại là swipe/longpress trước đó.
     public static func isTap(
         duration: TimeInterval,
         tapTimeout: TimeInterval,
         movementExceededSlop: Bool,
-        maxDisplacement: Double,
-        movementThreshold: Double,
+        limits: TapMovementLimits,
         gestureConsumed: Bool
     ) -> Bool {
-        guard !gestureConsumed, duration <= tapTimeout, !movementExceededSlop, maxDisplacement <= movementThreshold else { return false }
+        guard !gestureConsumed, duration <= tapTimeout, !movementExceededSlop,
+              limits.maxDisplacement <= limits.movementThreshold
+        else {
+            return false
+        }
         return true
     }
 

@@ -63,10 +63,10 @@ final class GA1HoldUpMappingEngineReleaseTests: XCTestCase {
         ctrl.handleForTesting(type: .rightMouseUp, event: up)
         etDrainMainQueue()
 
-        for i in 1 ... 3 {
-            let scroll = try XCTUnwrap(makeDiscreteScroll(deltaY: Int32(i)))
+        for delta in 1 ... 3 {
+            let scroll = try XCTUnwrap(makeDiscreteScroll(deltaY: Int32(delta)))
             let consumed = ctrl.handleForTesting(type: .scrollWheel, event: scroll)
-            XCTAssertFalse(consumed, "GA1: scroll \(i) sau hold-UP phải pass through")
+            XCTAssertFalse(consumed, "GA1: scroll \(delta) sau hold-UP phải pass through")
         }
     }
 

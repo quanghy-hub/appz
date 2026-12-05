@@ -21,13 +21,13 @@ TapMouse is a macOS menu bar utility for customizable mouse buttons, scroll beha
 
 ## Requirements
 
-- **macOS:** 14.0 or later
+- **macOS:** 14.4 or later
 - **Xcode:** 16.0 or later
 - **Permissions:** Accessibility (event tap) and Input Monitoring (trackpad gestures)
 
 ## Installation & Build
 
 1. `make generate` (regenerates `TapMouse.xcodeproj` via XcodeGen from `project.yml`).
-2. `make build` (builds `TapMouse.app` and installs a signed copy to `/Applications`).
+2. `make install` (builds `TapMouse.app` and installs a signed copy to `/Applications`; `make build` only compiles).
 3. `make run` (launches `/Applications/TapMouse.app`).
 4. `make test` (runs `TapMouseCoreChecks` + full XCTest suite) or `make test-fast` for sub-second sanity checks.

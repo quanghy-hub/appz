@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import AppzFoundation
 import AppzPermissions
+import AppzUI
 import TapMouseCore
 
 @MainActor
@@ -9,7 +10,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let configStore = ConfigStore()
     private lazy var runtimeManager = RuntimeManager(
         preferenceGuardRestore: {
-            NativeTrackpadPreferenceGuard.restoreAll(timeout: 0.3)
+            // Quit/pause path: không bao giờ block main thread; restore chạy trên queue riêng
+            // của guard (idempotent — gọi nhiều lần cũng chỉ restore một lần).
+            NativeTrackpadPreferenceGuard.restoreAll(timeout: 0)
         }
     )
     private lazy var menuManager = MenuManager(target: self)
@@ -66,18 +69,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The event tap can have swallowed a button-down while a drag is in
         // progress. Release those buttons before macOS tears down the app.
         runtimeManager.pause()
-        NativeTrackpadPreferenceGuard.restoreAll(timeout: 3.0)
+        // Restore chạy trên preferenceQueue của guard. KHÔNG chờ bằng semaphore trên main thread
+        // ở quit path (trước đây chờ tới 3s, và gọi restore lần thứ hai).
+        NativeTrackpadPreferenceGuard.restoreAll(timeout: 0)
+        tapMouseLog("Native gesture restore dispatched on quit (non-blocking)")
     }
 
     private func loadConfig() {
         do {
             config = try configStore.load()
+            logConfigLoadReport()
         } catch {
             config = .default
             presentErrorAlert(message: error.localizedDescription)
         }
         syncLaunchAtLogin()
         runtimeManager.applyConfig(config)
+    }
+
+    /// Config decode "khoan dung": phần bỏ được vẫn nạp (không mất cả file) nhưng phải được log lại
+    /// — `load()` không được coi là thành công trọn vẹn khi có mapping bị bỏ.
+    private func logConfigLoadReport() {
+        let report = configStore.lastLoadReport
+        guard !report.isClean else { return }
+        tapMouseLog("Config loaded with \(report.droppedCount) dropped/invalid setting(s): \(report.summary)")
     }
 
     private func saveConfig(_ newConfig: AppConfig) {
@@ -261,7 +276,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 enum AppDelegateHelpers {
-    static let defaultMinimumSettingsSize = NSSize(width: 820, height: 440)
+    static let defaultMinimumSettingsSize = NSSize(
+        width: AppzPanelMetrics.standardSettingsWidth,
+        height: AppzPanelMetrics.standardSettingsHeight
+    )
 
     static var guardedGestures: Set<TrackpadGestureID> {
         NativeTrackpadPreferenceGuard.guardedGestures
@@ -291,6 +309,26 @@ enum AppDelegateHelpers {
         )
     }
 
+    /// Những gì thực sự quyết định việc ghi preference hệ thống: cờ runtime + capture mode + mapping
+    /// của các gesture được guard. Trước đây chỉ so mapping nên bật/tắt `runtimeEnabled` (hoặc đổi
+    /// `captureMode`) không được coi là thay đổi → system prefs bị lệch trạng thái.
+    struct NativePreferenceState: Equatable {
+        var runtimeEnabled: Bool
+        var captureMode: TrackpadCaptureMode
+        var suppressedGestures: [TrackpadGestureID: Bool]
+    }
+
+    static func nativePreferenceState(
+        for settings: TrackpadSettings,
+        guardedGestures: Set<TrackpadGestureID> = Self.guardedGestures
+    ) -> NativePreferenceState {
+        NativePreferenceState(
+            runtimeEnabled: settings.runtimeEnabled,
+            captureMode: settings.captureMode,
+            suppressedGestures: nativePreferenceSignature(for: settings, guardedGestures: guardedGestures)
+        )
+    }
+
     static func shouldSyncNativePreferences(
         previous: TrackpadSettings,
         new: TrackpadSettings,
@@ -298,8 +336,8 @@ enum AppDelegateHelpers {
         guardedGestures: Set<TrackpadGestureID> = Self.guardedGestures
     ) -> Bool {
         guard !isPaused else { return false }
-        return nativePreferenceSignature(for: previous, guardedGestures: guardedGestures)
-            != nativePreferenceSignature(for: new, guardedGestures: guardedGestures)
+        return nativePreferenceState(for: previous, guardedGestures: guardedGestures)
+            != nativePreferenceState(for: new, guardedGestures: guardedGestures)
     }
 
     static func resizedSettingsFrame(

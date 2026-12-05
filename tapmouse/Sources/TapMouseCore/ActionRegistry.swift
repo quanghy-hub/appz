@@ -3,10 +3,13 @@ import Foundation
 public final class ActionRegistry: @unchecked Sendable {
     public static let shared = ActionRegistry()
 
+    /// `NSLock` thay cho dispatch-queue sync: đọc/ghi registry từ bất kỳ context nào (kể cả async
+    /// context hoặc actor) mà không cần hop queue — nên không thể deadlock và không block executor.
+    private let lock = NSLock()
+
     private var executables: [String: any ActionExecutable] = [:]
     private var _definitions: [ActionDefinition] = []
     private var definitionIndices: [String: Int] = [:]
-    private let queue = DispatchQueue(label: "com.tapmouse.ActionRegistry", attributes: .concurrent)
 
     private init() {
         register(defaultKeyboardShortcutActions)
@@ -14,6 +17,12 @@ public final class ActionRegistry: @unchecked Sendable {
         register(defaultWindowManagementActions)
         register(defaultMediaActions)
         register(defaultSystemControlActions)
+    }
+
+    private func withLock<T>(_ body: () -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return body()
     }
 
     private func registerInternal(_ executable: any ActionExecutable) {
@@ -29,29 +38,27 @@ public final class ActionRegistry: @unchecked Sendable {
     }
 
     public func register(_ executable: any ActionExecutable) {
-        queue.async(flags: .barrier) {
-            self.registerInternal(executable)
-        }
+        withLock { registerInternal(executable) }
     }
 
     public func register(_ executables: [any ActionExecutable]) {
-        queue.async(flags: .barrier) {
+        withLock {
             for executable in executables {
-                self.registerInternal(executable)
+                registerInternal(executable)
             }
         }
     }
 
     public var definitions: [ActionDefinition] {
-        queue.sync { _definitions }
+        withLock { _definitions }
     }
 
     public func definition(for id: String) -> ActionDefinition? {
-        queue.sync { executables[id]?.definition }
+        withLock { executables[id]?.definition }
     }
 
     public func action(for id: String) -> (any ActionExecutable)? {
-        queue.sync { executables[id] }
+        withLock { executables[id] }
     }
 
     public func search(_ query: String) -> [ActionDefinition] {

@@ -11,11 +11,11 @@ final class GestureClassificationTests: XCTestCase {
     // MARK: - Shared thresholds (mặc định từ TrackpadTuningSettings.default)
 
     private var defaultThresholds: SwipeThresholds {
-        let t = TrackpadTuningSettings.default
+        let tuning = TrackpadTuningSettings.default
         return SwipeThresholds(
-            swipeDistance: t.rawSwipeDistanceThreshold,
-            perFingerSwipeDistance: t.perFingerSwipeDistanceThreshold,
-            axisDominanceRatio: t.rawSwipeAxisDominanceRatio
+            swipeDistance: tuning.rawSwipeDistanceThreshold,
+            perFingerSwipeDistance: tuning.perFingerSwipeDistanceThreshold,
+            axisDominanceRatio: tuning.rawSwipeAxisDominanceRatio
         )
     }
 
@@ -27,8 +27,7 @@ final class GestureClassificationTests: XCTestCase {
             duration: 0.1,
             tapTimeout: 0.42,
             movementExceededSlop: false,
-            maxDisplacement: 0.01,
-            movementThreshold: 0.075,
+            limits: TapMovementLimits(maxDisplacement: 0.01, movementThreshold: 0.075),
             gestureConsumed: false
         ))
     }
@@ -41,8 +40,7 @@ final class GestureClassificationTests: XCTestCase {
             duration: timeout - 0.001,
             tapTimeout: timeout,
             movementExceededSlop: false,
-            maxDisplacement: 0.0,
-            movementThreshold: 0.075,
+            limits: TapMovementLimits(maxDisplacement: 0.0, movementThreshold: 0.075),
             gestureConsumed: false
         ))
     }
@@ -55,8 +53,7 @@ final class GestureClassificationTests: XCTestCase {
             duration: timeout + 0.001,
             tapTimeout: timeout,
             movementExceededSlop: false,
-            maxDisplacement: 0.0,
-            movementThreshold: 0.075,
+            limits: TapMovementLimits(maxDisplacement: 0.0, movementThreshold: 0.075),
             gestureConsumed: false
         ))
     }
@@ -68,8 +65,7 @@ final class GestureClassificationTests: XCTestCase {
             duration: 0.1,
             tapTimeout: 0.42,
             movementExceededSlop: false,
-            maxDisplacement: 0.0,
-            movementThreshold: 0.075,
+            limits: TapMovementLimits(maxDisplacement: 0.0, movementThreshold: 0.075),
             gestureConsumed: true
         ))
     }
@@ -81,8 +77,7 @@ final class GestureClassificationTests: XCTestCase {
             duration: 0.1,
             tapTimeout: 0.42,
             movementExceededSlop: true,
-            maxDisplacement: 0.1,
-            movementThreshold: 0.075,
+            limits: TapMovementLimits(maxDisplacement: 0.1, movementThreshold: 0.075),
             gestureConsumed: false
         ))
     }
@@ -94,8 +89,7 @@ final class GestureClassificationTests: XCTestCase {
             duration: 0.1,
             tapTimeout: 0.42,
             movementExceededSlop: false,
-            maxDisplacement: 0.08,
-            movementThreshold: 0.075,
+            limits: TapMovementLimits(maxDisplacement: 0.08, movementThreshold: 0.075),
             gestureConsumed: false
         ))
     }

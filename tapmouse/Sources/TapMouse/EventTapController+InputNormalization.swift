@@ -60,6 +60,10 @@ extension EventTapController {
     }
 
     func resetInputState() {
+        // I10/I12: UP đang bị normalizer giữ lại phải được giao **trước** khi xoá state.
+        // `pendingReleaseEvents.removeAll()` không giao UP sẽ biến DOWN đã tới app thành DOWN mồ côi
+        // (drag dính, chỉ Esc hủy).
+        flushPendingReleases()
         flushPendingReplayUps()
         releaseSuppressedButtons()
         for button in MouseButton.allCases {

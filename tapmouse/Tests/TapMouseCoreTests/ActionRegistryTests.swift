@@ -93,4 +93,62 @@ final class ActionRegistryTests: XCTestCase {
         XCTAssertEqual(newIndexB, indexB)
         XCTAssertEqual(newIndexC, indexC)
     }
+
+    /// Registry dùng lock thay cho `queue.sync`: đăng ký + đọc từ >100 task song song phải an toàn
+    /// (không race/crash) và mỗi action phải đọc lại được ngay sau khi đăng ký.
+    func testConcurrentRegistrationAndLookupIsThreadSafe() async {
+        let registry = ActionRegistry.shared
+        let iterations = 128
+
+        await withTaskGroup(of: Void.self) { group in
+            for index in 0 ..< iterations {
+                group.addTask {
+                    let id = "concurrent_action_\(index)"
+                    let executable = MockActionExecutable(definition: ActionDefinition(
+                        id: id,
+                        name: "Concurrent \(index)",
+                        category: .system,
+                        kind: .systemControl
+                    ))
+                    registry.register(executable)
+
+                    XCTAssertEqual(registry.definition(for: id)?.name, "Concurrent \(index)")
+                    XCTAssertNotNil(registry.action(for: id))
+                    XCTAssertTrue(registry.definitions.contains { $0.id == id })
+                    XCTAssertTrue(registry.search("Concurrent").contains { $0.id == id })
+                }
+            }
+        }
+
+        for index in 0 ..< iterations {
+            let id = "concurrent_action_\(index)"
+            XCTAssertEqual(registry.definition(for: id)?.name, "Concurrent \(index)")
+            XCTAssertNotNil(registry.action(for: id))
+        }
+        XCTAssertFalse(registry.definitions.isEmpty)
+    }
+
+    /// Ghi đè liên tục cùng một id từ nhiều task: luôn còn đúng một definition cho id đó trong
+    /// `definitions` (không sinh phần tử trùng) và registry vẫn đọc được ở giữa các lần ghi.
+    func testConcurrentReRegisterOfSameIDKeepsSingleDefinition() async {
+        let registry = ActionRegistry.shared
+        let id = "concurrent_single_definition"
+
+        await withTaskGroup(of: Void.self) { group in
+            for index in 0 ..< 100 {
+                group.addTask {
+                    registry.register(MockActionExecutable(definition: ActionDefinition(
+                        id: id,
+                        name: "Version \(index)",
+                        category: .system,
+                        kind: .systemControl
+                    )))
+                    XCTAssertNotNil(registry.definition(for: id))
+                }
+            }
+        }
+
+        XCTAssertEqual(registry.definitions.filter { $0.id == id }.count, 1)
+        XCTAssertFalse(registry.definitions.contains { $0.id == id && $0.name.isEmpty })
+    }
 }

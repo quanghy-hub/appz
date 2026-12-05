@@ -13,9 +13,9 @@ final class EventTapPerformanceTests: XCTestCase {
     private static let count = 20000
 
     /// Tính percentile (0–100) từ mảng nanosecond đã được sort.
-    private func percentile(_ sorted: [UInt64], _ p: Double) -> UInt64 {
+    private func percentile(_ sorted: [UInt64], _ percent: Double) -> UInt64 {
         guard !sorted.isEmpty else { return 0 }
-        let idx = max(0, min(sorted.count - 1, Int((Double(sorted.count - 1) * p / 100).rounded())))
+        let idx = max(0, min(sorted.count - 1, Int((Double(sorted.count - 1) * percent / 100).rounded())))
         return sorted[idx]
     }
 
@@ -41,18 +41,18 @@ final class EventTapPerformanceTests: XCTestCase {
         )
 
         let pt = CGPoint(x: 300, y: 300)
-        func makeMove(_ i: Int) -> CGEvent? {
+        func makeMove(_ index: Int) -> CGEvent? {
             CGEvent(
                 mouseEventSource: nil,
                 mouseType: .mouseMoved,
-                mouseCursorPosition: CGPoint(x: pt.x + CGFloat(i % 100), y: pt.y),
+                mouseCursorPosition: CGPoint(x: pt.x + CGFloat(index % 100), y: pt.y),
                 mouseButton: .left
             )
         }
 
         // Warm-up
-        for i in 0 ..< Self.warmup {
-            if let ev = makeMove(i) {
+        for index in 0 ..< Self.warmup {
+            if let ev = makeMove(index) {
                 _ = ctrl.handleForTesting(type: .mouseMoved, event: ev)
             }
         }
@@ -60,8 +60,8 @@ final class EventTapPerformanceTests: XCTestCase {
         // Đo
         var samples = [UInt64]()
         samples.reserveCapacity(Self.count)
-        for i in 0 ..< Self.count {
-            guard let ev = makeMove(i) else { continue }
+        for index in 0 ..< Self.count {
+            guard let ev = makeMove(index) else { continue }
             let t0 = DispatchTime.now().uptimeNanoseconds
             _ = ctrl.handleForTesting(type: .mouseMoved, event: ev)
             let dt = DispatchTime.now().uptimeNanoseconds - t0
@@ -94,8 +94,8 @@ final class EventTapPerformanceTests: XCTestCase {
         // Đo
         var samples = [UInt64]()
         samples.reserveCapacity(Self.count)
-        for i in 0 ..< Self.count {
-            let delta: Int32 = (i % 2 == 0) ? 1 : -1
+        for index in 0 ..< Self.count {
+            let delta: Int32 = (index % 2 == 0) ? 1 : -1
             guard let ev = makeDiscreteScroll(deltaY: delta) else { continue }
             let t0 = DispatchTime.now().uptimeNanoseconds
             _ = ctrl.handleForTesting(type: .scrollWheel, event: ev)
@@ -137,8 +137,8 @@ final class EventTapPerformanceTests: XCTestCase {
         )
 
         // Warm-up (dragForwarded = true từ đây)
-        for i in 0 ..< Self.warmup {
-            let pt = CGPoint(x: threshPt.x + CGFloat(i % 50), y: threshPt.y)
+        for index in 0 ..< Self.warmup {
+            let pt = CGPoint(x: threshPt.x + CGFloat(index % 50), y: threshPt.y)
             if let ev = makeMouseDrag(.rightMouseDragged, at: pt) {
                 _ = ctrl.handleForTesting(type: .rightMouseDragged, event: ev)
             }
@@ -147,8 +147,8 @@ final class EventTapPerformanceTests: XCTestCase {
         // Đo
         var samples = [UInt64]()
         samples.reserveCapacity(Self.count)
-        for i in 0 ..< Self.count {
-            let pt = CGPoint(x: threshPt.x + CGFloat(i % 100), y: threshPt.y)
+        for index in 0 ..< Self.count {
+            let pt = CGPoint(x: threshPt.x + CGFloat(index % 100), y: threshPt.y)
             guard let ev = makeMouseDrag(.rightMouseDragged, at: pt) else { continue }
             let t0 = DispatchTime.now().uptimeNanoseconds
             _ = ctrl.handleForTesting(type: .rightMouseDragged, event: ev)
@@ -177,11 +177,11 @@ final class EventTapPerformanceTests: XCTestCase {
         let pt = CGPoint(x: 150, y: 150)
 
         func sendPair() {
-            if let d = makeMouseDown(.leftMouseDown, at: pt) {
-                _ = ctrl.handleForTesting(type: .leftMouseDown, event: d)
+            if let down = makeMouseDown(.leftMouseDown, at: pt) {
+                _ = ctrl.handleForTesting(type: .leftMouseDown, event: down)
             }
-            if let u = makeMouseUp(.leftMouseUp, at: pt) {
-                _ = ctrl.handleForTesting(type: .leftMouseUp, event: u)
+            if let up = makeMouseUp(.leftMouseUp, at: pt) {
+                _ = ctrl.handleForTesting(type: .leftMouseUp, event: up)
             }
         }
 
@@ -195,14 +195,14 @@ final class EventTapPerformanceTests: XCTestCase {
         samples.reserveCapacity(Self.count)
         let pairs = Self.count / 2
         for _ in 0 ..< pairs {
-            if let d = makeMouseDown(.leftMouseDown, at: pt) {
+            if let down = makeMouseDown(.leftMouseDown, at: pt) {
                 let t0 = DispatchTime.now().uptimeNanoseconds
-                _ = ctrl.handleForTesting(type: .leftMouseDown, event: d)
+                _ = ctrl.handleForTesting(type: .leftMouseDown, event: down)
                 samples.append(DispatchTime.now().uptimeNanoseconds - t0)
             }
-            if let u = makeMouseUp(.leftMouseUp, at: pt) {
+            if let up = makeMouseUp(.leftMouseUp, at: pt) {
                 let t0 = DispatchTime.now().uptimeNanoseconds
-                _ = ctrl.handleForTesting(type: .leftMouseUp, event: u)
+                _ = ctrl.handleForTesting(type: .leftMouseUp, event: up)
                 samples.append(DispatchTime.now().uptimeNanoseconds - t0)
             }
         }

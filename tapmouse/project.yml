@@ -9,16 +9,18 @@ targets:
       - AppzApp
     type: application
     platform: macOS
-    deploymentTarget: "14.0"
+    deploymentTarget: "14.4"
     sources:
       - path: Sources/TapMouse
         name: TapMouse
+        excludes:
+          - Resources/PrivacyInfo.xcprivacy
+      - path: Sources/TapMouse/Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
     info:
       path: Sources/TapMouse/Info.plist
       properties:
         LSUIElement: true
-    entitlements:
-      path: Sources/TapMouse/TapMouse.entitlements
     settings:
       base:
         PRODUCT_NAME: TapMouse
@@ -39,7 +41,7 @@ targets:
   TapMouseCore:
     type: library.static
     platform: macOS
-    deploymentTarget: "14.0"
+    deploymentTarget: "14.4"
     sources:
       - path: Sources/TapMouseCore
         name: TapMouseCore
@@ -50,7 +52,7 @@ targets:
   TapMouseCoreChecks:
     type: tool
     platform: macOS
-    deploymentTarget: "14.0"
+    deploymentTarget: "14.4"
     sources:
       - path: Tests/TapMouseCoreChecks
         name: TapMouseCoreChecks
@@ -63,7 +65,7 @@ targets:
   TapMouseCoreTests:
     type: bundle.unit-test
     platform: macOS
-    deploymentTarget: "14.0"
+    deploymentTarget: "14.4"
     sources:
       - path: Tests/TapMouseCoreTests
         name: TapMouseCoreTests
@@ -79,7 +81,7 @@ targets:
   TapMouseAppTests:
     type: bundle.unit-test
     platform: macOS
-    deploymentTarget: "14.0"
+    deploymentTarget: "14.4"
     sources:
       - path: Tests/TapMouseAppTests
         name: TapMouseAppTests
@@ -88,7 +90,6 @@ targets:
         excludes:
           - TapMouseApp.swift
           - Info.plist
-          - TapMouse.entitlements
     dependencies:
       - target: TapMouseCore
       - package: AppzKit

@@ -71,8 +71,7 @@ extension RawTouchTrackpadRecognizer {
             duration: duration,
             tapTimeout: tapTimeout,
             movementExceededSlop: movementExceededTapSlop,
-            maxDisplacement: Double(maxCentroidDisplacement),
-            movementThreshold: Double(tapMovementThreshold),
+            limits: TapMovementLimits(maxDisplacement: Double(maxCentroidDisplacement), movementThreshold: Double(tapMovementThreshold)),
             gestureConsumed: gestureConsumed
         ) else {
             return

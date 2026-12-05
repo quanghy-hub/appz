@@ -37,10 +37,11 @@ public struct KeyboardShortcut: Codable, Hashable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        // Modifier lạ bị bỏ riêng lẻ (giữ các modifier còn lại); keyCode/keyLabel lạ → default.
         try self.init(
-            modifiers: container.decode([KeyModifier].self, forKey: .modifiers),
-            keyCode: container.decode(UInt16.self, forKey: .keyCode),
-            keyLabel: container.decode(String.self, forKey: .keyLabel)
+            modifiers: container.decodeLossyArray(KeyModifier.self, forKey: .modifiers, decoder: decoder) ?? [],
+            keyCode: container.decodeLossy(UInt16.self, forKey: .keyCode, from: decoder, fallback: 0),
+            keyLabel: container.decodeLossy(String.self, forKey: .keyLabel, from: decoder, fallback: "")
         )
     }
 

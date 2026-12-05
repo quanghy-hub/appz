@@ -69,27 +69,49 @@ public struct MouseScrollSettings: Codable, Hashable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        invertWheelDirection = try container.decodeIfPresent(Bool.self, forKey: .invertWheelDirection) ?? false
-        verticalScrollMode = try container.decodeIfPresent(MouseScrollActionMode.self, forKey: .verticalScrollMode)
-            ?? .macOSAccelerated
-        verticalScrollLines = try MouseScrollSettings.clampedLineCount(
-            container.decodeIfPresent(Int.self, forKey: .verticalScrollLines) ?? 3
+        // Mọi trường decode "khoan dung": một raw value lạ (enum mới/lạ) chỉ làm trường đó
+        // về default, không làm mất toàn bộ config.
+        invertWheelDirection = container.decodeLossy(
+            Bool.self,
+            forKey: .invertWheelDirection,
+            from: decoder,
+            fallback: false
         )
-        verticalScrollPixels = try MouseScrollSettings.clampedPixelCount(
-            container.decodeIfPresent(Int.self, forKey: .verticalScrollPixels) ?? 48
+        verticalScrollMode = container.decodeLossy(
+            MouseScrollActionMode.self,
+            forKey: .verticalScrollMode,
+            from: decoder,
+            fallback: .macOSAccelerated
         )
-        horizontalScrollMode = try Self.normalizedHorizontalMode(
-            container.decodeIfPresent(MouseScrollActionMode.self, forKey: .horizontalScrollMode)
-                ?? container.decodeIfPresent(MouseScrollActionMode.self, forKey: .horizontalScrollActionMode)
-                ?? .pixelSteps
+        verticalScrollLines = MouseScrollSettings.clampedLineCount(
+            container.decodeLossy(Int.self, forKey: .verticalScrollLines, from: decoder, fallback: 3)
         )
-        horizontalScrollLines = try MouseScrollSettings.clampedLineCount(
-            container.decodeIfPresent(Int.self, forKey: .horizontalScrollLines) ?? 3
+        verticalScrollPixels = MouseScrollSettings.clampedPixelCount(
+            container.decodeLossy(Int.self, forKey: .verticalScrollPixels, from: decoder, fallback: 48)
         )
-        horizontalScrollPixels = try MouseScrollSettings.clampedPixelCount(
-            container.decodeIfPresent(Int.self, forKey: .horizontalScrollPixels)
-                ?? container.decodeIfPresent(Int.self, forKey: .horizontalActionPixels)
-                ?? 32
+        horizontalScrollMode = Self.normalizedHorizontalMode(
+            container.decodeLossy(
+                MouseScrollActionMode.self,
+                forKey: .horizontalScrollMode,
+                from: decoder,
+                fallback: container.decodeLossy(
+                    MouseScrollActionMode.self,
+                    forKey: .horizontalScrollActionMode,
+                    from: decoder,
+                    fallback: .pixelSteps
+                )
+            )
+        )
+        horizontalScrollLines = MouseScrollSettings.clampedLineCount(
+            container.decodeLossy(Int.self, forKey: .horizontalScrollLines, from: decoder, fallback: 3)
+        )
+        horizontalScrollPixels = MouseScrollSettings.clampedPixelCount(
+            container.decodeLossy(
+                Int.self,
+                forKey: .horizontalScrollPixels,
+                from: decoder,
+                fallback: container.decodeLossy(Int.self, forKey: .horizontalActionPixels, from: decoder, fallback: 32)
+            )
         )
     }
 

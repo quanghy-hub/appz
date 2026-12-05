@@ -31,13 +31,19 @@ public struct TrackpadGestureMapping: Codable, Hashable, Identifiable, Sendable 
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        // `gesture` là khoá bắt buộc: mapping có gesture lạ bị bỏ bởi `decodeLossyArray`
+        // (chỉ mất đúng mapping đó, phần còn lại của config vẫn sống).
         try self.init(
             gesture: container.decode(TrackpadGestureID.self, forKey: .gesture),
-            enabled: container.decodeIfPresent(Bool.self, forKey: .enabled) ?? false,
-            action: container.decodeIfPresent(UserAction.self, forKey: .action),
-            shortcut: container.decodeIfPresent(KeyboardShortcut.self, forKey: .shortcut),
-            advanced: container.decodeIfPresent(TrackpadGestureAdvancedSettings.self, forKey: .advanced)
-                ?? TrackpadGestureAdvancedSettings()
+            enabled: container.decodeLossy(Bool.self, forKey: .enabled, from: decoder, fallback: false),
+            action: container.decodeLossyOptional(UserAction.self, forKey: .action, from: decoder),
+            shortcut: container.decodeLossyOptional(KeyboardShortcut.self, forKey: .shortcut, from: decoder),
+            advanced: container.decodeLossy(
+                TrackpadGestureAdvancedSettings.self,
+                forKey: .advanced,
+                from: decoder,
+                fallback: TrackpadGestureAdvancedSettings()
+            )
         )
     }
 
@@ -140,13 +146,27 @@ public struct TrackpadGestureAdvancedSettings: Codable, Hashable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         try self.init(
-            sensitivity: container.decodeIfPresent(TrackpadSensitivity.self, forKey: .sensitivity) ?? .medium,
-            minimumDistance: container.decodeIfPresent(Double.self, forKey: .minimumDistance) ?? 30,
-            maximumDurationMS: container.decodeIfPresent(Int.self, forKey: .maximumDurationMS) ?? 500,
-            holdDurationMS: container.decodeIfPresent(Int.self, forKey: .holdDurationMS) ?? 450,
-            cooldownMS: container.decodeIfPresent(Int.self, forKey: .cooldownMS) ?? 300,
-            conflictRule: container.decodeIfPresent(TrackpadConflictRule.self, forKey: .conflictRule) ?? .allowBoth,
-            requiredModifiers: container.decodeIfPresent([KeyModifier].self, forKey: .requiredModifiers) ?? []
+            sensitivity: container.decodeLossy(
+                TrackpadSensitivity.self,
+                forKey: .sensitivity,
+                from: decoder,
+                fallback: .medium
+            ),
+            minimumDistance: container.decodeLossy(Double.self, forKey: .minimumDistance, from: decoder, fallback: 30),
+            maximumDurationMS: container.decodeLossy(Int.self, forKey: .maximumDurationMS, from: decoder, fallback: 500),
+            holdDurationMS: container.decodeLossy(Int.self, forKey: .holdDurationMS, from: decoder, fallback: 450),
+            cooldownMS: container.decodeLossy(Int.self, forKey: .cooldownMS, from: decoder, fallback: 300),
+            conflictRule: container.decodeLossy(
+                TrackpadConflictRule.self,
+                forKey: .conflictRule,
+                from: decoder,
+                fallback: .allowBoth
+            ),
+            requiredModifiers: container.decodeLossyArray(
+                KeyModifier.self,
+                forKey: .requiredModifiers,
+                decoder: decoder
+            ) ?? []
         )
     }
 }
@@ -188,16 +208,25 @@ public struct TrackpadSettings: Codable, Hashable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        profileName = try container.decodeIfPresent(String.self, forKey: .profileName) ?? "Global"
-        let decodedMappings = container.decodeLossyArray(TrackpadGestureMapping.self, forKey: .mappings)
-            ?? TrackpadSettings.defaultMappings
+        profileName = container.decodeLossy(String.self, forKey: .profileName, from: decoder, fallback: "Global")
+        let decodedMappings = container.decodeLossyArray(
+            TrackpadGestureMapping.self,
+            forKey: .mappings,
+            path: "trackpad.mappings",
+            decoder: decoder
+        ) ?? TrackpadSettings.defaultMappings
         mappings = decodedMappings.normalizedForAllTrackpadGestures()
-        let decodedEdgeWidthPercent = try container.decodeIfPresent(Double.self, forKey: .edgeWidthPercent) ?? 25
+        let decodedEdgeWidthPercent = container.decodeLossy(Double.self, forKey: .edgeWidthPercent, from: decoder, fallback: 25)
         edgeWidthPercent = max(decodedEdgeWidthPercent, 25)
-        runtimeEnabled = try container.decodeIfPresent(Bool.self, forKey: .runtimeEnabled) ?? true
-        let decodedCaptureMode = try container.decodeIfPresent(TrackpadCaptureMode.self, forKey: .captureMode) ?? .privateRawTouch
+        runtimeEnabled = container.decodeLossy(Bool.self, forKey: .runtimeEnabled, from: decoder, fallback: true)
+        let decodedCaptureMode = container.decodeLossy(
+            TrackpadCaptureMode.self,
+            forKey: .captureMode,
+            from: decoder,
+            fallback: .privateRawTouch
+        )
         captureMode = decodedCaptureMode == .publicListener ? .privateRawTouch : decodedCaptureMode
-        tuning = try container.decodeIfPresent(TrackpadTuningSettings.self, forKey: .tuning) ?? .default
+        tuning = container.decodeLossy(TrackpadTuningSettings.self, forKey: .tuning, from: decoder, fallback: .default)
     }
 
     public func encode(to encoder: Encoder) throws {

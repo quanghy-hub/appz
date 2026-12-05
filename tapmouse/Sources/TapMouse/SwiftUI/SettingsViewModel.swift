@@ -5,11 +5,13 @@ import TapMouseCore
 
 @MainActor
 final class SettingsViewModel: ObservableObject {
+    /// Default window during which consecutive edits are coalesced into a single `onChange` (persist + runtime apply).
+    static let defaultConfigFlushDelay = Duration.milliseconds(250)
+
     @Published var config: AppConfig {
         didSet {
-            if !isCommittingLocalChange {
-                onChange(config)
-            }
+            guard !isCommittingLocalChange else { return }
+            scheduleConfigFlush()
         }
     }
 
@@ -33,6 +35,7 @@ final class SettingsViewModel: ObservableObject {
         }
     }
 
+    /// Persists + applies a config snapshot. Coalesced: see `configFlushDelay` / `flushPendingConfig()`.
     let onChange: (AppConfig) -> Void
     var actionPickerWindowController: ActionPickerWindowController?
     var riskyPrimaryButtonConfirmer: ((MouseButton) -> Bool)?
@@ -41,17 +44,23 @@ final class SettingsViewModel: ObservableObject {
 
     private var isCommittingLocalChange = false
 
+    private let configFlushDelay: Duration
+    private var configFlushTask: Task<Void, Never>?
+    private(set) var hasPendingConfigFlush = false
+
     init(
         config: AppConfig,
         actionRunner: ActionRunner,
         trackpadGestureController: TrackpadGestureController? = nil,
         trackpadGestureControllerProvider: (() -> TrackpadGestureController?)? = nil,
+        configFlushDelay: Duration = SettingsViewModel.defaultConfigFlushDelay,
         onChange: @escaping (AppConfig) -> Void
     ) {
         self.config = config
         self.actionRunner = actionRunner
         self.directTrackpadGestureController = trackpadGestureController
         self.trackpadGestureControllerProvider = trackpadGestureControllerProvider
+        self.configFlushDelay = configFlushDelay
         self.onChange = onChange
 
         self.trackpadCancellable = NotificationCenter.default
@@ -62,10 +71,47 @@ final class SettingsViewModel: ObservableObject {
             }
     }
 
+    /// Mutates the config in place (single publish + single coalesced write) instead of
+    /// building a full copy of the config for every control change.
+    func mutateConfig(_ mutate: (inout AppConfig) -> Void) {
+        mutate(&config)
+    }
+
     func updateConfigSilently(_ newConfig: AppConfig) {
         isCommittingLocalChange = true
         defer { isCommittingLocalChange = false }
         config = newConfig
+    }
+
+    // MARK: - Trackpad capture mode
+
+    /// Persists the capture mode through the normal config path (Core normalizes unsupported modes).
+    func setCaptureMode(_ mode: TrackpadCaptureMode) {
+        config.trackpad.setCaptureMode(mode)
+    }
+
+    // MARK: - Coalesced persistence
+
+    /// Arms (or re-arms) the coalesced write. Repeated edits inside `configFlushDelay` emit only once.
+    func scheduleConfigFlush() {
+        hasPendingConfigFlush = true
+        configFlushTask?.cancel()
+
+        let delay = configFlushDelay
+        configFlushTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            self?.flushPendingConfig()
+        }
+    }
+
+    /// Emits the pending config right away (window close, app termination, tests).
+    func flushPendingConfig() {
+        configFlushTask?.cancel()
+        configFlushTask = nil
+        guard hasPendingConfigFlush else { return }
+        hasPendingConfigFlush = false
+        onChange(config)
     }
 
     func confirmRiskyPrimaryButton(_ button: MouseButton) -> Bool {
@@ -87,9 +133,7 @@ final class SettingsViewModel: ObservableObject {
             objectWillChange.send()
             return false
         }
-        var newConfig = config
-        newConfig.holdCombo.setLayerEnabled(enabled, for: button)
-        config = newConfig
+        mutateConfig { $0.holdCombo.setLayerEnabled(enabled, for: button) }
         return true
     }
 

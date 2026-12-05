@@ -46,6 +46,11 @@ final class NativeTrackpadPreferenceGuard: @unchecked Sendable {
     private let backend: PreferenceBackend
     private let userDefaults: UserDefaults
     private let preferenceQueue = DispatchQueue(label: "com.tapmouse.native-trackpad-preferences")
+    /// Bảo vệ state của restore: `restoreAll` chỉ thực sự restore **một lần** cho mỗi lượt disable;
+    /// gọi lại (vd. pause() rồi applicationWillTerminate) chỉ xếp một barrier rỗng để drain queue.
+    private let stateLock = NSLock()
+    private var isRestoreInFlight = false
+    private var hasPendingDisableWrites = false
 
     init(
         backend: PreferenceBackend = CFPreferencesBackend(),
@@ -63,16 +68,21 @@ final class NativeTrackpadPreferenceGuard: @unchecked Sendable {
         shared.sync(with: settings)
     }
 
-    static func restoreAll(timeout: TimeInterval = 3.0) {
+    /// Mặc định **không block**: restore chạy trên queue riêng (bounded bởi I/O của backend).
+    /// Quit path không được phép chặn main thread bằng semaphore.
+    static func restoreAll(timeout: TimeInterval = 0) {
         shared.restoreAll(timeout: timeout)
     }
 
     func sync(with settings: TrackpadSettings) {
+        let runtimeEnabled = settings.runtimeEnabled
         preferenceQueue.async { [self] in
             var didWrite = false
 
             for group in Self.preferenceGroups {
-                let shouldDisableNative = group.gestures.contains { gesture in
+                // Chỉ ghi preference hệ thống khi runtime THỰC SỰ bật (runtimeEnabled).
+                // runtimeEnabled == false → không được tắt gesture hệ thống của người dùng.
+                let shouldDisableNative = runtimeEnabled && group.gestures.contains { gesture in
                     // Chỉ gesture CÓ native default mới làm tắt cài đặt hệ thống (suppressesNativeDefault).
                     // Gesture không có native default (vd. chạm 4 ngón) không đụng tới preference hệ thống.
                     settings.mapping(for: gesture)?.suppressesNativeDefault == true
@@ -86,34 +96,76 @@ final class NativeTrackpadPreferenceGuard: @unchecked Sendable {
         }
     }
 
+    /// Restore preference hệ thống về giá trị backup.
+    ///
+    /// - Idempotent: chỉ lần gọi đầu tiên sau một lượt disable thực sự ghi; các lần sau chỉ drain queue
+    ///   (để test/quit không phải chờ mà vẫn không ghi trùng).
+    /// - `timeout <= 0`: không block caller (dùng ở quit path).
+    /// - Mặc định blocking có trần 3s để giữ hành vi cũ khi gọi trực tiếp (test/utility); quit path
+    ///   và `RuntimeManager` luôn truyền `timeout: 0`.
     func restoreAll(timeout: TimeInterval = 3.0) {
+        let shouldRestore = beginRestore()
+
         if timeout <= 0 {
             preferenceQueue.async { [self] in
-                var didWrite = false
-                for group in Self.preferenceGroups {
-                    didWrite = restore(group) || didWrite
+                if shouldRestore {
+                    performRestore()
                 }
-
-                if didWrite {
-                    logCurrentValues()
-                }
+                finishRestore(shouldRestore)
             }
             return
         }
 
         let semaphore = DispatchSemaphore(value: 0)
         preferenceQueue.async { [self] in
-            var didWrite = false
-            for group in Self.preferenceGroups {
-                didWrite = restore(group) || didWrite
+            if shouldRestore {
+                performRestore()
             }
-
-            if didWrite {
-                logCurrentValues()
-            }
+            finishRestore(shouldRestore)
             semaphore.signal()
         }
-        _ = semaphore.wait(timeout: .now() + timeout)
+        if semaphore.wait(timeout: .now() + timeout) == .timedOut {
+            // Không để main thread chờ vô hạn: phần còn lại tiếp tục ở background.
+            TapMouseFileLog.shared.write("Native gesture restore timed out after \(timeout)s (continues in background)")
+        }
+    }
+
+    /// Cờ "đã disable native preference" — chỉ khi có mới thực sự restore.
+    private func markRestoreNeeded() {
+        stateLock.lock()
+        hasPendingDisableWrites = true
+        stateLock.unlock()
+    }
+
+    @discardableResult
+    private func beginRestore() -> Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard hasPendingDisableWrites, !isRestoreInFlight else {
+            return false
+        }
+        isRestoreInFlight = true
+        hasPendingDisableWrites = false
+        return true
+    }
+
+    private func finishRestore(_ didRestore: Bool) {
+        guard didRestore else { return }
+        stateLock.lock()
+        isRestoreInFlight = false
+        stateLock.unlock()
+    }
+
+    private func performRestore() {
+        var didWrite = false
+        for group in Self.preferenceGroups {
+            didWrite = restore(group) || didWrite
+        }
+
+        if didWrite {
+            logCurrentValues()
+        }
+        TapMouseFileLog.shared.write("Native gesture restore finished (wrote=\(didWrite ? 1 : 0))")
     }
 
     private func sync(_ group: PreferenceGroup, disableNative: Bool) -> Bool {
@@ -121,6 +173,7 @@ final class NativeTrackpadPreferenceGuard: @unchecked Sendable {
 
         for write in group.writes {
             if disableNative {
+                markRestoreNeeded()
                 rememberCurrentValueIfNeeded(for: write)
                 didWrite = writeValue(write.disabledValue, for: write, groupName: group.name, mode: "disable") || didWrite
             } else {

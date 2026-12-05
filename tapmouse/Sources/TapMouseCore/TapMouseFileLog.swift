@@ -57,9 +57,12 @@ public final class TapMouseFileLog: @unchecked Sendable {
         }
     }
 
-    /// Chờ các dòng log đang xếp hàng ghi xong (dùng trong test).
+    /// Chờ các dòng log đang xếp hàng ghi xong (dùng trong test). Dùng semaphore + async barrier thay
+    /// vì sync vào queue của log: không hop vào queue và không thể deadlock.
     func flush() {
-        queue.sync {}
+        let semaphore = DispatchSemaphore(value: 0)
+        queue.async { semaphore.signal() }
+        semaphore.wait()
     }
 
     private func openedHandle(now: Date) throws -> FileHandle {

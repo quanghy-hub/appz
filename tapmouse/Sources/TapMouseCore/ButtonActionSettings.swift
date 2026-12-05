@@ -43,6 +43,23 @@ public struct ButtonActionMapping: Codable, Hashable, Identifiable, Sendable {
     public var isActive: Bool {
         enabled && (effectiveAction?.isExecutable == true)
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case trigger
+        case enabled
+        case action
+        case shortcut
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            trigger: container.decode(ButtonTrigger.self, forKey: .trigger),
+            enabled: container.decodeLossy(Bool.self, forKey: .enabled, from: decoder, fallback: false),
+            action: container.decodeLossyOptional(UserAction.self, forKey: .action, from: decoder),
+            shortcut: container.decodeLossyOptional(KeyboardShortcut.self, forKey: .shortcut, from: decoder)
+        )
+    }
 }
 
 public struct ButtonActionProfile: Codable, Hashable, Identifiable, Sendable {
@@ -78,7 +95,12 @@ public struct ButtonActionProfile: Codable, Hashable, Identifiable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         button = try container.decode(MouseButton.self, forKey: .button)
         mappings = (
-            container.decodeLossyArray(ButtonActionMapping.self, forKey: .mappings)
+            container.decodeLossyArray(
+                ButtonActionMapping.self,
+                forKey: .mappings,
+                path: "buttonActions.profiles[].mappings",
+                decoder: decoder
+            )
                 ?? ButtonTrigger.allCases.map { ButtonActionMapping(trigger: $0) }
         ).normalizedForAllTriggers()
     }
@@ -110,10 +132,15 @@ public struct ButtonActionSettings: Codable, Hashable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         profiles = (
-            container.decodeLossyArray(ButtonActionProfile.self, forKey: .profiles)
+            container.decodeLossyArray(
+                ButtonActionProfile.self,
+                forKey: .profiles,
+                path: "buttonActions.profiles",
+                decoder: decoder
+            )
                 ?? ButtonActionSettings.defaultProfiles
         ).normalizedForAllButtons()
-        timing = try container.decodeIfPresent(ButtonActionTiming.self, forKey: .timing) ?? .default
+        timing = container.decodeLossy(ButtonActionTiming.self, forKey: .timing, from: decoder, fallback: .default)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -196,11 +223,19 @@ public struct ButtonActionTiming: Codable, Hashable, Sendable {
     public private(set) var doubleClickWindowMS: Int
     public private(set) var minimumDoubleClickIntervalMS: Int
     public private(set) var longHoldDelayMS: Int
+    /// Thời gian giữ tối đa của một cú bấm còn được coi là "nhiễu contact" (bounce). 0 = tắt filter.
+    /// Trước đây hằng 60ms nằm cứng trong `MouseInputNormalizer`.
+    public private(set) var maximumBouncePressDurationMS: Int
+    /// Bán kính (pt) quanh điểm UP mà DOWN kế tiếp vẫn bị coi là nhiễu. 0 = tắt filter vị trí.
+    /// Trước đây lấy trực tiếp từ `TapMouseConstants.maximumBounceDistance`.
+    public private(set) var maximumBounceDistance: Double
 
     public init(
         doubleClickWindowMS: Int = 320,
         minimumDoubleClickIntervalMS: Int = 80,
-        longHoldDelayMS: Int = 500
+        longHoldDelayMS: Int = 500,
+        maximumBouncePressDurationMS: Int = 60,
+        maximumBounceDistance: Double = TapMouseConstants.maximumBounceDistance
     ) {
         self.doubleClickWindowMS = Self.clamped(doubleClickWindowMS, min: 200, max: 800)
         self.minimumDoubleClickIntervalMS = Self.clampedMinimumDoubleClickInterval(
@@ -208,20 +243,41 @@ public struct ButtonActionTiming: Codable, Hashable, Sendable {
             doubleClickWindowMS: self.doubleClickWindowMS
         )
         self.longHoldDelayMS = Self.clamped(longHoldDelayMS, min: 250, max: 1500)
+        self.maximumBouncePressDurationMS = Self.clamped(maximumBouncePressDurationMS, min: 0, max: 200)
+        self.maximumBounceDistance = Self.clamped(maximumBounceDistance, min: 0, max: 40)
     }
 
     private enum CodingKeys: String, CodingKey {
         case doubleClickWindowMS
         case minimumDoubleClickIntervalMS
         case longHoldDelayMS
+        case maximumBouncePressDurationMS
+        case maximumBounceDistance
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         try self.init(
-            doubleClickWindowMS: container.decodeIfPresent(Int.self, forKey: .doubleClickWindowMS) ?? 320,
-            minimumDoubleClickIntervalMS: container.decodeIfPresent(Int.self, forKey: .minimumDoubleClickIntervalMS) ?? 80,
-            longHoldDelayMS: container.decodeIfPresent(Int.self, forKey: .longHoldDelayMS) ?? 500
+            doubleClickWindowMS: container.decodeLossy(Int.self, forKey: .doubleClickWindowMS, from: decoder, fallback: 320),
+            minimumDoubleClickIntervalMS: container.decodeLossy(
+                Int.self,
+                forKey: .minimumDoubleClickIntervalMS,
+                from: decoder,
+                fallback: 80
+            ),
+            longHoldDelayMS: container.decodeLossy(Int.self, forKey: .longHoldDelayMS, from: decoder, fallback: 500),
+            maximumBouncePressDurationMS: container.decodeLossy(
+                Int.self,
+                forKey: .maximumBouncePressDurationMS,
+                from: decoder,
+                fallback: 60
+            ),
+            maximumBounceDistance: container.decodeLossy(
+                Double.self,
+                forKey: .maximumBounceDistance,
+                from: decoder,
+                fallback: TapMouseConstants.maximumBounceDistance
+            )
         )
     }
 
@@ -239,6 +295,19 @@ public struct ButtonActionTiming: Codable, Hashable, Sendable {
 
     public var longHoldDelay: TimeInterval {
         Double(longHoldDelayMS) / 1000.0
+    }
+
+    /// Thời gian giữ tối đa của cú bấm được coi là nhiễu (0 = tắt filter).
+    public var maximumBouncePressDuration: TimeInterval {
+        Double(maximumBouncePressDurationMS) / 1000.0
+    }
+
+    public mutating func setMaximumBouncePressDurationMS(_ value: Int) {
+        maximumBouncePressDurationMS = Self.clamped(value, min: 0, max: 200)
+    }
+
+    public mutating func setMaximumBounceDistance(_ value: Double) {
+        maximumBounceDistance = Self.clamped(value, min: 0, max: 40)
     }
 
     public mutating func setMinimumDoubleClickIntervalMS(_ value: Int) {
@@ -262,6 +331,10 @@ public struct ButtonActionTiming: Codable, Hashable, Sendable {
 
     public static func clamped(_ value: Int, min: Int, max: Int) -> Int {
         Swift.min(Swift.max(value, min), max)
+    }
+
+    public static func clamped(_ value: Double, min: Int, max: Int) -> Double {
+        Swift.min(Swift.max(value, Double(min)), Double(max))
     }
 
     private static func clampedMinimumDoubleClickInterval(

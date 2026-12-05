@@ -63,11 +63,18 @@ public struct MouseInputNormalizer: Sendable {
         let up: MouseInputSample
     }
 
-    private let configuration: MouseInputNormalizerConfiguration
+    /// Cấu hình đang dùng. Thay đổi qua `updateConfiguration(_:)` (giữ nguyên state đang theo dõi)
+    /// để filter bounce phản ánh settings thay vì hằng số nằm cứng trong code.
+    public private(set) var configuration: MouseInputNormalizerConfiguration
     private var activeDowns: [MouseButton: MouseInputSample] = [:]
     private var pendingReleases: [MouseButton: PendingRelease] = [:]
 
     public init(configuration: MouseInputNormalizerConfiguration = .init()) {
+        self.configuration = configuration
+    }
+
+    /// Cập nhật ngưỡng bounce từ settings. State (DOWN/UP đang chờ) được giữ nguyên.
+    public mutating func updateConfiguration(_ configuration: MouseInputNormalizerConfiguration) {
         self.configuration = configuration
     }
 
@@ -117,6 +124,13 @@ public struct MouseInputNormalizer: Sendable {
     }
 
     private func isBounceResume(_ pendingRelease: PendingRelease, nextDown: MouseInputSample) -> Bool {
+        // 0 ở ngưỡng thời gian hoặc khoảng cách = tắt hẳn filter (STATE_MACHINE.md: "0 = tắt filter").
+        guard configuration.maximumBouncePressDuration > 0,
+              configuration.maximumBounceDistance > 0
+        else {
+            return false
+        }
+
         let pressDuration = pendingRelease.up.timestamp - pendingRelease.down.timestamp
         let resumeDelay = nextDown.timestamp - pendingRelease.up.timestamp
         guard pressDuration >= 0,

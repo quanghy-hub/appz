@@ -63,20 +63,21 @@ public struct TrackpadTuningSettings: Codable, Hashable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        // Mọi trường decode "khoan dung": giá trị lạ chỉ làm trường đó về default.
         try self.init(
-            tapTimeoutMS: container.decodeIfPresent(Int.self, forKey: .tapTimeoutMS) ?? 420,
-            holdDurationMS: container.decodeIfPresent(Int.self, forKey: .holdDurationMS) ?? 450,
-            touchEndDebounceMS: container.decodeIfPresent(Int.self, forKey: .touchEndDebounceMS) ?? 110,
-            tapMovementThresholdPermille: container.decodeIfPresent(Int.self, forKey: .tapMovementThresholdPermille) ?? 75,
-            rawSwipeDistancePermille: container.decodeIfPresent(Int.self, forKey: .rawSwipeDistancePermille) ?? 55,
-            perFingerSwipeDistancePermille: container.decodeIfPresent(Int.self, forKey: .perFingerSwipeDistancePermille) ?? 28,
-            rawSwipeAxisDominancePercent: container.decodeIfPresent(Int.self, forKey: .rawSwipeAxisDominancePercent) ?? 120,
-            rawSwipeOneShotWindowMS: container.decodeIfPresent(Int.self, forKey: .rawSwipeOneShotWindowMS) ?? 280,
-            doubleTapWindowMS: container.decodeIfPresent(Int.self, forKey: .doubleTapWindowMS) ?? 300,
-            leftForceEdgeWidthPercent: container.decodeIfPresent(Int.self, forKey: .leftForceEdgeWidthPercent) ?? 10,
-            rightEdgeWidthPercent: container.decodeIfPresent(Int.self, forKey: .rightEdgeWidthPercent) ?? 10,
-            topEdgeHeightPercent: container.decodeIfPresent(Int.self, forKey: .topEdgeHeightPercent) ?? 10,
-            bottomEdgeHeightPercent: container.decodeIfPresent(Int.self, forKey: .bottomEdgeHeightPercent) ?? 10
+            tapTimeoutMS: container.decodeLossy(Int.self, forKey: .tapTimeoutMS, from: decoder, fallback: 420),
+            holdDurationMS: container.decodeLossy(Int.self, forKey: .holdDurationMS, from: decoder, fallback: 450),
+            touchEndDebounceMS: container.decodeLossy(Int.self, forKey: .touchEndDebounceMS, from: decoder, fallback: 110),
+            tapMovementThresholdPermille: container.decodeLossy(Int.self, forKey: .tapMovementThresholdPermille, from: decoder, fallback: 75),
+            rawSwipeDistancePermille: container.decodeLossy(Int.self, forKey: .rawSwipeDistancePermille, from: decoder, fallback: 55),
+            perFingerSwipeDistancePermille: container.decodeLossy(Int.self, forKey: .perFingerSwipeDistancePermille, from: decoder, fallback: 28),
+            rawSwipeAxisDominancePercent: container.decodeLossy(Int.self, forKey: .rawSwipeAxisDominancePercent, from: decoder, fallback: 120),
+            rawSwipeOneShotWindowMS: container.decodeLossy(Int.self, forKey: .rawSwipeOneShotWindowMS, from: decoder, fallback: 280),
+            doubleTapWindowMS: container.decodeLossy(Int.self, forKey: .doubleTapWindowMS, from: decoder, fallback: 300),
+            leftForceEdgeWidthPercent: container.decodeLossy(Int.self, forKey: .leftForceEdgeWidthPercent, from: decoder, fallback: 10),
+            rightEdgeWidthPercent: container.decodeLossy(Int.self, forKey: .rightEdgeWidthPercent, from: decoder, fallback: 10),
+            topEdgeHeightPercent: container.decodeLossy(Int.self, forKey: .topEdgeHeightPercent, from: decoder, fallback: 10),
+            bottomEdgeHeightPercent: container.decodeLossy(Int.self, forKey: .bottomEdgeHeightPercent, from: decoder, fallback: 10)
         )
     }
 

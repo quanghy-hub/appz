@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import AppzPermissions
+import Darwin
 import Foundation
 import os
 import TapMouseCore
@@ -104,7 +105,7 @@ final class EventTapController {
     // Bounce/chatter tracking (shared với path recognizer qua setting minimumDoubleClickInterval)
     var lastPrimaryUp: [MouseButton: (date: Date, location: CGPoint)] = [:]
     var bounceIgnoredPresses: Set<MouseButton> = []
-    var inputNormalizer = MouseInputNormalizer()
+    var inputNormalizer: MouseInputNormalizer
     var pendingReleaseEvents: [MouseButton: CGEvent] = [:]
     var pendingReleaseWorkItems: [MouseButton: ScheduledTask] = [:]
     var pendingReleaseDecisions: [MouseButton: MappingDecision] = [:]
@@ -128,6 +129,8 @@ final class EventTapController {
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var workspaceObservers: [NSObjectProtocol] = []
+    /// Số lần đã bật lại tap sau `tapDisabledByTimeout` (dùng cho backoff; reset khi tap chạy lại bình thường).
+    private var tapReEnableAttempt = 0
 
     init(
         holdComboSettings: HoldComboSettings,
@@ -149,6 +152,10 @@ final class EventTapController {
         self.actionRunner = actionRunner
         self.replayScheduler = replayScheduler
         self.sessionScheduler = sessionScheduler
+        // Filter bounce của normalizer lấy từ settings (trước đây là hằng số nằm cứng trong code).
+        self.inputNormalizer = MouseInputNormalizer(
+            configuration: Self.normalizerConfiguration(timing: buttonActionSettings.timing)
+        )
         // eventPoster default: post vào cgSessionEventTap.
         // Chỉ chạy trên main thread (cùng run loop event tap), không có data race.
         self.eventPoster = { $0.post(tap: .cgSessionEventTap) }
@@ -172,11 +179,24 @@ final class EventTapController {
         holdComboSettings = holdCombo
         mouseScrollSettings = mouseScroll
         buttonClickRecognizer.updateSettings(buttonActions)
+        inputNormalizer.updateConfiguration(Self.normalizerConfiguration(timing: buttonActions.timing))
     }
 
-    func start() {
+    /// Ngưỡng bounce của normalizer lấy từ settings (0 = tắt filter, xem `STATE_MACHINE.md` I4).
+    static func normalizerConfiguration(timing: ButtonActionTiming) -> MouseInputNormalizerConfiguration {
+        MouseInputNormalizerConfiguration(
+            releaseGracePeriod: TapMouseConstants.bounceGracePeriod,
+            maximumBouncePressDuration: timing.maximumBouncePressDuration,
+            maximumBounceDistance: timing.maximumBounceDistance
+        )
+    }
+
+    /// Trả về `false` khi `CGEvent.tapCreate` thất bại để `RuntimeManager` retry có backoff
+    /// (trước đây fail vẫn được coi như đã start).
+    @discardableResult
+    func start() -> Bool {
         guard eventTap == nil else {
-            return
+            return true
         }
 
         let events = [
@@ -205,9 +225,11 @@ final class EventTapController {
             callback: eventTapCallback,
             userInfo: userInfo
         ) else {
-            tapMouseLog("EventTapController: CGEvent.tapCreate failed - check Accessibility permission")
-            TapMouseFileLog.shared.write("EventTapController: CGEvent.tapCreate failed")
-            return
+            let code = errno
+            let reason = String(cString: strerror(code))
+            tapMouseLog("EventTapController: CGEvent.tapCreate failed (errno=\(code): \(reason)) - check Accessibility permission")
+            TapMouseFileLog.shared.write("EventTapController: CGEvent.tapCreate failed errno=\(code) (\(reason))")
+            return false
         }
 
         eventTap = tap
@@ -219,6 +241,8 @@ final class EventTapController {
         }
         setupWorkspaceObservers()
         CGEvent.tapEnable(tap: tap, enable: true)
+        tapReEnableAttempt = 0
+        return true
     }
 
     func stop() {
@@ -268,6 +292,20 @@ final class EventTapController {
         workspaceObservers.removeAll()
     }
 
+    /// Bật lại tap sau `tapDisabledByTimeout` với backoff luỹ thừa có trần.
+    /// Dùng `sessionScheduler` (inject được) thay vì `DispatchQueue.main` để test điều khiển được thời gian.
+    func scheduleTapReEnable() {
+        tapReEnableAttempt += 1
+        let attempt = tapReEnableAttempt
+        let delay = EventTapRetryPolicy.reEnableDelay(attempt: attempt)
+        TapMouseFileLog.shared.write("Event tap re-enable scheduled in \(delay)s (attempt \(attempt))")
+        sessionScheduler.schedule(after: delay) { [weak self] in
+            guard let self, let tap = self.eventTap else { return }
+            TapMouseFileLog.shared.write("Event tap re-enabled (attempt \(attempt))")
+            CGEvent.tapEnable(tap: tap, enable: true)
+        }
+    }
+
     /// Entry point nội bộ dành cho test: bỏ qua proxy thật (không cài tap), dùng ManualScheduler.
     func handleForTesting(type: CGEventType, event: CGEvent) -> Bool {
         // Proxy không được dùng trong handle() (tham số _) nên giá trị không quan trọng;
@@ -284,11 +322,22 @@ final class EventTapController {
             TapMouseFileLog.shared.write("Event tap disabled by \(reason) — events pass through raw until re-enabled")
             resetInputState()
             trustCache.refresh()
-            if let eventTap {
-                CGEvent.tapEnable(tap: eventTap, enable: true)
+            if type == .tapDisabledByUserInput {
+                // Người dùng tắt tap: bật lại ngay là đúng ý.
+                tapReEnableAttempt = 0
+                if let eventTap {
+                    CGEvent.tapEnable(tap: eventTap, enable: true)
+                }
+            } else {
+                // macOS tắt tap khi callback chạy quá lâu. Bật lại ngay lập tức dễ rơi vào vòng
+                // lặp nóng (chậm → tắt → bật ngay → tắt tiếp) → luôn trễ theo backoff.
+                scheduleTapReEnable()
             }
             return Unmanaged.passUnretained(event)
         }
+
+        // Tap đang chạy bình thường trở lại → reset chuỗi backoff.
+        tapReEnableAttempt = 0
 
         if event.getIntegerValueField(.eventSourceUserData) == tapMouseGeneratedEventTag {
             // Sự kiện TapMouse tự post (replay, release) tới app: ghi sổ để UP/dragged thật sau đó khớp với nó.

@@ -28,6 +28,7 @@ final class ConfigStoreResilienceTests: XCTestCase {
         }
         let store = ConfigStore(fileURL: url)
         try store.save(AppConfig.default)
+        store.flushPendingWrites()
 
         // Make Backups a regular file so directory creation / backup write fails
         let backupDirAsFile = dir.appendingPathComponent("Backups", isDirectory: false)
@@ -38,6 +39,7 @@ final class ConfigStoreResilienceTests: XCTestCase {
 
         // Should not throw even though backup writing fails
         XCTAssertNoThrow(try store.save(modified))
+        store.flushPendingWrites()
 
         // Config file must still have been written
         let loaded = try store.load()
