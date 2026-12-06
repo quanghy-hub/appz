@@ -1,14 +1,15 @@
 import AppKit
 import AppzFoundation
 import AppzHotKey
+import AppzUI
 import Combine
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private var statusItem: NSStatusItem?
+    private var statusItem: AppzStatusItem?
     private let preferences = DictationPreferences.shared
     private lazy var controller = DictationController(preferences: preferences)
-    private lazy var monitor = PushToTalkMonitor()
+    private lazy var monitor = AppzShortcutMonitor(log: { DebugLog.write($0) })
     private lazy var settingsWindow = SettingsWindowController(preferences: preferences)
     private let gate = PermissionGate()
     private var hintItem: NSMenuItem?
@@ -21,7 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let trace = exception.callStackSymbols.prefix(12).joined(separator: "\n")
             DebugLog.write("UNCAUGHT \(exception.name.rawValue): \(exception.reason ?? "-")\n\(trace)")
         }
-        let accessibility = PushToTalkMonitor.accessibilityGranted()
+        let accessibility = AppzShortcutMonitor.accessibilityGranted()
         DebugLog.write("launch ax=\(accessibility) bundle=\(Bundle.main.bundleIdentifier ?? "?")")
         NSApp.setActivationPolicy(.accessory)
         setUpStatusItem()
@@ -130,9 +131,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Menu bar
 
     private func setUpStatusItem() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let item = AppzStatusItem()
         // Icon/màu/tooltip do refreshStatusItem() quyết định theo state + quyền Accessibility.
-        item.button?.imagePosition = .imageOnly
 
         let menu = NSMenu()
         menu.delegate = self
@@ -153,7 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for menuItem in menu.items where menuItem.action != nil {
             menuItem.target = self
         }
-        item.menu = menu
+        item.setMenu(menu)
         statusItem = item
         refreshStatusItem()
     }
@@ -182,9 +182,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             _ = await PermissionGate.requestSpeechPermission()
         }
 
-        guard !PushToTalkMonitor.accessibilityGranted(), !didPromptAccessibility else { return }
+        guard !AppzShortcutMonitor.accessibilityGranted(), !didPromptAccessibility else { return }
         didPromptAccessibility = true
-        PushToTalkMonitor.promptAccessibility()
+        AppzShortcutMonitor.promptAccessibility()
     }
 }
 
@@ -222,7 +222,7 @@ private extension AppDelegate {
             display.header = "Đang xử lý…"
             display.toggleTitle = "Đang xử lý…"
             display.toggleEnabled = false
-        } else if !PushToTalkMonitor.accessibilityGranted() {
+        } else if !AppzShortcutMonitor.accessibilityGranted() {
             display.symbol = "exclamationmark.triangle.fill"
             display.tint = .systemOrange
             display.header = "⚠️ Cấp Accessibility để dùng \(hotkeyLabel)"
@@ -268,7 +268,7 @@ extension AppDelegate {
     /// (user vừa cấp Accessibility, hoặc OS đã hạ cấp/xoá tap). Chạy lại ở mọi lần kích hoạt.
     private func refreshPermissionState() {
         refreshStatusItem()
-        let granted = PushToTalkMonitor.accessibilityGranted()
+        let granted = AppzShortcutMonitor.accessibilityGranted()
         DebugLog.write("active ax=\(granted) mode=\(monitor.tapMode) monitoring=\(monitor.isMonitoring)")
         guard granted, controller.state == .idle else { return }
         repairTapIfNeeded()

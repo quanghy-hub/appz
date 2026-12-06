@@ -39,6 +39,10 @@ targets:
         product: AppzHotKey
       - package: AppzKit
         product: AppzPermissions
+      - package: AppzKit
+        product: AppzHub
+      - package: AppzKit
+        product: AppzPasteboard
 
   DictationZTests:
     type: bundle.unit-test
@@ -66,6 +70,10 @@ targets:
         product: AppzUI
       - package: AppzKit
         product: AppzHotKey
+      - package: AppzKit
+        product: AppzHub
+      - package: AppzKit
+        product: AppzPasteboard
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.best.DictationZTests

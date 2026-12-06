@@ -1,4 +1,5 @@
 import AppKit
+import AppzHotKey
 import Foundation
 import Speech
 
@@ -74,7 +75,7 @@ final class PermissionGate {
 
     func requestAccessibility() {
         if !AXIsProcessTrusted() {
-            PushToTalkMonitor.promptAccessibility()
+            AppzShortcutMonitor.promptAccessibility()
         }
     }
 

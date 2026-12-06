@@ -1,6 +1,7 @@
 import AppKit
 import AppzFoundation
 import AppzHotKey
+import AppzHub
 import AppzUI
 import SwiftUI
 
@@ -10,7 +11,7 @@ struct SettingsView: View {
     @State private var groqKey = KeychainStore.read(KeychainStore.account(for: .groq)) ?? ""
     @State private var vocabularyText = ""
     @State private var savedNotice: String?
-    @State private var accessibilityGranted = PushToTalkMonitor.accessibilityGranted()
+    @State private var accessibilityGranted = AppzShortcutMonitor.accessibilityGranted()
     @State private var microphoneAccess = AudioRecorder.microphoneAuthorization()
     @State private var speechAccess = PermissionGate.speechAccess()
     @State private var launchAtLogin = LaunchAtLoginManager.isAppServiceEnabled
@@ -28,6 +29,7 @@ struct SettingsView: View {
                 vocabularySection
                 permissionSection
                 aboutSection
+                appInfoSection
             }
             .padding(18)
         }
@@ -197,6 +199,15 @@ struct SettingsView: View {
         }
     }
 
+    private var appInfoSection: some View {
+        AppzAboutCard(
+            metadata: AppMetadata.current(),
+            owner: "quanghy-hub",
+            repo: "appz",
+            tagPrefix: "dictation-z-"
+        )
+    }
+
     /// Tổ hợp đã gán, hoặc nhãn thay thế khi phím tắt đang tắt.
     private var hotkeyLabel: String {
         preferences.hotkey?.displayString ?? "chưa gán"
@@ -322,7 +333,7 @@ private extension SettingsView {
     }
 
     func refreshPermissions() {
-        accessibilityGranted = PushToTalkMonitor.accessibilityGranted()
+        accessibilityGranted = AppzShortcutMonitor.accessibilityGranted()
         microphoneAccess = AudioRecorder.microphoneAuthorization()
         speechAccess = PermissionGate.speechAccess()
         launchAtLogin = LaunchAtLoginManager.isAppServiceEnabled
