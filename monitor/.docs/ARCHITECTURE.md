@@ -1,6 +1,6 @@
-# NetSpeedMonitor Architecture
+# Monitor-Z Architecture
 
-This document provides a high-level overview of the NetSpeedMonitor architecture, outlining how its core components interact to provide system stats and audio control through a macOS menu bar UI.
+This document provides a high-level overview of the Monitor-Z architecture, outlining how its core components interact to provide system stats and audio control through a macOS menu bar UI.
 
 ## App Lifecycle
 
@@ -88,4 +88,4 @@ Concurrency relies on Swift's modern concurrency features:
 - **CoreAudio Process Taps**: Per-app volume via `AudioHardwareCreateProcessTap` (macOS 14.4+) + aggregate device + `vDSP_vsmul` IOProc. `GainState` uses `os_unfair_lock` for real-time thread safety.
 - **Declarative SwiftUI**: `MenuBarExtra` + `MenuContentView` replaces AppKit `NSStatusItem`/`NSMenu`.
 - **Protocol-based DI**: `SystemStatsProviding`, `NetworkTrafficProviding`, `AudioSessionProviding`, `AppleScriptRunning` enable mocking and testing.
-- **Security**: `NSAppleEventsUsageDescription` declared, `allow-unsigned-executable-memory` scoped to CoreAudio tap, replacement app launch validates file existence.
+- **Security**: `Sources/Monitor-Z/Monitor-Z.entitlements` is an empty `<dict/>` — it does **not** declare `com.apple.security.cs.allow-unsigned-executable-memory`; add that key there if the CoreAudio tap needs it under the hardened runtime. `Info.plist` and `project.yml` declare `NSAppleEventsUsageDescription` for the Safari/Chrome AppleScript volume control. Replacement app launch validates file existence before opening.

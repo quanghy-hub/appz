@@ -11,6 +11,7 @@ func mixerVolumePercent(_ volume: Double) -> Int {
 
 struct AudioMixerSectionView: View {
     @EnvironmentObject var audioMixerVM: AudioMixerViewModel
+    @ObservedObject var permissionManager: PermissionManager = .shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -49,6 +50,14 @@ struct AudioMixerSectionView: View {
                     )
             }
         }
+        // Keep the volume-commit guard in sync with the permission seam so browser-tab slider ticks are dropped
+        // before they reach AppleScript.
+        .onAppear {
+            audioMixerVM.setBrowserAudioAvailable(permissionManager.isBrowserAudioAvailable)
+        }
+        .onChange(of: permissionManager.isBrowserAudioAvailable) { _, available in
+            audioMixerVM.setBrowserAudioAvailable(available)
+        }
     }
 
     /// Quá `maxVisibleRows` app thì cuộn trong khung cố định để popup không dài quá màn hình.
@@ -56,7 +65,9 @@ struct AudioMixerSectionView: View {
     private var mixerRows: some View {
         let rows = VStack(spacing: AudioMixerRow.spacing) {
             ForEach(audioMixerVM.audioMixerItems) { item in
-                AudioMixerRow(item: item)
+                // Rows address their item by id so the volume track always reads the observed collection
+                // (passing the struct snapshot meant slider moves never re-rendered the row).
+                AudioMixerRow(itemID: item.id)
             }
         }
         if audioMixerVM.audioMixerItems.count > Self.maxVisibleRows {
@@ -79,11 +90,24 @@ private struct AudioMixerRow: View {
     static let spacing: CGFloat = 12
 
     @EnvironmentObject var audioMixerVM: AudioMixerViewModel
-    let item: AudioMixerItem
+    @ObservedObject var permissionManager: PermissionManager = .shared
+    let itemID: AudioMixerItem.ID
 
     var body: some View {
-        HStack(spacing: 8) {
-            AudioMixerAppIcon(item: item)
+        if let item = liveItem {
+            row(for: item)
+        }
+    }
+
+    /// Always the current version of the item from the observed collection, never a stale snapshot.
+    private var liveItem: AudioMixerItem? {
+        audioMixerVM.audioMixerItems.first { $0.id == itemID }
+    }
+
+    private func row(for item: AudioMixerItem) -> some View {
+        let canAdjust = canAdjustVolume(for: item)
+        return HStack(spacing: 8) {
+            AudioMixerAppIcon(processID: item.processID, bundleIdentifier: item.bundleIdentifier)
 
             Text(item.displayTitle)
                 .font(.system(size: 15, weight: .semibold, design: .rounded))
@@ -94,13 +118,14 @@ private struct AudioMixerRow: View {
 
             VolumeTrack(
                 value: Binding(
-                    get: { item.volume },
-                    set: { audioMixerVM.setAudioVolume($0, for: item.id) }
+                    get: { liveItem?.volume ?? item.volume },
+                    set: { audioMixerVM.setAudioVolume($0, for: itemID) }
                 ),
                 range: 0 ... item.maxVolume
             )
             .frame(height: 18)
-            .disabled(!item.canSetVolume)
+            .disabled(!canAdjust)
+            .help(volumeHelp(for: item))
 
             Text("\(Self.volumePercent(item.volume))%")
                 .font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit())
@@ -108,7 +133,7 @@ private struct AudioMixerRow: View {
                 .frame(width: 42, alignment: .trailing)
 
             Button {
-                audioMixerVM.setAudioVolume(1, for: item.id, commitImmediately: true)
+                audioMixerVM.setAudioVolume(1, for: itemID, commitImmediately: true)
             } label: {
                 Image(systemName: "arrow.counterclockwise")
                     .font(.system(size: 12, weight: .semibold))
@@ -116,7 +141,7 @@ private struct AudioMixerRow: View {
                     .frame(width: 16, height: 18)
             }
             .buttonStyle(.plain)
-            .disabled(item.isDefaultVolume || !item.canSetVolume)
+            .disabled(item.isDefaultVolume || !canAdjust)
             .help("Reset to 100%")
 
             Image(systemName: item.volume <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill")
@@ -125,6 +150,18 @@ private struct AudioMixerRow: View {
                 .frame(width: 16)
         }
         .frame(height: Self.height)
+    }
+
+    private func canAdjustVolume(for item: AudioMixerItem) -> Bool {
+        guard item.canSetVolume else { return false }
+        return item.kind != .browserTab || permissionManager.isBrowserAudioAvailable
+    }
+
+    private func volumeHelp(for item: AudioMixerItem) -> String {
+        if item.kind == .browserTab, !permissionManager.isBrowserAudioAvailable {
+            return "Browser-tab volume needs Apple Events permission. Open the Permissions window to enable it."
+        }
+        return "Volume for \(item.displayTitle)"
     }
 
     /// G6: delegates to internal free function.
@@ -181,15 +218,18 @@ private struct VolumeTrack: View {
 }
 
 private struct AudioMixerAppIcon: View {
-    let item: AudioMixerItem
+    let processID: pid_t?
+    let bundleIdentifier: String?
+    @State private var image: NSImage?
+
+    /// Identity of the icon request: `.task(id:)` reloads only when the target app changes.
+    private var cacheKey: String {
+        "\(processID.map(String.init) ?? "-")|\(bundleIdentifier ?? "-")"
+    }
 
     var body: some View {
         Group {
-            // G5: use AppIconCache so icon lookups are not repeated on every render
-            if let image = AppIconCache.shared.icon(
-                processID: item.processID,
-                bundleIdentifier: item.bundleIdentifier
-            ) {
+            if let image {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFit()
@@ -201,5 +241,11 @@ private struct AudioMixerAppIcon: View {
         }
         .frame(width: 28, height: 28)
         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .task(id: cacheKey) {
+            // Resolve the icon outside the render pass: no NSWorkspace / NSRunningApplication call in `body`.
+            // AppIconCache keeps lookups to one per app, so repeated renders are free.
+            guard image == nil else { return }
+            image = AppIconCache.shared.icon(processID: processID, bundleIdentifier: bundleIdentifier)
+        }
     }
 }

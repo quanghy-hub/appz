@@ -252,6 +252,76 @@ struct MusicBlockerServiceTests {
         #expect(!hasBlockedAfterDisable, ".blocked event must not fire after service is disabled")
     }
 
+    // MARK: - Cancellation of in-flight block tasks (fix 4)
+
+    @Test("setEnabled(false) cancels the in-flight grace-period task (no failure event, no force terminate)")
+    func disablingCancelsInFlightBlockTask() async {
+        let workspace = FakeWorkspace()
+        let monitor = FakePlayKeyMonitor()
+
+        let musicApp = FakeRunningApplication(
+            pid: 107,
+            bundleIdentifier: "com.apple.Music",
+            localizedName: "Music"
+        )
+        musicApp.isTerminated = false
+        workspace.stubbedRunningApplications = [musicApp]
+
+        // Long enough that the test can disable the service while the grace period is still pending.
+        let service = MusicBlockerService(
+            workspace: workspace,
+            playKeyMonitor: monitor,
+            graceDelayNanoseconds: 80_000_000
+        )
+        var events: [MusicBlockerService.Event] = []
+        service.onEvent = { events.append($0) }
+
+        service.setEnabled(true)
+        #expect(musicApp.terminateCalled)
+
+        // Cancels the pending task; a leaked task would force-terminate and emit .failed afterwards.
+        service.setEnabled(false)
+        try? await Task.sleep(nanoseconds: 400_000_000) // sub-allow fixed sleep: quiet period
+
+        #expect(!musicApp.forceTerminateCalled, "A cancelled block must not keep terminating the app")
+        #expect(
+            !events.contains(where: { $0.isError }),
+            "A cancelled block must exit without an event; got \(events.map(\.message))"
+        )
+        #expect(!events.contains {
+            if case .blocked = $0 {
+                return true
+            }
+            return false
+        })
+        service.cleanup()
+    }
+
+    @Test("cleanup() cancels in-flight block tasks")
+    func cleanupCancelsInFlightBlockTasks() async {
+        let workspace = FakeWorkspace()
+        let monitor = FakePlayKeyMonitor()
+
+        let musicApp = FakeRunningApplication(
+            pid: 108,
+            bundleIdentifier: "com.apple.Music",
+            localizedName: "Music"
+        )
+        musicApp.isTerminated = false
+        workspace.stubbedRunningApplications = [musicApp]
+
+        let service = MusicBlockerService(
+            workspace: workspace,
+            playKeyMonitor: monitor,
+            graceDelayNanoseconds: 80_000_000
+        )
+        service.setEnabled(true)
+        service.cleanup()
+        try? await Task.sleep(nanoseconds: 400_000_000) // sub-allow fixed sleep: quiet period
+
+        #expect(!musicApp.forceTerminateCalled, "cleanup() must cancel the pending grace-period task")
+    }
+
     // MARK: - D7: start failure of key monitor is reported
 
     @Test("Reports failed event when play key monitor fails to start")

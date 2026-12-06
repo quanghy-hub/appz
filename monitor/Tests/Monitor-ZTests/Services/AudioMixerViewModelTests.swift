@@ -17,6 +17,13 @@ actor MockAudioCatalog: AudioSessionProviding {
     func setVolume(_ volume: Double, for item: AudioMixerItem) async {
         lastVolume = volume
         lastItemID = item.id
+        setVolumeCallCount += 1
+    }
+
+    var setVolumeCallCount = 0
+
+    func getSetVolumeCallCount() async -> Int {
+        setVolumeCallCount
     }
 
     func getLastVolume() async -> Double? {
@@ -103,6 +110,39 @@ struct AudioMixerViewModelTests {
         let committed = await TestHelpers.eventually { await catalog.getLastVolume() == 0.5 }
         #expect(committed)
         #expect(await catalog.getLastVolume() == 0.5)
+    }
+
+    @Test("A newer slider move cancels the pending debounced commit")
+    func newerMoveCancelsPendingCommit() async {
+        let catalog = MockAudioCatalog(items: [
+            AudioMixerItem(
+                id: "a1",
+                kind: .app,
+                processID: 1,
+                bundleIdentifier: "com.test",
+                title: "T",
+                subtitle: "s",
+                isAudible: true,
+                canSetVolume: true,
+                volume: 1,
+                maxVolume: 2,
+                audioObjectIDs: [1]
+            )
+        ])
+        let vm = AudioMixerViewModel(audioSessionCatalog: catalog, commitDebounceNanoseconds: 120_000_000)
+        vm.refreshAudioMixer()
+        let loaded = await TestHelpers.eventually { await MainActor.run { vm.audioMixerItems.count == 1 } }
+        #expect(loaded)
+
+        vm.setAudioVolume(0.5, for: "a1")
+        vm.setAudioVolume(0.2, for: "a1")
+
+        let committed = await TestHelpers.eventually { await catalog.getLastVolume() != nil }
+        #expect(committed)
+        // Give a leaked first commit time to land.
+        try? await Task.sleep(nanoseconds: 250_000_000) // sub-allow fixed sleep: quiet period
+        #expect(await catalog.setVolumeCallCount == 1, "Only the newest slider value should be committed")
+        #expect(await catalog.lastVolume == 0.2)
     }
 
     @Test("Cleanup calls stop exactly once")

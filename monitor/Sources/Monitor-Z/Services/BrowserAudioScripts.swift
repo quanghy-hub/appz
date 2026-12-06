@@ -81,7 +81,9 @@ enum BrowserAudioScripts {
     """
 }
 
-private extension String {
+/// Escapes text for embedding inside an AppleScript string literal.
+/// Internal (not private) so tests can assert the exact escaped output.
+extension String {
     func appleScriptEscaped() -> String {
         replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")

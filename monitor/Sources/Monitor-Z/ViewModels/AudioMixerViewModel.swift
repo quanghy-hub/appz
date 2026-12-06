@@ -8,7 +8,17 @@ final class AudioMixerViewModel: ObservableObject {
     @Published var isAudioMixerRefreshing = false
 
     let audioSessionCatalog: any AudioSessionProviding
-    private var audioCommitTasks: [AudioMixerItem.ID: Task<Void, Never>] = [:]
+    /// Pending debounced commits, keyed by item id. Each entry keeps its own identity so a task can tell
+    /// whether it is still the current one before removing an entry that a newer task may own.
+    private struct CommitTask {
+        let id: UUID
+        let task: Task<Void, Never>
+    }
+
+    private var audioCommitTasks: [AudioMixerItem.ID: CommitTask] = [:]
+    /// Mirrors `PermissionManager.isBrowserAudioAvailable`. When false, browser-tab slider commits are dropped
+    /// before they reach AppleScript instead of failing once per tick.
+    private(set) var isBrowserAudioAvailable = true
     /// Debounce interval for slider volume commits to avoid CoreAudio thrashing
     let commitDebounceNanoseconds: UInt64
     private var didStop = false
@@ -38,17 +48,37 @@ final class AudioMixerViewModel: ObservableObject {
         }
     }
 
+    func setBrowserAudioAvailable(_ available: Bool) {
+        isBrowserAudioAvailable = available
+        if !available {
+            // Cancel pending commits for browser tabs so a revoked permission does not leave a queued write.
+            for item in audioMixerItems where item.kind == .browserTab {
+                audioCommitTasks[item.id]?.task.cancel()
+                audioCommitTasks.removeValue(forKey: item.id)
+            }
+        }
+    }
+
     func setAudioVolume(_ volume: Double, for itemID: AudioMixerItem.ID, commitImmediately: Bool = false) {
+        if !isBrowserAudioAvailable,
+           let item = audioMixerItems.first(where: { $0.id == itemID }),
+           item.kind == .browserTab
+        {
+            audioMixerStatus = "Browser-tab volume needs Apple Events permission."
+            return
+        }
+
         // Optimistic update
         if let index = audioMixerItems.firstIndex(where: { $0.id == itemID }) {
             audioMixerItems[index].volume = volume
         }
 
-        audioCommitTasks[itemID]?.cancel()
+        audioCommitTasks[itemID]?.task.cancel()
 
         let catalog = audioSessionCatalog
         let debounce = commitDebounceNanoseconds
-        audioCommitTasks[itemID] = Task { @MainActor [weak self] in
+        let commitID = UUID()
+        let task = Task { @MainActor [weak self] in
             if !commitImmediately {
                 do {
                     try await Task.sleep(nanoseconds: debounce)
@@ -57,17 +87,28 @@ final class AudioMixerViewModel: ObservableObject {
                 }
                 guard !Task.isCancelled else { return }
             }
-            guard let self, let item = audioMixerItems.first(where: { $0.id == itemID }) else { return }
+            guard let self else { return }
+            guard let item = audioMixerItems.first(where: { $0.id == itemID }) else {
+                removeCommitTask(itemID: itemID, id: commitID)
+                return
+            }
             await catalog.setVolume(volume, for: item)
-            // Clean up completed task to prevent accumulation
-            audioCommitTasks.removeValue(forKey: itemID)
+            removeCommitTask(itemID: itemID, id: commitID)
         }
+        audioCommitTasks[itemID] = CommitTask(id: commitID, task: task)
+    }
+
+    /// Removes a commit entry only when it still belongs to `id`.
+    /// A newer commit for the same item must stay registered so the next slider move / cleanup can cancel it.
+    private func removeCommitTask(itemID: AudioMixerItem.ID, id: UUID) {
+        guard audioCommitTasks[itemID]?.id == id else { return }
+        audioCommitTasks.removeValue(forKey: itemID)
     }
 
     /// Explicit cleanup; call from view lifecycle before deallocation
     func cleanup() {
-        for task in audioCommitTasks.values {
-            task.cancel()
+        for commit in audioCommitTasks.values {
+            commit.task.cancel()
         }
         audioCommitTasks.removeAll()
         guard !didStop else { return }
@@ -77,8 +118,8 @@ final class AudioMixerViewModel: ObservableObject {
     }
 
     isolated deinit {
-        for task in audioCommitTasks.values {
-            task.cancel()
+        for commit in audioCommitTasks.values {
+            commit.task.cancel()
         }
         audioCommitTasks.removeAll()
         guard !didStop else { return }

@@ -111,6 +111,91 @@ struct AudioSessionCatalogBrowserTabTests {
         // No extra scan triggered
         #expect(controller.audibleTabsCallCount == 1)
     }
+
+    // MARK: - Persistence only after a successful set (fix 7)
+
+    private func browserItem(id: String, volume: Double = 1.0) -> AudioMixerItem {
+        AudioMixerItem(
+            id: id,
+            kind: .browserTab,
+            processID: 1234,
+            bundleIdentifier: "com.apple.Safari",
+            title: "Music",
+            subtitle: "Safari window 1, tab 2",
+            isAudible: true,
+            canSetVolume: true,
+            volume: volume,
+            maxVolume: 1.0,
+            audioObjectIDs: []
+        )
+    }
+
+    @Test("browser tab volume is persisted after a successful set", .timeLimit(.minutes(1)))
+    @MainActor
+    func persistsAfterSuccessfulSet() async {
+        let suite = "test-B3c-\(UUID())"
+        let store = makeStore(suite: suite)
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+
+        let controller = MockBrowserAudioController(tabLines: [tabLine(window: 1, tab: 2, pid: "1234")])
+        let catalog = AudioSessionCatalog(
+            browserController: controller,
+            volumeStore: store,
+            processVolumeEngine: ProcessVolumeEngine()
+        )
+        _ = await catalog.loadItems()
+
+        let item = browserItem(id: "Safari:window:1:tab:2")
+        await catalog.setVolume(0.4, for: item)
+
+        #expect(store.volume(for: item.id, maxVolume: 1.0) == 0.4)
+    }
+
+    @Test("browser tab volume is not persisted when the browser refuses the write", .timeLimit(.minutes(1)))
+    @MainActor
+    func doesNotPersistOnFailedSet() async {
+        let suite = "test-B3d-\(UUID())"
+        let store = makeStore(suite: suite)
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+
+        let controller = MockBrowserAudioController(tabLines: [tabLine(window: 1, tab: 2, pid: "1234")])
+        controller.stubbedSetVolumeResult = false
+        let catalog = AudioSessionCatalog(
+            browserController: controller,
+            volumeStore: store,
+            processVolumeEngine: ProcessVolumeEngine()
+        )
+        _ = await catalog.loadItems()
+
+        let item = browserItem(id: "Safari:window:1:tab:2")
+        await catalog.setVolume(0.4, for: item)
+
+        // The initial write and the single retry both failed: nothing must be remembered.
+        #expect(controller.setVolumeCalls.count == 2)
+        #expect(store.volume(for: item.id, maxVolume: 1.0) == 1.0, "A rejected write must not be persisted")
+    }
+
+    @Test("persisted browser tab volume is clamped to the UI range (1.0)", .timeLimit(.minutes(1)))
+    @MainActor
+    func persistingClampsToVisibleRange() async {
+        let suite = "test-B3e-\(UUID())"
+        let store = makeStore(suite: suite)
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+
+        let controller = MockBrowserAudioController(tabLines: [tabLine(window: 1, tab: 2, pid: "1234")])
+        let catalog = AudioSessionCatalog(
+            browserController: controller,
+            volumeStore: store,
+            processVolumeEngine: ProcessVolumeEngine()
+        )
+        _ = await catalog.loadItems()
+
+        let item = browserItem(id: "Safari:window:1:tab:2")
+        await catalog.setVolume(1.8, for: item)
+
+        #expect(store.volume(for: item.id, maxVolume: 1.0) == 1.0)
+        #expect(store.volume(for: item.id, maxVolume: ProcessVolumeEngine.maxVolume) == 1.0)
+    }
 }
 
 // MARK: - Test doubles
@@ -148,6 +233,9 @@ final class MockBrowserAudioController: BrowserAudioControlling, @unchecked Send
         _lock.withLock {
             _setVolumeCalls.append(SetVolumeCall(windowIndex: tab.windowIndex, tabIndex: tab.tabIndex, volume: volume))
         }
-        return true
+        return stubbedSetVolumeResult
     }
+
+    /// Result returned by `setVolume`; set to `false` to model a browser that refuses the write.
+    var stubbedSetVolumeResult = true
 }

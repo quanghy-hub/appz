@@ -32,10 +32,51 @@ struct BrowserAudioScriptsTests {
     @Test("setMediaVolumeJavaScript has no unescaped double-quotes (safe for AppleScript)")
     func noUnescapedDoubleQuotes() {
         let js = BrowserAudioScripts.setMediaVolumeJavaScript(volume: 0.4)
-        // After AppleScript escaping the string must not contain bare " characters
-        // (escaped ones appear as \")
-        // The returned value is already escaped for embedding in an AppleScript string literal.
+        // Newlines would terminate the AppleScript statement.
         #expect(!js.contains("\n"))
+        // An unescaped " would close the AppleScript string literal early and inject the rest as script text.
+        #expect(bareDoubleQuoteCount(in: js) == 0, "Every double quote must be AppleScript-escaped: \(js)")
+        // Sanity-check the detector itself so this test cannot pass vacuously.
+        #expect(bareDoubleQuoteCount(in: "say \"hi\"") == 2)
+        #expect(bareDoubleQuoteCount(in: "say \\\"hi\\\"") == 0)
+    }
+
+    // MARK: - AppleScript escaping
+
+    @Test("Escaping doubles backslashes, escapes quotes and folds newlines")
+    func escapingQuotesBackslashesAndNewlines() {
+        // Raw content: a " b \ c <newline> d
+        // After escaping: a \" b \\ c<space>d
+        #expect("a\"b\\c\nd".appleScriptEscaped() == "a\\\"b\\\\c d")
+        #expect("tell \"Safari\" \\ ok".appleScriptEscaped() == "tell \\\"Safari\\\" \\\\ ok")
+        #expect("line1\nline2".appleScriptEscaped() == "line1 line2")
+        #expect("".appleScriptEscaped() == "")
+    }
+
+    @Test("Escaped AppleScript text leaves no bare quote that could break the literal")
+    func escapedTextHasNoBareQuotes() {
+        let raw = "document.querySelectorAll('video,audio') \"quoted\" \\backslash"
+        let escaped = raw.appleScriptEscaped()
+        #expect(bareDoubleQuoteCount(in: escaped) == 0, "Got: \(escaped)")
+        #expect(escaped.contains("\\\"quoted\\\""))
+        #expect(escaped.contains("\\\\backslash"))
+    }
+
+    /// Counts double quotes that are not preceded by an odd number of backslashes.
+    private func bareDoubleQuoteCount(in text: String) -> Int {
+        var count = 0
+        var precedingBackslashes = 0
+        for character in text {
+            if character == "\\" {
+                precedingBackslashes += 1
+                continue
+            }
+            if character == "\"", precedingBackslashes % 2 == 0 {
+                count += 1
+            }
+            precedingBackslashes = 0
+        }
+        return count
     }
 
     // MARK: - safariScanScript

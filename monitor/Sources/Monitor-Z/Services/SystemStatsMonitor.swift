@@ -62,6 +62,23 @@ struct SystemPageSizeProvider: PageSizeProviding {
     }
 }
 
+/// Acquires/releases the Mach host port. Injectable so tests can assert it is acquired once, not per poll.
+protocol MachHostPortProviding: Sendable {
+    func acquireHostPort() -> host_t
+    func releaseHostPort(_ port: host_t)
+}
+
+struct SystemMachHostPortProvider: MachHostPortProviding {
+    /// `mach_host_self()` hands out a send right that must be released with `mach_port_deallocate`.
+    func acquireHostPort() -> host_t {
+        mach_host_self()
+    }
+
+    func releaseHostPort(_ port: host_t) {
+        mach_port_deallocate(mach_task_self_, port)
+    }
+}
+
 /// Actor providing CPU, RAM, and battery statistics using Darwin/Mach kernel APIs.
 /// CPU usage is computed as a delta between successive polling calls.
 /// Properly deallocates Mach kernel pointers (processor_info_array_t) to prevent memory leaks.
@@ -71,6 +88,15 @@ actor SystemStatsMonitor {
     // nonisolated(unsafe): only mutated on the actor; the nonisolated deinit reads it once after the last use.
     private nonisolated(unsafe) var previousCPUInfo: processor_info_array_t?
     private var previousCPUInfoCount: mach_msg_type_number_t = 0
+
+    // MARK: - Mach host port
+
+    /// `mach_host_self()` returns a send right that must be released with `mach_port_deallocate`.
+    /// Acquiring it per poll (once a second) leaked one port right per second, so the monitor acquires
+    /// exactly one host port and reuses it for its lifetime; `cleanup()`/`deinit` release it once.
+    /// nonisolated(unsafe) for the same reason as `previousCPUInfo`: mutated on the actor, read once in deinit.
+    private nonisolated(unsafe) var cachedHostPort: host_t?
+    private let hostPortProvider: any MachHostPortProviding
 
     // MARK: - Injected providers
 
@@ -99,12 +125,24 @@ actor SystemStatsMonitor {
         cpuInfoProvider: (any CPUInfoProviding)? = nil,
         memStatsProvider: (any MemStatsProviding)? = nil,
         pageSizeProvider: (any PageSizeProviding)? = nil,
+        hostPortProvider: (any MachHostPortProviding)? = nil,
         totalRAM: UInt64? = nil
     ) {
         self.cpuInfoProvider = cpuInfoProvider ?? SystemCPUInfoProvider()
         self.memStatsProvider = memStatsProvider ?? SystemMemStatsProvider()
         self.pageSizeProvider = pageSizeProvider ?? SystemPageSizeProvider()
+        self.hostPortProvider = hostPortProvider ?? SystemMachHostPortProvider()
         self.totalRAM = totalRAM ?? SystemStatsMonitor.realTotalRAM()
+    }
+
+    /// The single cached host port; acquired on first use and released by `cleanup()`/`deinit`.
+    private func hostPort() -> host_t {
+        if let cachedHostPort {
+            return cachedHostPort
+        }
+        let port = hostPortProvider.acquireHostPort()
+        cachedHostPort = port
+        return port
     }
 
     // MARK: - CPU Usage (0.0 - 1.0)
@@ -117,7 +155,7 @@ actor SystemStatsMonitor {
         var cpuInfoCount: mach_msg_type_number_t = 0
 
         let result = cpuInfoProvider.getCPUInfo(
-            host: mach_host_self(),
+            host: hostPort(),
             numCPUs: &numCPUs,
             cpuInfo: &cpuInfo,
             cpuInfoCount: &cpuInfoCount
@@ -184,7 +222,7 @@ actor SystemStatsMonitor {
         var vmStats = vm_statistics64_data_t()
 
         let result = memStatsProvider.getMemStats(
-            host: mach_host_self(),
+            host: hostPort(),
             stats: &vmStats,
             count: &count
         )
@@ -194,7 +232,7 @@ actor SystemStatsMonitor {
             return 0.0
         }
 
-        let (pageSize, pageSizeResult) = pageSizeProvider.getPageSize(host: mach_host_self())
+        let (pageSize, pageSizeResult) = pageSizeProvider.getPageSize(host: hostPort())
         guard pageSizeResult == KERN_SUCCESS, pageSize > 0 else {
             logger.warning("SystemStatsMonitor: host_page_size failed or returned 0 (\(pageSizeResult))")
             return 0.0
@@ -262,6 +300,11 @@ actor SystemStatsMonitor {
             self.previousCPUInfo = nil
             previousCPUInfoCount = 0
         }
+        // Release the cached host port right exactly once.
+        if let port = cachedHostPort {
+            cachedHostPort = nil
+            hostPortProvider.releaseHostPort(port)
+        }
     }
 
     deinit {
@@ -271,6 +314,9 @@ actor SystemStatsMonitor {
         if let previousCPUInfo {
             let prevSize = vm_size_t(previousCPUInfoCount) * vm_size_t(MemoryLayout<integer_t>.stride)
             vm_deallocate(mach_task_self_, vm_address_t(bitPattern: previousCPUInfo), prevSize)
+        }
+        if let cachedHostPort {
+            hostPortProvider.releaseHostPort(cachedHostPort)
         }
     }
 }

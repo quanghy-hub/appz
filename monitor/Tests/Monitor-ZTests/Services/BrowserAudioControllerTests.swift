@@ -471,3 +471,160 @@ struct BrowserAudioControllerTests {
         #expect(combined.contains("Google Chrome"))
     }
 }
+
+// MARK: - Single in-flight volume write per browser target
+
+/// Runner that blocks the first script until the test opens the gate, recording invocation order.
+final class GatedAppleScriptRunner: AppleScriptRunning, @unchecked Sendable {
+    private let condition = NSCondition()
+    private var gateOpen = false
+    private var enteredCount = 0
+    private var _scripts: [String] = []
+
+    var scripts: [String] {
+        condition.lock()
+        defer { condition.unlock() }
+        return _scripts
+    }
+
+    func run(script: String) throws -> String {
+        condition.lock()
+        enteredCount += 1
+        condition.broadcast()
+        while !gateOpen {
+            condition.wait()
+        }
+        _scripts.append(script)
+        condition.unlock()
+        return "true"
+    }
+
+    /// Blocks until `count` scripts have entered `run` (so the write is genuinely in flight).
+    @discardableResult
+    func waitUntilEntered(count: Int = 1, timeout: TimeInterval = 5) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        condition.lock()
+        defer { condition.unlock() }
+        while enteredCount < count {
+            guard condition.wait(until: deadline) else { return false }
+        }
+        return true
+    }
+
+    func open() {
+        condition.lock()
+        gateOpen = true
+        condition.broadcast()
+        condition.unlock()
+    }
+}
+
+@Suite("InflightVolumeWrites Tests")
+struct InflightVolumeWritesTests {
+    @Test("A newer write cancels the previous write for the same target")
+    func newerWriteCancelsPrevious() {
+        let writes = InflightVolumeWrites()
+        let first = Task<VolumeWriteOutcome, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000) // sub-allow fixed sleep: task must stay in flight
+            return .written(true)
+        }
+        let second = Task<VolumeWriteOutcome, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000) // sub-allow fixed sleep: task must stay in flight
+            return .written(true)
+        }
+
+        let firstID = UUID()
+        let secondID = UUID()
+        writes.begin(key: "Safari:1:1", id: firstID, task: first)
+        writes.begin(key: "Safari:1:1", id: secondID, task: second)
+
+        #expect(first.isCancelled, "The superseded write must be cancelled")
+        #expect(!second.isCancelled, "The newest write must stay in flight")
+        first.cancel()
+        second.cancel()
+    }
+
+    @Test("Writes for different targets cancel independently")
+    func differentTargetsIndependent() {
+        let writes = InflightVolumeWrites()
+        let safari = Task<VolumeWriteOutcome, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000) // sub-allow fixed sleep: task must stay in flight
+            return .written(true)
+        }
+        let chrome = Task<VolumeWriteOutcome, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000) // sub-allow fixed sleep: task must stay in flight
+            return .written(true)
+        }
+
+        writes.begin(key: "Safari:1:1", id: UUID(), task: safari)
+        writes.begin(key: "Google Chrome:1:1", id: UUID(), task: chrome)
+
+        #expect(!safari.isCancelled)
+        #expect(!chrome.isCancelled)
+        safari.cancel()
+        chrome.cancel()
+    }
+
+    @Test("finish() from a stale write does not drop the newer write's slot")
+    func staleFinishKeepsNewerSlot() {
+        let writes = InflightVolumeWrites()
+        let first = Task<VolumeWriteOutcome, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000) // sub-allow fixed sleep: task must stay in flight
+            return .written(true)
+        }
+        let second = Task<VolumeWriteOutcome, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000) // sub-allow fixed sleep: task must stay in flight
+            return .written(true)
+        }
+        let third = Task<VolumeWriteOutcome, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000) // sub-allow fixed sleep: task must stay in flight
+            return .written(true)
+        }
+
+        let firstID = UUID()
+        writes.begin(key: "Safari:1:1", id: firstID, task: first)
+        writes.begin(key: "Safari:1:1", id: UUID(), task: second)
+        // The superseded write finishes after the newer one registered: it must not free the slot.
+        writes.finish(key: "Safari:1:1", id: firstID)
+        writes.begin(key: "Safari:1:1", id: UUID(), task: third)
+
+        #expect(second.isCancelled, "Second write was still registered, so the third write must cancel it")
+        #expect(!third.isCancelled)
+        first.cancel()
+        second.cancel()
+        third.cancel()
+    }
+}
+
+@Suite("BrowserAudioController Volume Write Serialisation Tests")
+struct BrowserAudioControllerVolumeWriteTests {
+    private func safariTab() throws -> BrowserAudioTab {
+        try #require(BrowserAudioTab(
+            line: "1\t1\t100\tTab\t1\t1\thttps://example.com",
+            browserName: "Safari"
+        ))
+    }
+
+    @Test("A superseded volume write is not reported as a failure", .timeLimit(.minutes(1)))
+    func supersededWriteIsNotAFailure() async throws {
+        let runner = GatedAppleScriptRunner()
+        let controller = BrowserAudioController(scriptRunner: runner, isApplicationRunning: { _ in false })
+        let tab = try safariTab()
+
+        let stale = Task { await controller.setVolume(0.4, for: tab) }
+        #expect(runner.waitUntilEntered(), "First write should reach the script runner")
+        // Second write for the same target supersedes the first one while it is still in flight.
+        let newest = Task { await controller.setVolume(0.6, for: tab) }
+        runner.open()
+
+        let staleResult = await stale.value
+        let newestResult = await newest.value
+        #expect(staleResult, "A superseded write must not look like a script failure (no rescan)")
+        #expect(newestResult)
+        // Both scripts still ran: an in-flight NSAppleScript cannot be interrupted, but only the newest
+        // write owns the slot and its result is what the UI reflects.
+        let scripts = runner.scripts
+        #expect(scripts.count == 2)
+        #expect(scripts.last?.contains("0.600") == true)
+    }
+}

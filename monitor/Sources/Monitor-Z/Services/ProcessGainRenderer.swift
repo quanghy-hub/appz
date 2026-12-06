@@ -67,7 +67,14 @@ enum GainKernel {
 /// This creates a CoreAudio process tap to intercept audio from target processes.
 /// It uses an aggregate device combining the output device with the tap.
 /// The IOProc callback scales audio samples using vDSP for real-time performance.
-/// GainState uses os_unfair_lock for thread-safe cross-thread access.
+///
+/// `@unchecked Sendable` justification: the mutable state is either (a) the gain value, owned by
+/// `GainState` and serialised by its `OSAllocatedUnfairLock`, or (b) the teardown handles (`tapID`,
+/// `aggregateID`, `ioProc`), which are written only by the single caller that wins
+/// `StopGuard.markStopped()` — that lock is the happens-before edge for every reader, including `deinit`.
+/// `audioObjectIDs` and `maxGain` are immutable. Not `Sendable`-checked because the `init?` stores the
+/// teardown handles as mutable `var`s. Concurrently covered by `ProcessGainRendererConcurrencyTests`
+/// (100+ parallel gain reads/writes and `stop()` calls).
 @available(macOS 14.4, *)
 final class ProcessGainRenderer: ProcessGainRendering, @unchecked Sendable {
     let audioObjectIDs: [UInt32]
@@ -77,27 +84,20 @@ final class ProcessGainRenderer: ProcessGainRendering, @unchecked Sendable {
         set { gainState.value = min(max(newValue, 0), maxGain) }
     }
 
-    /// GainState uses @unchecked Sendable + lock pattern to safely allow cross-thread access
-    /// to the gain value from the IOProc callback and main thread.
-    private final class GainState: @unchecked Sendable {
-        private var _value: Float
-        private var lock = os_unfair_lock()
+    /// Holds the gain value shared by the IOProc callback (real-time thread) and the main thread.
+    /// `Sendable` is *checked*: the value lives inside an `OSAllocatedUnfairLock`, which is the same
+    /// `os_unfair_lock` primitive used previously but is `Sendable` for `Sendable` state.
+    /// Internal (not `private`) so the concurrency stress test can drive it directly.
+    final class GainState: Sendable {
+        private let storage: OSAllocatedUnfairLock<Float>
 
         init(value: Float) {
-            _value = value
+            storage = OSAllocatedUnfairLock(initialState: value)
         }
 
         var value: Float {
-            get {
-                os_unfair_lock_lock(&lock)
-                defer { os_unfair_lock_unlock(&lock) }
-                return _value
-            }
-            set {
-                os_unfair_lock_lock(&lock)
-                _value = newValue
-                os_unfair_lock_unlock(&lock)
-            }
+            get { storage.withLock { $0 } }
+            set { storage.withLock { $0 = newValue } }
         }
     }
 
@@ -107,21 +107,21 @@ final class ProcessGainRenderer: ProcessGainRendering, @unchecked Sendable {
     private var aggregateID = AudioObjectID(0)
     private var ioProc: AudioDeviceIOProcID?
 
-    // A2: atomic "stopped" flag so stop() is idempotent from any thread.
-    // Uses os_unfair_lock (same pattern as GainState) so the check-and-mark
-    // is a single critical section and a second call is always a no-op.
-    private final class StopGuard: @unchecked Sendable {
-        private var _stopped = false
-        private var lock = os_unfair_lock()
+    /// A2: atomic "stopped" flag so `stop()` is idempotent from any thread.
+    /// `Sendable` is *checked*: the flag lives inside an `OSAllocatedUnfairLock`, so the
+    /// check-and-mark is a single critical section and a second call is always a no-op.
+    /// Internal (not `private`) so the concurrency stress test can drive it directly.
+    final class StopGuard: Sendable {
+        private let stopped = OSAllocatedUnfairLock(initialState: false)
 
         /// Marks the guard as stopped.
         /// - Returns: `true` on the first call (caller must do teardown), `false` on every subsequent call.
         func markStopped() -> Bool {
-            os_unfair_lock_lock(&lock)
-            defer { os_unfair_lock_unlock(&lock) }
-            guard !_stopped else { return false }
-            _stopped = true
-            return true
+            stopped.withLock { state -> Bool in
+                guard !state else { return false }
+                state = true
+                return true
+            }
         }
     }
 

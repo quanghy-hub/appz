@@ -49,11 +49,12 @@ actor AudioSessionCatalog {
     }
 
     func setVolume(_ volume: Double, for item: AudioMixerItem) async {
-        volumeStore.setVolume(volume, for: item.id)
-
         switch item.kind {
         case .app:
+            // Persist only once the engine accepted the value, so a stored preference never claims a
+            // volume that was not applied.
             await processVolumeEngine.apply(volume: volume, targetID: item.id, audioObjectIDs: item.audioObjectIDs)
+            volumeStore.setVolume(volume, for: item.id, maxVolume: item.maxVolume)
         case .browserTab:
             // Use the window/tab index already carried by the item for direct tab addressing
             // (avoids re-scanning all tabs on every slider move).
@@ -61,19 +62,23 @@ actor AudioSessionCatalog {
                 logger.warning("AudioSessionCatalog: browserTab not in index for item \(item.id)")
                 return
             }
-            let success = await browserController.setVolume(volume, for: tab)
-            if !success {
+            var didSet = await browserController.setVolume(volume, for: tab)
+            if !didSet {
                 // One refresh attempt: scan to check whether the tab still exists.
                 logger.warning("AudioSessionCatalog: failed to set volume for tab \(item.id), refreshing")
                 let tabs = await browserController.audibleTabs(matching: [])
                 if let refreshedTab = tabs.first(where: { $0.id == item.id }) {
-                    let retried = await browserController.setVolume(volume, for: refreshedTab)
-                    if !retried {
+                    didSet = await browserController.setVolume(volume, for: refreshedTab)
+                    if !didSet {
                         logger.warning("AudioSessionCatalog: volume set failed after refresh for \(item.id)")
                     }
                 } else {
                     logger.warning("AudioSessionCatalog: browser tab \(item.id) not found after refresh")
                 }
+            }
+            // Only remember the preference when the browser actually applied it.
+            if didSet {
+                volumeStore.setVolume(volume, for: item.id, maxVolume: item.maxVolume)
             }
         }
     }
@@ -112,10 +117,12 @@ actor AudioSessionCatalog {
             var runningOutput: UInt32 = 0
             _ = read(objectID, kAudioProcessPropertyIsRunningOutput, &runningOutput)
 
-            let displayName = appInfo.name.isEmpty ? ResponsibleAudioProcessResolver.displayName(
-                for: ownerPID,
-                fallback: "PID \(ownerPID)"
-            ) : appInfo.name
+            let displayName = appInfo.name.isEmpty
+                // NSRunningApplication is AppKit state: read the fallback name on the main actor.
+                ? await MainActor.run {
+                    ResponsibleAudioProcessResolver.displayName(for: ownerPID, fallback: "PID \(ownerPID)")
+                }
+                : appInfo.name
             var builder = groups[ownerPID] ?? AudioOutputSessionBuilder(
                 processID: ownerPID,
                 bundleID: appInfo.bundleID,

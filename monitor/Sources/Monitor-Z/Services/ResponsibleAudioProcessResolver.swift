@@ -30,12 +30,10 @@ enum ResponsibleAudioProcessResolver {
 
     /// Returns a human-readable display name for the process identified by `pid`.
     ///
-    /// `NSRunningApplication(processIdentifier:)` is called here without explicit
-    /// MainActor isolation. `NSRunningApplication` has no `@MainActor` annotation in
-    /// the SDK header; callers that need strict MainActor guarantees should wrap this
-    /// call in `await MainActor.run { … }` themselves (as `AudioSessionCatalog` does
-    /// for its primary app-name lookup). This function serves as a secondary fallback
-    /// and falls through to the POSIX `proc_name` path when the app lookup fails.
+    /// Runs on the main actor: `NSRunningApplication` is AppKit state and must not be touched from a
+    /// background executor. The POSIX `proc_name` fallback is actor-agnostic. `AudioSessionCatalog` calls
+    /// this inside `MainActor.run`.
+    @MainActor
     static func displayName(for pid: pid_t, fallback: String) -> String {
         if let app = NSRunningApplication(processIdentifier: pid),
            let name = app.localizedName,
@@ -44,15 +42,16 @@ enum ResponsibleAudioProcessResolver {
             return name
         }
 
+        return processName(for: pid) ?? fallback
+    }
+
+    /// POSIX process name lookup; safe to call from any actor.
+    private static func processName(for pid: pid_t) -> String? {
         // Use MAXPATHLEN-sized buffer to capture longer process names
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
-        if proc_name(pid, &buffer, UInt32(buffer.count)) > 0 {
-            let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
-            if let name = String(bytes: bytes, encoding: .utf8), !name.isEmpty {
-                return name
-            }
-        }
-
-        return fallback
+        guard proc_name(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
+        let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+        guard let name = String(bytes: bytes, encoding: .utf8), !name.isEmpty else { return nil }
+        return name
     }
 }

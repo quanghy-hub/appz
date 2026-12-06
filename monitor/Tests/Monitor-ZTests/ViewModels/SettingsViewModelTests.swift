@@ -81,6 +81,38 @@ extension DefaultsBackedSuites {
             UserDefaults.standard.removeObject(forKey: "AutoLaunchEnabled")
         }
 
+        @Test("Init sync writes through the injected defaults instance, not UserDefaults.standard")
+        func initSyncUsesInjectedDefaults() async throws {
+            let suite = "test-svm-\(UUID().uuidString)"
+            let defaults = try #require(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+
+            // Force a known @AppStorage state so the sync actually has something to write.
+            UserDefaults.standard.set(false, forKey: "AutoLaunchEnabled")
+            let fake = FakeAutoLaunchManager(stubbedEnabled: true)
+            // Keep a strong reference: the sync runs in a weak-self task.
+            let vm = SettingsViewModel(autoLaunchManager: fake, defaults: defaults)
+
+            // The sync runs in a deferred MainActor task: yield until it lands (UserDefaults is not Sendable,
+            // so it cannot be captured by TestHelpers.eventually's @Sendable closure).
+            var synced = false
+            for _ in 0 ..< 100 where !synced {
+                if defaults.object(forKey: "AutoLaunchEnabled") != nil {
+                    synced = true
+                } else {
+                    await Task.yield()
+                }
+            }
+            #expect(synced, "The sync write must reach the injected defaults")
+            #expect(defaults.bool(forKey: "AutoLaunchEnabled") == true)
+            #expect(vm.autoLaunchManager.isEnabled == true)
+            #expect(
+                UserDefaults.standard.object(forKey: "AutoLaunchEnabled") as? Bool != true,
+                "UserDefaults.standard must stay untouched"
+            )
+            UserDefaults.standard.removeObject(forKey: "AutoLaunchEnabled")
+        }
+
         @Test("Init sync task does not call setEnabled (read-only sync)")
         func initSyncDoesNotCallSetEnabled() async {
             let fake = FakeAutoLaunchManager(stubbedEnabled: true)

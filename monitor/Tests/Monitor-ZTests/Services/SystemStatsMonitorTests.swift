@@ -115,6 +115,37 @@ final class FakePageSizeProvider: PageSizeProviding {
     }
 }
 
+/// Fake Mach host port provider: counts acquisitions/releases so port-right leaks are observable.
+final class FakeHostPortProvider: MachHostPortProviding, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _acquireCount = 0
+    private var _releasedPorts: [host_t] = []
+    private let port: host_t
+
+    init(port: host_t = 42) {
+        self.port = port
+    }
+
+    var acquireCount: Int {
+        lock.withLock { _acquireCount }
+    }
+
+    var releasedPorts: [host_t] {
+        lock.withLock { _releasedPorts }
+    }
+
+    func acquireHostPort() -> host_t {
+        lock.withLock {
+            _acquireCount += 1
+            return port
+        }
+    }
+
+    func releaseHostPort(_ port: host_t) {
+        lock.withLock { _releasedPorts.append(port) }
+    }
+}
+
 @Suite("SystemStatsMonitor Tests")
 struct SystemStatsMonitorTests {
     // MARK: - CPU Tests (E4)
@@ -259,6 +290,54 @@ struct SystemStatsMonitorTests {
     func batteryExplicitHasBatteryFalse() {
         let info = BatteryInfo(level: 0.5, isCharging: false, isPluggedIn: false, hasBattery: false)
         #expect(info.hasBattery == false)
+    }
+
+    // MARK: - Mach host port (fix 5)
+
+    @Test("Mach host port is acquired once and reused across polls (no per-poll port leak)")
+    func hostPortAcquiredOnce() async {
+        let hostPorts = FakeHostPortProvider()
+        let cpuProvider = FakeCPUInfoProvider(samples: [[CPUSample(user: 1, system: 1, idle: 1, nice: 0)]])
+        let monitor = SystemStatsMonitor(
+            cpuInfoProvider: cpuProvider,
+            memStatsProvider: FakeMemStatsProvider(active: 1, wired: 1, compressed: 1),
+            pageSizeProvider: FakePageSizeProvider(pageSize: 4096),
+            hostPortProvider: hostPorts,
+            totalRAM: 1_000_000
+        )
+
+        for _ in 0 ..< 3 {
+            _ = await monitor.getCPUUsage()
+            _ = await monitor.getRAMUsage()
+        }
+
+        #expect(
+            hostPorts.acquireCount == 1,
+            "mach_host_self() must be cached, got \(hostPorts.acquireCount) acquisitions"
+        )
+        #expect(hostPorts.releasedPorts.isEmpty, "The cached port must stay valid while polling")
+    }
+
+    @Test("cleanup releases the cached Mach host port exactly once")
+    func cleanupReleasesHostPortOnce() async {
+        let hostPorts = FakeHostPortProvider()
+        let monitor = SystemStatsMonitor(
+            memStatsProvider: FakeMemStatsProvider(active: 1, wired: 1, compressed: 1),
+            pageSizeProvider: FakePageSizeProvider(pageSize: 4096),
+            hostPortProvider: hostPorts,
+            totalRAM: 1_000_000
+        )
+
+        _ = await monitor.getRAMUsage()
+        #expect(hostPorts.acquireCount == 1)
+
+        await monitor.cleanup()
+        await monitor.cleanup()
+
+        #expect(
+            hostPorts.releasedPorts == [42],
+            "Port right must be released exactly once, got \(hostPorts.releasedPorts)"
+        )
     }
 
     // MARK: - Cleanup / deinit (E4)

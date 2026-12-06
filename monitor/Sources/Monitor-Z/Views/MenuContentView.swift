@@ -1,3 +1,4 @@
+import AppzHub
 import AppzPermissions
 import AppzUI
 import SwiftUI
@@ -9,13 +10,11 @@ struct MenuContentView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // MARK: - Permission Warning Banner (if needed)
+            // MARK: - Permission Onboarding (required permissions only; preflight, no prompt)
 
-            if !permissionManager.isAccessibilityGranted {
-                AppzPermissionWarningBanner(coordinator: permissionManager.coordinator) {
-                    permissionManager.openAccessibilitySettings()
-                    PermissionWindowController.show()
-                }
+            PermissionOnboardingView(manager: permissionManager)
+
+            if !permissionManager.missingRequired.isEmpty {
                 Divider()
             }
 
@@ -82,6 +81,8 @@ struct MenuContentView: View {
             Divider()
 
             AudioMixerSectionView()
+            BrowserAudioPermissionNotice(manager: permissionManager)
+            ProcessAudioPermissionNotice(manager: permissionManager)
 
             Divider()
 
@@ -137,6 +138,18 @@ struct MenuContentView: View {
 
             Divider()
 
+            // MARK: - About
+
+            AppzAboutCard(
+                metadata: AppMetadata.current(),
+                owner: "quanghy-hub",
+                repo: "appz",
+                tagPrefix: "monitor-",
+                style: .plain
+            )
+
+            Divider()
+
             // MARK: - Actions
 
             VStack(alignment: .leading, spacing: 2) {
@@ -151,7 +164,7 @@ struct MenuContentView: View {
                     Spacer()
 
                     Button("Permissions") {
-                        PermissionWindowController.show()
+                        PermissionOnboardingWindowController.show(manager: permissionManager)
                     }
                     .controlSize(.small)
 
@@ -180,8 +193,9 @@ struct MenuContentView: View {
             // G8: MenuBarExtra windows are not in the regular activation chain;
             // activate() is required so NSTextField / NSAlert receive key events.
             NSApplication.shared.activate(ignoringOtherApps: true)
+            // Preflight only: no OS prompt until the user presses Request Access.
             permissionManager.checkPermissions()
-            if !permissionManager.isAccessibilityGranted {
+            if !permissionManager.missingRequired.isEmpty {
                 permissionManager.startMonitoring(interval: 0.8)
             }
         }

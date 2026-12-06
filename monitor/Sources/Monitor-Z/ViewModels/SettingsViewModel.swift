@@ -38,9 +38,15 @@ final class SettingsViewModel: ObservableObject {
     @AppStorage("BatteryBarColor") var batteryBarColor: Color = .init(hex: "#34C759")
 
     let autoLaunchManager: any AutoLaunchManaging
+    /// Defaults instance used for the init-time sync write. Injectable so tests never touch `.standard`.
+    private let defaults: UserDefaults
 
-    init(autoLaunchManager: any AutoLaunchManaging = AutoLaunchManager()) {
+    init(
+        autoLaunchManager: any AutoLaunchManaging = AutoLaunchManager(),
+        defaults: UserDefaults = .standard
+    ) {
         self.autoLaunchManager = autoLaunchManager
+        self.defaults = defaults
 
         // Sync initial state: SMAppService status is synchronously readable via
         // LaunchAtLoginManager.isAppServiceEnabled, so we read it directly without deferring.
@@ -52,8 +58,8 @@ final class SettingsViewModel: ObservableObject {
             let actual = self.autoLaunchManager.isEnabled
             if autoLaunchEnabled != actual {
                 // Directly update the AppStorage key without triggering didSet side-effects.
-                // We use UserDefaults to avoid an extra SMAppService call during sync.
-                UserDefaults.standard.set(actual, forKey: "AutoLaunchEnabled")
+                // Routed through the injected defaults so tests can isolate it from the real domain.
+                self.defaults.set(actual, forKey: "AutoLaunchEnabled")
             }
         }
     }

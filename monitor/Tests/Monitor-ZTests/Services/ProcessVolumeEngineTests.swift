@@ -128,7 +128,8 @@ private func makeEngine(
     tracker: RendererTracker,
     queue: DispatchQueue,
     failFirst: Int = 0,
-    gate: BuildGate? = nil
+    gate: BuildGate? = nil,
+    volumeLookup: ((String) -> Double)? = nil
 ) -> ProcessVolumeEngine {
     final class FailState: @unchecked Sendable {
         private var _count = 0
@@ -160,7 +161,8 @@ private func makeEngine(
             let r = FakeRenderer(audioObjectIDs: ids, gain: gain)
             tracker.record(r)
             return r
-        }
+        },
+        volumeLookup: volumeLookup
     )
 }
 
@@ -462,6 +464,85 @@ struct ProcessVolumeEngineTests {
         let last = try #require(tracker.last)
         #expect(last.audioObjectIDs == [2])
         #expect(last.isStopped == false)
+    }
+
+    // MARK: - Persisted volume restore (fix 2)
+
+    @Test("restoredVolume: no store means no restore")
+    func restoredVolumeWithoutStore() {
+        #expect(ProcessVolumeEngine.restoredVolume(for: "t1", lookup: nil) == nil)
+    }
+
+    @Test("restoredVolume: clamps and rejects non-finite stored values")
+    func restoredVolumeClamps() {
+        #expect(ProcessVolumeEngine.restoredVolume(for: "t1", lookup: { _ in 0.4 }) == 0.4)
+        #expect(ProcessVolumeEngine.restoredVolume(for: "t1", lookup: { _ in 5.0 }) == ProcessVolumeEngine.maxVolume)
+        #expect(ProcessVolumeEngine.restoredVolume(for: "t1", lookup: { _ in -1.0 }) == 0.0)
+        #expect(ProcessVolumeEngine.restoredVolume(for: "t1", lookup: { _ in .nan }) == nil)
+        #expect(ProcessVolumeEngine.restoredVolume(for: "t1", lookup: { _ in .infinity }) == nil)
+    }
+
+    @Test("reconcile re-applies the persisted volume when audio object IDs change")
+    func reconcileReappliesPersistedVolume() async throws {
+        let tracker = RendererTracker()
+        let q = makeBuildQueue()
+        let engine = makeEngine(tracker: tracker, queue: q, volumeLookup: { id in id == "t1" ? 0.4 : 1.0 })
+
+        engine.apply(volume: 0.4, targetID: "t1", audioObjectIDs: [1])
+        let firstBuild = await TestHelpers.eventually { tracker.buildCount >= 1 }
+        #expect(firstBuild)
+        await drain(queue: q)
+        let first = try #require(tracker.last)
+
+        // The app keeps playing but gets a new audio object id: the engine is rebuilt and must not
+        // fall back to 100% while the mixer UI still shows 40%.
+        engine.reconcile(activeTargets: ["t1": [2]])
+        let rebuilt = await TestHelpers.eventually { tracker.buildCount >= 2 }
+        #expect(rebuilt, "Reconcile must rebuild the renderer for a still-active target with changed IDs")
+        await drain(queue: q)
+
+        let second = try #require(tracker.last)
+        #expect(first.isStopped)
+        #expect(second.audioObjectIDs == [2])
+        #expect(second.gain == Float(0.4), "Rebuilt renderer must keep the persisted volume, got \(second.gain)")
+    }
+
+    @Test("reconcile does not rebuild when the persisted volume is passthrough")
+    func reconcilePassthroughDoesNotRebuild() async throws {
+        let tracker = RendererTracker()
+        let q = makeBuildQueue()
+        let engine = makeEngine(tracker: tracker, queue: q, volumeLookup: { _ in 1.0 })
+
+        engine.apply(volume: 0.4, targetID: "t1", audioObjectIDs: [1])
+        let firstBuild = await TestHelpers.eventually { tracker.buildCount >= 1 }
+        #expect(firstBuild)
+        await drain(queue: q)
+        let first = try #require(tracker.last)
+
+        engine.reconcile(activeTargets: ["t1": [2]])
+        let stopped = await TestHelpers.eventually { first.isStopped }
+        #expect(stopped)
+        await drain(queue: q)
+        #expect(tracker.buildCount == 1, "A 100% preference needs no renderer, so no rebuild")
+    }
+
+    @Test("reconcile never rebuilds a target that is gone")
+    func reconcileGoneTargetDoesNotRebuild() async throws {
+        let tracker = RendererTracker()
+        let q = makeBuildQueue()
+        let engine = makeEngine(tracker: tracker, queue: q, volumeLookup: { _ in 0.4 })
+
+        engine.apply(volume: 0.4, targetID: "t1", audioObjectIDs: [1])
+        let firstBuild = await TestHelpers.eventually { tracker.buildCount >= 1 }
+        #expect(firstBuild)
+        await drain(queue: q)
+        let first = try #require(tracker.last)
+
+        engine.reconcile(activeTargets: [:])
+        let stopped = await TestHelpers.eventually { first.isStopped }
+        #expect(stopped)
+        await drain(queue: q)
+        #expect(tracker.buildCount == 1)
     }
 
     // A1: After in-flight build completes, active target has exactly one renderer

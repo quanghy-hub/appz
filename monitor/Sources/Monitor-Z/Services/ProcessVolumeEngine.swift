@@ -13,6 +13,9 @@ final class ProcessVolumeEngine {
     private let queue: DispatchQueue
     // A3: injectable factory and queue for testability
     private let rendererFactory: @Sendable (_ audioObjectIDs: [UInt32], _ gain: Float) -> ProcessGainRendering?
+    /// Persisted per-target volume, read from the same store the audio mixer catalog uses.
+    /// Used to re-apply the user's setting after a target's AudioObjectIDs change (the engine is rebuilt then).
+    private let volumeLookup: ((String) -> Double)?
 
     // A3: Keep shared behaviour identical
     static func makeLiveFactory() -> @Sendable (_ audioObjectIDs: [UInt32], _ gain: Float) -> ProcessGainRendering? {
@@ -27,21 +30,25 @@ final class ProcessVolumeEngine {
     }
 
     convenience init() {
+        let store = AudioVolumePreferenceStore()
         self.init(
             queue: DispatchQueue(
                 label: "com.elegracer.NetSpeedMonitor.process-volume",
                 qos: .userInitiated
             ),
-            rendererFactory: ProcessVolumeEngine.makeLiveFactory()
+            rendererFactory: ProcessVolumeEngine.makeLiveFactory(),
+            volumeLookup: { store.volume(for: $0, maxVolume: ProcessVolumeEngine.maxVolume) }
         )
     }
 
     init(
         queue: DispatchQueue,
-        rendererFactory: @escaping @Sendable (_ audioObjectIDs: [UInt32], _ gain: Float) -> ProcessGainRendering?
+        rendererFactory: @escaping @Sendable (_ audioObjectIDs: [UInt32], _ gain: Float) -> ProcessGainRendering?,
+        volumeLookup: ((String) -> Double)? = nil
     ) {
         self.queue = queue
         self.rendererFactory = rendererFactory
+        self.volumeLookup = volumeLookup
     }
 
     func apply(volume: Double, targetID: String, audioObjectIDs: [UInt32]) {
@@ -122,11 +129,21 @@ final class ProcessVolumeEngine {
     /// Drops engines whose target is no longer active or whose audio object IDs changed, and forgets in-flight builds
     /// for targets that are gone. For a still-active target with an in-flight build, a queued request keeps the
     /// freshest audio object IDs so the build completion rebuilds with them (see `startRendererBuild`).
+    ///
+    /// A target whose IDs changed keeps playing, so its engine is rebuilt immediately with the persisted volume:
+    /// otherwise the rebuilt renderer would start at 100% while the UI still shows the user's setting.
     func reconcile(activeTargets: [String: [UInt32]]) {
         // Remove engines for targets no longer active OR whose audio object IDs changed
         for (targetID, engine) in Array(engines) where activeTargets[targetID] != engine.audioObjectIDs {
             engines.removeValue(forKey: targetID)
             stopOffMain(engine)
+        }
+
+        // Re-apply the persisted volume for still-active targets whose engine was just dropped.
+        for (targetID, currentIDs) in activeTargets {
+            guard engines[targetID] == nil, buildTokens[targetID] == nil,
+                  let volume = restoredVolume(for: targetID) else { continue }
+            apply(volume: volume, targetID: targetID, audioObjectIDs: currentIDs)
         }
 
         // Cancel in-flight builds for targets no longer active
@@ -169,6 +186,20 @@ final class ProcessVolumeEngine {
 
     private func isPassthrough(_ volume: Double) -> Bool {
         abs(volume - 1) < Self.passthroughThreshold
+    }
+
+    /// Persisted volume for `targetID`, clamped to the supported range.
+    /// `nil` when no store is wired (keeps reconcile a pure stop/start bookkeeper in tests without a store).
+    private func restoredVolume(for targetID: String) -> Double? {
+        Self.restoredVolume(for: targetID, lookup: volumeLookup)
+    }
+
+    /// Pure decision helper: the volume to re-apply after an engine rebuild, or `nil` when nothing is stored.
+    static func restoredVolume(for targetID: String, lookup: ((String) -> Double)?) -> Double? {
+        guard let lookup else { return nil }
+        let stored = lookup(targetID)
+        guard stored.isFinite else { return nil }
+        return clamp(stored)
     }
 
     static func clamp(_ volume: Double) -> Double {

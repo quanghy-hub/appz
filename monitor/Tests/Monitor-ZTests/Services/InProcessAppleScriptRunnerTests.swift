@@ -31,33 +31,22 @@ struct InProcessAppleScriptRunnerTests {
     func executorMaxConcurrencyIsOne() async {
         let executor = AppleScriptSerialExecutor()
         let counter = ConcurrencyCounter()
-        let releaseGate = DispatchSemaphore(value: 0)
 
         await withTaskGroup(of: Void.self) { group in
             for _ in 0 ..< 8 {
                 group.addTask {
                     _ = try? executor.execute {
                         counter.enter()
-                        releaseGate.wait()
+                        // Hold the slot briefly so overlapping callers would be observed if serialisation broke.
+                        Thread.sleep(forTimeInterval: 0.02)
                         counter.leave()
                         return 1
                     }
                 }
             }
-            // For each of the 8 callers, verify it enters alone, then release it.
-            for index in 0 ..< 8 {
-                // totalCalls identifies WHICH caller is inside, so a previous caller that is still leaving cannot be
-                // mistaken for the next one.
-                let entered = await TestHelpers.eventually(timeout: 2.0) {
-                    counter.totalCalls == index + 1 && counter.currentActive == 1
-                }
-                #expect(entered, "Caller must enter executor")
-                #expect(counter.currentActive == 1)
-                releaseGate.signal()
-            }
         }
 
-        #expect(counter.maxObserved <= 1)
+        #expect(counter.maxObserved == 1, "Serial executor must never run two scripts at once")
         #expect(counter.totalCalls == 8)
     }
 
@@ -88,6 +77,81 @@ struct InProcessAppleScriptRunnerTests {
         }
         let unique = Set(results.map(\.1))
         #expect(unique.count == 8, "All 8 distinct results must appear")
+    }
+}
+
+// MARK: - Async execution (cancellation / timeout)
+
+extension InProcessAppleScriptRunnerTests {
+    @Test("executeAsync times out instead of blocking forever", .timeLimit(.minutes(1)))
+    func executeAsyncTimeout() async {
+        let executor = AppleScriptSerialExecutor()
+        do {
+            _ = try await executor.executeAsync(timeout: 0.05) { () -> Int in
+                Thread.sleep(forTimeInterval: 1.0)
+                return 1
+            }
+            Issue.record("A hung script must time out")
+        } catch {
+            let error = error as NSError
+            #expect(error.domain == "AppleScriptSerialExecutor")
+            #expect(error.code == -1)
+            #expect(error.localizedDescription.contains("timed out"))
+        }
+    }
+
+    @Test("executeAsync drops queued work cancelled before it starts", .timeLimit(.minutes(1)))
+    func executeAsyncCancellationSkipsQueuedWork() async {
+        let executor = AppleScriptSerialExecutor()
+        let ran = RanFlag()
+
+        // Hold the serial queue so the cancellable job is definitely still queued.
+        let blockerStarted = RanFlag()
+        let blocker = Task {
+            try? await executor.executeAsync { () -> Int in
+                blockerStarted.set()
+                Thread.sleep(forTimeInterval: 0.3)
+                return 0
+            }
+        }
+        let started = await TestHelpers.eventually(timeout: 5.0) { blockerStarted.value }
+        #expect(started, "Blocker must occupy the serial queue")
+        let cancellable = Task { () -> Bool in
+            do {
+                _ = try await executor.executeAsync { () -> Int in
+                    ran.set()
+                    return 1
+                }
+                return true
+            } catch is CancellationError {
+                return false
+            } catch {
+                return false
+            }
+        }
+        cancellable.cancel()
+
+        _ = await blocker.value
+        let completed = await cancellable.value
+        #expect(!completed, "Cancelled execution must resolve with CancellationError")
+        #expect(!ran.value, "Queued work cancelled before it starts must not run")
+    }
+}
+
+private final class RanFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _value = false
+
+    var value: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return _value
+    }
+
+    func set() {
+        lock.lock()
+        _value = true
+        lock.unlock()
     }
 }
 

@@ -104,6 +104,8 @@ final class MusicBlockerService {
     private var replacement: MusicReplacement?
     private var isObservingLaunches = false
     private var pendingProcessIdentifiers: Set<pid_t> = []
+    /// In-flight 2-stage termination tasks, keyed by process id. Cancelled by setEnabled(false)/cleanup().
+    private var blockTasks: [pid_t: Task<Void, Never>] = [:]
     private var lastReplacementLaunchDate = Date.distantPast
 
     init(
@@ -132,7 +134,7 @@ final class MusicBlockerService {
 
         guard newValue else {
             playKeyMonitor.stop()
-            pendingProcessIdentifiers.removeAll()
+            cancelPendingBlocks()
             return
         }
 
@@ -215,25 +217,57 @@ final class MusicBlockerService {
         logger.info("Requesting termination for blocked application")
         _ = application.terminate()
 
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(delayNanos))
-            guard let self else { return }
-            if !application.isTerminated {
-                logger.warning("Blocked application did not terminate gracefully; forcing termination")
-                _ = application.forceTerminate()
+        // Handle stored in `blockTasks` so setEnabled(false)/cleanup() can cancel the grace-period waits.
+        blockTasks[processIdentifier] = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: UInt64(delayNanos))
+                guard let self else { return }
+                if !application.isTerminated {
+                    logger.warning("Blocked application did not terminate gracefully; forcing termination")
+                    _ = application.forceTerminate()
+                }
+
+                try await Task.sleep(nanoseconds: UInt64(delayNanos))
+                finishBlock(
+                    processIdentifier: processIdentifier,
+                    application: application,
+                    applicationName: applicationName
+                )
+            } catch is CancellationError {
+                // Cancelled by setEnabled(false)/cleanup(): a normal exit, no event, no error.
+                self?.logger.info("Pending block cancelled")
+            } catch {
+                self?.logger.error("Block task failed: \(error.localizedDescription, privacy: .public)")
             }
+        }
+    }
 
-            try? await Task.sleep(nanoseconds: UInt64(delayNanos))
-            pendingProcessIdentifiers.remove(processIdentifier)
+    /// Completes one block attempt: clears bookkeeping, then reports the outcome and launches the replacement.
+    private func finishBlock(
+        processIdentifier: pid_t,
+        application: any RunningApplicationProtocol,
+        applicationName: String
+    ) {
+        blockTasks.removeValue(forKey: processIdentifier)
+        pendingProcessIdentifiers.remove(processIdentifier)
 
-            guard application.isTerminated else {
-                onEvent?(.failed("Could not close \(applicationName)."))
-                return
-            }
+        guard application.isTerminated else {
+            onEvent?(.failed("Could not close \(applicationName)."))
+            return
+        }
 
-            guard isEnabled else { return }
-            onEvent?(.blocked(applicationName))
-            launchReplacementIfNeeded()
+        guard isEnabled else { return }
+        onEvent?(.blocked(applicationName))
+        launchReplacementIfNeeded()
+    }
+
+    /// Cancels every in-flight block task and forgets pending identifiers.
+    private func cancelPendingBlocks() {
+        let tasks = blockTasks
+        blockTasks.removeAll()
+        pendingProcessIdentifiers.removeAll()
+        for task in tasks.values {
+            task.cancel()
         }
     }
 
@@ -291,7 +325,7 @@ final class MusicBlockerService {
             isObservingLaunches = false
         }
         isEnabled = false
-        pendingProcessIdentifiers.removeAll()
+        cancelPendingBlocks()
         playKeyMonitor.stop()
         onEvent = nil
     }
@@ -300,6 +334,9 @@ final class MusicBlockerService {
         // Runs on MainActor (hops there if the last release happens elsewhere).
         if isObservingLaunches {
             workspace.notificationCenter.removeObserver(self)
+        }
+        for task in blockTasks.values {
+            task.cancel()
         }
         // playKeyMonitor cleanup is handled by its own deinit
     }

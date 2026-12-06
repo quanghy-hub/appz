@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 
 @MainActor
@@ -86,13 +87,29 @@ final class SystemMonitorViewModel: ObservableObject {
     }
 
     nonisolated deinit {
-        _cancelHandle.task?.cancel()
+        _cancelHandle.cancel()
     }
 }
 
 // MARK: - Helpers
 
 /// Nonisolated cancel handle — lets deinit cancel the polling task without a MainActor hop.
-private final class CancelHandle: @unchecked Sendable {
-    var task: Task<Void, Never>?
+///
+/// `Sendable` is *checked*: the referenced `Task` lives inside an `OSAllocatedUnfairLock`, so the MainActor
+/// write (`pollingTask.didSet`) and the `nonisolated deinit` read never race. Previously a plain mutable
+/// property behind `@unchecked Sendable`, which was an actual data race on `deinit`.
+/// Concurrently covered by the 100+ parallel set/cancel test in `SystemMonitorViewModelTests`.
+final class CancelHandle: Sendable {
+    private let storage = OSAllocatedUnfairLock<Task<Void, Never>?>(initialState: nil)
+
+    var task: Task<Void, Never>? {
+        get { storage.withLock { $0 } }
+        set { storage.withLock { $0 = newValue } }
+    }
+
+    func cancel() {
+        // Cancelling inside the critical section keeps "cancel the current task" atomic with respect to
+        // a concurrent re-assignment from the MainActor.
+        storage.withLock { $0?.cancel() }
+    }
 }
