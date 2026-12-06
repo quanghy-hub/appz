@@ -13,7 +13,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.4"
     # App không dùng App Intents: bỏ bước trích metadata (tránh cảnh báo "Metadata extraction skipped").
     LM_SKIP_METADATA_EXTRACTION: YES
 
