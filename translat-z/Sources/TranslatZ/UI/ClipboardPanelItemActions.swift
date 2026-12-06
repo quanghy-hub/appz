@@ -1,4 +1,6 @@
 import AppKit
+import AppzClipboard
+import os.log
 
 extension ClipboardPanelView {
     func paste(
@@ -122,11 +124,17 @@ extension ClipboardPanelView {
         state.activeOCRItemID = item.id
 
         Task {
-            let recognizedText: String = if let recognizer {
-                await recognizer(image)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let recognizedText: String
+            if let recognizer {
+                recognizedText = await recognizer(image)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             } else {
-                await (try? OCRManager.recognizeText(in: image))?
-                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                do {
+                    recognizedText = try await OCRManager.recognizeText(in: image)
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                } catch {
+                    os_log(.error, log: clipboardLog, "OCR recognition failed: %{public}@", error.localizedDescription)
+                    recognizedText = ""
+                }
             }
 
             await MainActor.run {
@@ -161,9 +169,7 @@ extension ClipboardPanelView {
 
     @discardableResult
     func openSearch(for text: String, opener: (URL) -> Bool = { NSWorkspace.shared.open($0) }) -> Bool {
-        guard let encoded = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let url = URL(string: "https://www.google.com/search?q=\(encoded)")
-        else {
+        guard let url = SearchURLBuilder.googleSearchURL(for: text) else {
             return false
         }
         return opener(url)

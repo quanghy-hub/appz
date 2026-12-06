@@ -187,7 +187,7 @@ final class TranslationPanelNotifierExtendedTests: XCTestCase {
         // Both missing
         let both = AccessibilityPermissionStrings.description(hasAccessibility: false, hasScreenCapture: false)
         XCTAssertFalse(both.isEmpty)
-        XCTAssertTrue(both.contains("Trợ năng") || both.lowercased().contains("accessibility") || both.count > 5)
+        XCTAssertTrue(both.lowercased().contains("accessibility") || both.count > 5)
 
         // Only accessibility missing
         let accessOnly = AccessibilityPermissionStrings.description(hasAccessibility: false, hasScreenCapture: true)
@@ -210,19 +210,19 @@ final class TranslationPanelNotifierExtendedTests: XCTestCase {
     func testPermissionStringsDefaultValuesExact() {
         XCTAssertEqual(
             AccessibilityPermissionStrings.description(hasAccessibility: false, hasScreenCapture: false),
-            "Cần cấp quyền Trợ năng & Ghi màn hình để dịch tức thì."
+            "Accessibility & Screen Recording permissions are required for instant translation."
         )
         XCTAssertEqual(
             AccessibilityPermissionStrings.description(hasAccessibility: false, hasScreenCapture: true),
-            "Cần quyền Trợ năng để đọc chữ bôi đen."
+            "Accessibility permission is required to read selected text."
         )
         XCTAssertEqual(
             AccessibilityPermissionStrings.description(hasAccessibility: true, hasScreenCapture: false),
-            "Cần quyền Ghi màn hình để chụp & OCR."
+            "Screen Recording permission is required to capture & OCR."
         )
         XCTAssertEqual(
             AccessibilityPermissionStrings.grantButtonTitle,
-            "Cấp quyền"
+            "Grant Permission"
         )
     }
 }

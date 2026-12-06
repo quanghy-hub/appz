@@ -1,3 +1,4 @@
+import AppzClipboard
 import Foundation
 import XCTest
 

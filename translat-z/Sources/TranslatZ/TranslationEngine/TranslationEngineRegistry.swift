@@ -1,7 +1,14 @@
 import Foundation
 
+/// Ordered registry of translation providers.
+///
+/// Engines are registered by display name (settings are name based) and also expose a
+/// stable `TranslationEngineIdentifier` so routing decisions don't depend on localised names.
 @MainActor
 final class TranslationEngineRegistry {
+    /// Order in which fallback engines are tried after the active engine fails.
+    static let fallbackOrder: [TranslationEngineIdentifier] = [.google, .myMemory, .youdao, .offline]
+
     private var engines: [String: TranslationEngine]
 
     init(engines: [TranslationEngine]) {
@@ -78,7 +85,48 @@ final class TranslationEngineRegistry {
         return nil
     }
 
+    /// The phrasebook engine, under whichever display name it was registered with.
+    var offlineEngine: TranslationEngine? {
+        engine(named: "Offline (en→vi)") ?? engine(named: "Offline phrasebook")
+    }
+
+    var youdaoEngine: YoudaoTranslator? {
+        engine(named: "Youdao Translate") as? YoudaoTranslator
+    }
+
+    /// Engines to try after `primaryName` failed, in explicit `fallbackOrder`.
+    ///
+    /// - Parameters:
+    ///   - primaryName: Display name of the engine that already failed.
+    ///   - from/to: Language pair; the offline phrasebook is only offered for pairs it ships.
+    ///   - includeOffline: `false` when offline translation is disabled in settings.
+    func fallbackCandidates(
+        excluding primaryName: String,
+        from: Language,
+        to: Language,
+        includeOffline: Bool
+    ) -> [TranslationEngine] {
+        let primaryIdentifier = engine(named: primaryName)?.identifier
+        let ordered = Self.fallbackOrder.compactMap { identifier -> TranslationEngine? in
+            guard let engine = engines.values.first(where: { $0.identifier == identifier }), engine.name != primaryName,
+                  engine.identifier != primaryIdentifier else { return nil }
+            return engine
+        }
+        let orderedNames = Set(ordered.map(\.name))
+        let rest = availableEngineNames
+            .compactMap { engines[$0] }
+            .filter { $0.name != primaryName && !orderedNames.contains($0.name) }
+
+        return (ordered + rest).filter { engine in
+            if engine.isOffline {
+                guard includeOffline else { return false }
+                return engine.supports(from: from, to: to)
+            }
+            return engine.supports(from: from, to: to)
+        }
+    }
+
     func updateYoudaoCredentials(appId: String, appKey: String) {
-        (engines["Youdao Translate"] as? YoudaoTranslator)?.updateCredentials(appId: appId, appKey: appKey)
+        youdaoEngine?.updateCredentials(appId: appId, appKey: appKey)
     }
 }

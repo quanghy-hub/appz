@@ -1,4 +1,5 @@
 import AppKit
+import AppzClipboard
 import AppzUI
 import Combine
 import SwiftUI

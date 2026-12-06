@@ -1,4 +1,5 @@
 import AppKit
+import AppzClipboard
 import Foundation
 import os.log
 

@@ -2,6 +2,71 @@ import AppKit
 import AppzUI
 import SwiftUI
 
+/// What the action panel shows after a failure, and whether a retry button makes sense.
+struct ActionPanelErrorPresentation: Equatable {
+    let text: String
+    let canRetry: Bool
+}
+
+/// Turns any failure into actionable, English copy for the action panel.
+/// Cancellation is not an error and produces no presentation.
+enum ActionPanelErrorPresenter {
+    private static let visionDomain = "com.apple.Vision"
+    private static let ocrDomain = "OCRManager"
+
+    static func presentation(for error: Error) -> ActionPanelErrorPresentation? {
+        if let engineError = error as? TranslationEngineError {
+            guard engineError.kind != .cancelled else { return nil }
+            return ActionPanelErrorPresentation(
+                text: engineError.userFacingMessage,
+                canRetry: engineError.isRetryable || engineError.kind == .authentication
+            )
+        }
+        if error is CancellationError {
+            return nil
+        }
+
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
+            return nil
+        }
+
+        if let actionError = error as? ActionPanelError {
+            switch actionError {
+            case .imageEncodingFailed:
+                return ActionPanelErrorPresentation(
+                    text: L10n.string("action.error.imageEncoding"),
+                    canRetry: false
+                )
+            case .downloadsDirectoryUnavailable:
+                return ActionPanelErrorPresentation(
+                    text: L10n.string("action.error.downloadsUnavailable"),
+                    canRetry: true
+                )
+            }
+        }
+
+        if nsError.domain == ocrDomain {
+            return ActionPanelErrorPresentation(
+                text: L10n.string("action.error.textRecognition"),
+                canRetry: true
+            )
+        }
+        if nsError.domain == visionDomain {
+            return ActionPanelErrorPresentation(
+                text: L10n.string("action.error.noReadableText"),
+                canRetry: true
+            )
+        }
+
+        let reason = nsError.localizedDescription
+        let text = reason.isEmpty
+            ? L10n.string("action.error.generic")
+            : L10n.format("action.error.withReason %@", reason)
+        return ActionPanelErrorPresentation(text: text, canRetry: true)
+    }
+}
+
 public class ActionPanel: AppzPopupPanel {
     public weak var panelActions: PanelActions?
 
@@ -37,6 +102,8 @@ private struct ActionPanelView: View {
 
     @MacroFreeState private var isWorking = false
     @MacroFreeState private var errorMessage: String?
+    @MacroFreeState private var canRetryError = false
+    @MacroFreeState private var retryAction: (() -> Void)?
     @MacroFreeState private var ocrTask: Task<Void, Never>?
     @MacroFreeState private var errorDismissTask: Task<Void, Never>?
 
@@ -50,40 +117,54 @@ private struct ActionPanelView: View {
                     Text(errorMessage)
                         .font(.system(size: 11))
                         .foregroundColor(.primary)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                    if canRetryError, let retryAction {
+                        Button(action: retryAction) {
+                            Text(L10n.string("action.retry"))
+                                .font(.system(size: 11, weight: .semibold))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundColor(.accentColor)
+                        .help(L10n.string("action.retry.help"))
+                        .accessibilityLabel(L10n.string("action.retry"))
+                    }
                 }
                 .padding(.horizontal, 6)
             } else {
                 HStack(spacing: 6) {
                     switch selection.kind {
                     case let .text(text):
-                        iconButton("character.book.closed", help: "Translate") {
+                        iconButton("character.book.closed", help: L10n.string("action.help.translate")) {
                             translate(text)
                         }
-                        iconButton("doc.on.doc", help: "Copy") {
+                        iconButton("doc.on.doc", help: L10n.string("action.help.copy")) {
                             ActionPanelActionHandler.copyText(text, panelActions: panelActions)
                             close()
                         }
-                        iconButton("doc.on.clipboard", help: "Paste") {
-                            SelectionManager.pasteText(text, into: selection.sourceProcessIdentifier)
+                        iconButton("doc.on.clipboard", help: L10n.string("action.help.paste")) {
+                            SelectionManager.pasteText(
+                                text,
+                                into: selection.sourceProcessIdentifier,
+                                clipboardManager: panelActions?.clipboardManager
+                            )
                             close()
                         }
-                        iconButton("magnifyingglass", help: "Search") {
+                        iconButton("magnifyingglass", help: L10n.string("action.help.search")) {
                             search(text)
                             close()
                         }
                     case let .image(image, data):
-                        iconButton("arrow.down.circle", help: "Download") {
+                        iconButton("arrow.down.circle", help: L10n.string("action.help.download")) {
                             saveImage(image, data: data)
                         }
-                        iconButton("doc.on.doc", help: "Copy") {
+                        iconButton("doc.on.doc", help: L10n.string("action.help.copy")) {
                             ActionPanelActionHandler.copyImage(image, data: data, panelActions: panelActions)
                             close()
                         }
-                        iconButton("text.viewfinder", help: "OCR") {
+                        iconButton("text.viewfinder", help: L10n.string("action.help.ocr")) {
                             runOCR(image, shouldSearch: false)
                         }
-                        iconButton("magnifyingglass", help: "Google") {
+                        iconButton("magnifyingglass", help: L10n.string("action.help.google")) {
                             runOCR(image, shouldSearch: true)
                         }
                     }
@@ -126,11 +207,7 @@ private struct ActionPanelView: View {
     }
 
     private func search(_ text: String) {
-        guard let encoded = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let url = URL(string: "https://www.google.com/search?q=\(encoded)")
-        else {
-            return
-        }
+        guard let url = SearchURLBuilder.googleSearchURL(for: text) else { return }
         NSWorkspace.shared.open(url)
     }
 
@@ -139,7 +216,9 @@ private struct ActionPanelView: View {
             try ActionPanelActionHandler.saveImage(image, data: data)
             close()
         } catch {
-            reportError(error.localizedDescription)
+            reportError(error, retry: {
+                saveImage(image, data: data)
+            })
         }
     }
 
@@ -174,21 +253,35 @@ private struct ActionPanelView: View {
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
                     isWorking = false
-                    reportError(error.localizedDescription)
+                    reportError(error, retry: {
+                        runOCR(image, shouldSearch: shouldSearch)
+                    })
                 }
             }
         }
     }
 
-    private func reportError(_ message: String) {
+    private func reportError(_ error: Error, retry: (() -> Void)? = nil) {
+        guard let presentation = ActionPanelErrorPresenter.presentation(for: error) else {
+            // Cancellation is not a failure: reuse the idle state without surfacing an error.
+            errorMessage = nil
+            canRetryError = false
+            retryAction = nil
+            return
+        }
+
         NSSound.beep()
-        errorMessage = message
+        errorMessage = presentation.text
+        canRetryError = presentation.canRetry && retry != nil
+        retryAction = retry
         errorDismissTask?.cancel()
         errorDismissTask = Task {
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 errorMessage = nil
+                canRetryError = false
+                retryAction = nil
             }
         }
     }

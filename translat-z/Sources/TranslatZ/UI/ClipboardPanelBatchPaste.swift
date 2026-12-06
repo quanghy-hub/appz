@@ -1,4 +1,5 @@
 import AppKit
+import AppzClipboard
 
 extension ClipboardPanelView {
     func pasteSelection(

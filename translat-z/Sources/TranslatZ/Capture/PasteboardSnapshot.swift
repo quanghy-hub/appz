@@ -1,4 +1,5 @@
 import AppKit
+import AppzClipboard
 
 struct PasteboardSnapshot {
     private let pasteboard: NSPasteboard

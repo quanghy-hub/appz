@@ -9,7 +9,7 @@ struct LanguageControlsView: View {
     var body: some View {
         HStack(spacing: 5) {
             Menu {
-                Toggle("Auto detect", isOn: $manager.autoDetectLanguage)
+                Toggle(L10n.string("language.autoDetect"), isOn: $manager.autoDetectLanguage)
                 Divider()
                 ForEach(Language.allCases, id: \.self) { language in
                     Button {
@@ -26,7 +26,7 @@ struct LanguageControlsView: View {
                     }
                 }
             } label: {
-                Text(manager.autoDetectLanguage ? "Auto" : currentSourceLanguage.name)
+                Text(manager.autoDetectLanguage ? L10n.string("language.auto") : currentSourceLanguage.name)
                     .font(.system(size: 10, weight: .bold))
                     .lineLimit(1)
             }
@@ -40,8 +40,8 @@ struct LanguageControlsView: View {
                     .font(.system(size: 9, weight: .bold))
             }
             .buttonStyle(.plain)
-            .help("Swap translation direction")
-            .accessibilityLabel("Swap translation direction")
+            .help(L10n.string("language.swapDirection"))
+            .accessibilityLabel(L10n.string("language.swapDirection"))
 
             Menu {
                 ForEach(Language.allCases, id: \.self) { language in

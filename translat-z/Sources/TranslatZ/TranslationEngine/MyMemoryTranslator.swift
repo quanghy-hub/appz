@@ -3,6 +3,21 @@ import Foundation
 @MainActor
 public class MyMemoryTranslator: TranslationEngine {
     public let name = "MyMemory Translate"
+    public let identifier: TranslationEngineIdentifier = .myMemory
+    public let failureDomain = "MyMemoryTranslator"
+
+    private static let endpoint = "https://api.mymemory.translated.net/get"
+    private static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
+    private static let timeout: TimeInterval = 15
+
+    /// Payload prefixes MyMemory returns in `translatedText` instead of a translation.
+    private static let knownErrorPrefixes = [
+        "QUERY LENGTH LIMIT EXCEEDED",
+        "MYMEMORY WARNING",
+        "PLEASE SELECT TWO DISTINCT LANGUAGES",
+        "INVALID LANGUAGE PAIR"
+    ]
+
     private let session: URLSession
 
     public init(session: URLSession = .shared) {
@@ -10,60 +25,52 @@ public class MyMemoryTranslator: TranslationEngine {
     }
 
     public func translate(text: String, from: Language, to: Language) async throws -> TranslationResult {
+        let transport = TranslationHTTPTransport(session: session, engine: name, domain: failureDomain)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return TranslationResult(
-                text: "",
-                sourceText: text,
-                sourceLanguage: from,
-                targetLanguage: to,
-                engineName: name
-            )
+            return transport.emptyTextResult(text: text, from: from, to: to)
         }
 
-        var components = URLComponents(string: "https://api.mymemory.translated.net/get")
+        var components = URLComponents(string: Self.endpoint)
         components?.queryItems = [
             URLQueryItem(name: "q", value: text),
             URLQueryItem(name: "langpair", value: "\(from.myMemoryCode)|\(to.myMemoryCode)")
         ]
 
         guard let url = components?.url else {
-            throw NSError(domain: "MyMemoryTranslator", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid URL"])
+            throw TranslationEngineError.makeConfiguration(
+                engine: name,
+                domain: failureDomain,
+                detail: "MyMemory Translate couldn't build the request URL.",
+                code: 400
+            )
         }
 
         var request = URLRequest(url: url)
-        request.timeoutInterval = 15
+        request.timeoutInterval = Self.timeout
         request.httpMethod = "GET"
-        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36", forHTTPHeaderField: "User-Agent")
+        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
 
-        let (data, response) = try await session.data(for: request)
+        let (data, _) = try await transport.send(request)
+        let json = try transport.jsonDictionary(from: data)
 
-        guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
-            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
-            throw NSError(domain: "MyMemoryTranslator", code: statusCode, userInfo: [NSLocalizedDescriptionKey: "HTTP error: \(statusCode)"])
-        }
-
-        guard let json = try JSONSerialization.jsonObject(with: data, options: []) as? [String: Any],
-              let responseData = json["responseData"] as? [String: Any],
+        guard let responseData = json["responseData"] as? [String: Any],
               let primaryText = responseData["translatedText"] as? String
         else {
-            throw NSError(domain: "MyMemoryTranslator", code: 500, userInfo: [NSLocalizedDescriptionKey: "Invalid JSON response"])
+            throw TranslationEngineError.makeInvalidResponse(
+                engine: name,
+                domain: failureDomain,
+                detail: "MyMemory Translate returned an unexpected response."
+            )
         }
 
         let status = json["responseStatus"] as? Int ?? 200
+        let detail = json["responseDetails"] as? String ?? "MyMemory translation failed"
         guard status == 200 else {
-            let detail = json["responseDetails"] as? String ?? "MyMemory translation failed"
-            throw NSError(domain: "MyMemoryTranslator", code: status, userInfo: [NSLocalizedDescriptionKey: detail])
+            throw Self.error(forPayloadStatus: status, detail: detail)
         }
 
-        let knownErrorPrefixes = [
-            "QUERY LENGTH LIMIT EXCEEDED",
-            "MYMEMORY WARNING",
-            "PLEASE SELECT TWO DISTINCT LANGUAGES",
-            "INVALID LANGUAGE PAIR"
-        ]
-        let upperPrimary = primaryText.uppercased()
-        if knownErrorPrefixes.contains(where: { upperPrimary.hasPrefix($0) }) {
-            throw NSError(domain: "MyMemoryTranslator", code: status, userInfo: [NSLocalizedDescriptionKey: primaryText])
+        if let errorText = Self.knownError(in: primaryText) {
+            throw Self.error(forPayloadStatus: status, detail: errorText)
         }
 
         let translatedText = bestTranslation(
@@ -79,6 +86,44 @@ public class MyMemoryTranslator: TranslationEngine {
             targetLanguage: to,
             engineName: name
         )
+    }
+
+    /// MyMemory reports quota/limit problems both as `responseStatus` and as text in
+    /// `translatedText` while still answering HTTP 200.
+    private static func error(forPayloadStatus status: Int, detail: String) -> TranslationEngineError {
+        let upper = detail.uppercased()
+        let isQuotaProblem = status == 403
+            || status == 429
+            || upper.hasPrefix("MYMEMORY WARNING")
+            || upper.hasPrefix("QUERY LENGTH LIMIT EXCEEDED")
+        if isQuotaProblem {
+            return TranslationEngineError.makeRateLimited(
+                engine: "MyMemory Translate",
+                domain: "MyMemoryTranslator",
+                detail: detail,
+                code: status
+            )
+        }
+        if upper.hasPrefix("INVALID LANGUAGE PAIR") || upper.hasPrefix("PLEASE SELECT TWO DISTINCT LANGUAGES") {
+            return TranslationEngineError.makeUnsupportedLanguage(
+                engine: "MyMemory Translate",
+                domain: "MyMemoryTranslator",
+                detail: detail,
+                code: status
+            )
+        }
+        return TranslationEngineError.makeInvalidResponse(
+            engine: "MyMemory Translate",
+            domain: "MyMemoryTranslator",
+            detail: detail,
+            code: status
+        )
+    }
+
+    private static func knownError(in primaryText: String) -> String? {
+        let upperPrimary = primaryText.uppercased()
+        guard knownErrorPrefixes.contains(where: { upperPrimary.hasPrefix($0) }) else { return nil }
+        return primaryText
     }
 
     private func bestTranslation(from matches: [[String: Any]]?, primaryText: String, sourceText: String) -> String {

@@ -1,11 +1,6 @@
 import AppKit
+import AppzClipboard
 import UniformTypeIdentifiers
-
-public enum ClipboardContent {
-    case text(String)
-    case image(NSImage, Data?)
-    case fileURL(URL, isDirectory: Bool)
-}
 
 @MainActor
 public class ClipboardManager: ObservableObject {
@@ -36,7 +31,7 @@ public class ClipboardManager: ObservableObject {
         isMonitoring = true
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.checkPasteboard()
+                self?.pollPasteboard()
             }
         }
     }
@@ -56,8 +51,34 @@ public class ClipboardManager: ObservableObject {
                 return
             }
 
-            guard let content = readPasteboardContent() else { return }
+            guard let raw = PasteboardRawContent(pasteboard: pasteboard),
+                  let content = raw.makeContent()
+            else {
+                return
+            }
             onNewItem?(content)
+        }
+    }
+
+    /// Timer entry point: reads the pasteboard on main, then decodes/serializes the content off main so the
+    /// 0.5s watcher never blocks the UI on image PNG encoding or file metadata I/O.
+    private func pollPasteboard() {
+        let currentChangeCount = pasteboard.changeCount
+        guard currentChangeCount != lastChangeCount else { return }
+        lastChangeCount = currentChangeCount
+
+        if shouldIgnoreConcealedItems(), hasConcealedType() {
+            return
+        }
+
+        guard let raw = PasteboardRawContent(pasteboard: pasteboard) else { return }
+
+        Task.detached(priority: .utility) { [weak self] in
+            guard let content = raw.makeContent() else { return }
+            await MainActor.run { [weak self] in
+                guard let self, isMonitoring, lastChangeCount == currentChangeCount else { return }
+                onNewItem?(content)
+            }
         }
     }
 
@@ -84,43 +105,6 @@ public class ClipboardManager: ObservableObject {
         ClipboardContentPasteboardWriter.write(contents, to: pasteboard)
         lastChangeCount = pasteboard.changeCount
     }
-
-    private func readPasteboardContent() -> ClipboardContent? {
-        // 1. Check for image first (direct image data or image file)
-        if let image = PasteboardImageReader.image(from: pasteboard) {
-            return .image(image.image, image.data)
-        }
-
-        // 2. Check for non-image file URLs (documents, folders, etc.)
-        if let fileContent = fileURLFromPasteboard() {
-            return fileContent
-        }
-
-        // 3. Check for text
-        if let newString = pasteboard.string(forType: .string), !newString.isEmpty {
-            return .text(newString)
-        }
-
-        return nil
-    }
-
-    private func fileURLFromPasteboard() -> ClipboardContent? {
-        // Read fileURL string safely without triggering sandbox security-scope resolution
-        guard let urlString = pasteboard.string(forType: .fileURL),
-              let fileURL = URL(string: urlString),
-              fileURL.isFileURL
-        else {
-            return nil
-        }
-
-        // Image files are handled by imageFromPasteboard
-        if let type = try? fileURL.resourceValues(forKeys: [.contentTypeKey]).contentType,
-           type.conforms(to: .image)
-        {
-            return nil
-        }
-
-        let values = try? fileURL.resourceValues(forKeys: [.isDirectoryKey])
-        return .fileURL(fileURL, isDirectory: values?.isDirectory == true)
-    }
 }
+
+extension ClipboardManager: ClipboardContentWriting {}

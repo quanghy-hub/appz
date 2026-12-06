@@ -1,4 +1,5 @@
 import AppKit
+import AppzClipboard
 import SwiftUI
 
 final class UIDebugCapturePanel: NSPanel {

@@ -134,10 +134,14 @@ final class YoudaoTranslatorTests: XCTestCase {
         do {
             _ = try await translator.translate(text: "Hello", from: .english, to: .chinese)
             XCTFail("Expected error for non-zero errorCode")
-        } catch let error as NSError {
-            XCTAssertEqual(error.domain, "YoudaoTranslator")
-            XCTAssertEqual(error.code, 500)
+        } catch let error as TranslationEngineError {
+            XCTAssertEqual(error.kind, .authentication, "108 is an invalid App ID")
+            XCTAssertEqual(error.details.domain, "YoudaoTranslator")
+            XCTAssertEqual(error.details.code, 500)
             XCTAssertTrue(error.localizedDescription.contains("108"))
+            XCTAssertFalse(error.isRetryable)
+        } catch {
+            XCTFail("Unexpected error type: \(error)")
         }
     }
 
@@ -152,9 +156,13 @@ final class YoudaoTranslatorTests: XCTestCase {
         do {
             _ = try await translator.translate(text: "Hello", from: .english, to: .chinese)
             XCTFail("Expected HTTP 500 error")
-        } catch let error as NSError {
-            XCTAssertEqual(error.domain, "YoudaoTranslator")
-            XCTAssertEqual(error.code, 500)
+        } catch let error as TranslationEngineError {
+            XCTAssertEqual(error.kind, .network)
+            XCTAssertEqual(error.details.domain, "YoudaoTranslator")
+            XCTAssertEqual(error.details.code, 500)
+            XCTAssertTrue(error.isRetryable)
+        } catch {
+            XCTFail("Unexpected error type: \(error)")
         }
     }
 
@@ -170,10 +178,13 @@ final class YoudaoTranslatorTests: XCTestCase {
         do {
             _ = try await translator.translate(text: "Hello", from: .english, to: .chinese)
             XCTFail("Expected error for empty translation array")
-        } catch let error as NSError {
-            XCTAssertEqual(error.domain, "YoudaoTranslator")
-            XCTAssertEqual(error.code, 500)
+        } catch let error as TranslationEngineError {
+            XCTAssertEqual(error.kind, .invalidResponse)
+            XCTAssertEqual(error.details.domain, "YoudaoTranslator")
+            XCTAssertEqual(error.details.code, 500)
             XCTAssertTrue(error.localizedDescription.contains("No translation found"))
+        } catch {
+            XCTFail("Unexpected error type: \(error)")
         }
     }
 
@@ -281,9 +292,12 @@ extension YoudaoTranslatorTests {
         do {
             _ = try await translator.translate(text: "unknownxyz", from: .english, to: .chinese)
             XCTFail("Expected 404 for empty entries")
-        } catch let error as NSError {
-            XCTAssertEqual(error.domain, "YoudaoTranslator")
-            XCTAssertEqual(error.code, 404)
+        } catch let error as TranslationEngineError {
+            XCTAssertEqual(error.kind, .invalidResponse)
+            XCTAssertEqual(error.details.domain, "YoudaoTranslator")
+            XCTAssertEqual(error.details.code, 404)
+        } catch {
+            XCTFail("Unexpected error type: \(error)")
         }
     }
 
@@ -311,8 +325,10 @@ extension YoudaoTranslatorTests {
         do {
             _ = try await translator.translate(text: "hello", from: .english, to: .chinese)
             XCTFail("Expected network error")
-        } catch let error as URLError {
-            XCTAssertEqual(error.code, .notConnectedToInternet)
+        } catch let error as TranslationEngineError {
+            XCTAssertEqual(error.kind, .network)
+            XCTAssertEqual(error.details.urlErrorCode, .notConnectedToInternet)
+            XCTAssertEqual(error.details.domain, "YoudaoTranslator")
         } catch {
             XCTFail("Unexpected error: \(error)")
         }

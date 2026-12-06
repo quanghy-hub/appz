@@ -1,4 +1,5 @@
 import AppKit
+import AppzClipboard
 import Foundation
 
 public enum ActionPanelError: LocalizedError, Equatable {
@@ -8,9 +9,9 @@ public enum ActionPanelError: LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .imageEncodingFailed:
-            "Failed to encode image"
+            L10n.string("action.error.imageEncodingFailed")
         case .downloadsDirectoryUnavailable:
-            "Downloads folder unavailable"
+            L10n.string("action.error.downloadsUnavailable.short")
         }
     }
 }

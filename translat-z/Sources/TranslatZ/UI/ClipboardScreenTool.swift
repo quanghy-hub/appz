@@ -1,5 +1,7 @@
 import AppKit
+import AppzClipboard
 import Foundation
+import os.log
 
 enum ClipboardScreenTool: String, CaseIterable, Identifiable {
     case qr
@@ -27,13 +29,13 @@ enum ClipboardScreenTool: String, CaseIterable, Identifiable {
     var help: String {
         switch self {
         case .qr:
-            "Scan QR from screen"
+            L10n.string("clipz.tool.qr")
         case .ocr:
-            "OCR screen region"
+            L10n.string("clipz.tool.ocr")
         case .image:
-            "Capture screen region"
+            L10n.string("clipz.tool.image")
         case .window:
-            "Capture app window"
+            L10n.string("clipz.tool.window")
         }
     }
 
@@ -58,10 +60,16 @@ enum ClipboardScreenTool: String, CaseIterable, Identifiable {
     ) async -> ClipboardScreenToolOutput? {
         switch self {
         case .qr:
-            let qrText: String? = if let recognizeQR {
-                await recognizeQR(capture.image)
+            let qrText: String?
+            if let recognizeQR {
+                qrText = await recognizeQR(capture.image)
             } else {
-                await (try? OCRManager.recognizeQRCode(in: capture.image))
+                do {
+                    qrText = try await OCRManager.recognizeQRCode(in: capture.image)
+                } catch {
+                    os_log(.error, log: clipboardLog, "QR recognition failed: %{public}@", error.localizedDescription)
+                    qrText = nil
+                }
             }
             guard let text = qrText?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !text.isEmpty
@@ -71,10 +79,16 @@ enum ClipboardScreenTool: String, CaseIterable, Identifiable {
             return .text(text)
 
         case .ocr:
-            let ocrText: String? = if let recognizeOCR {
-                await recognizeOCR(capture.image)
+            let ocrText: String?
+            if let recognizeOCR {
+                ocrText = await recognizeOCR(capture.image)
             } else {
-                await (try? OCRManager.recognizeText(in: capture.image))
+                do {
+                    ocrText = try await OCRManager.recognizeText(in: capture.image)
+                } catch {
+                    os_log(.error, log: clipboardLog, "OCR recognition failed: %{public}@", error.localizedDescription)
+                    ocrText = nil
+                }
             }
             guard let text = ocrText?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !text.isEmpty

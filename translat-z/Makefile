@@ -17,10 +17,13 @@ test: project ## Run unit test suite (TranslatZTests via xcodebuild)
 	echo "\033[1;34m🧪 Running TranslatZTests...\033[0m"; \
 	$(XCODEBUILD) test -scheme TranslatZTests -destination 'platform=macOS' 2>&1 | tail -40
 
-# Kết quả coverage ghi vào đường dẫn riêng theo PID nên không cần xoá bundle cũ.
+# Kết quả coverage ghi vào coverage/ trong app rồi xoá khi xong (trước đây rác .xcresult nằm lại $TMPDIR).
 coverage: project ## Run tests with code coverage and print per-file report
 	@set -e; set -o pipefail; \
-	RESULT="$${TMPDIR:-/tmp}/translatz-coverage-$$$$.xcresult"; \
+	RESULT="$(CURDIR)/coverage/TranslatZTests.xcresult"; \
+	rm -rf "$(CURDIR)/coverage"; \
+	mkdir -p "$(CURDIR)/coverage"; \
+	trap 'rm -rf "$(CURDIR)/coverage"' EXIT; \
 	$(XCODEBUILD) test -scheme TranslatZTests -destination 'platform=macOS' -enableCodeCoverage YES -resultBundlePath "$$RESULT" 2>&1 | tail -40; \
 	echo "== targets"; \
 	xcrun xccov view --report --only-targets "$$RESULT"; \

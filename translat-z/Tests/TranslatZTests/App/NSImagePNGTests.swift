@@ -1,3 +1,4 @@
+import AppzClipboard
 import XCTest
 
 final class NSImagePNGTests: XCTestCase {

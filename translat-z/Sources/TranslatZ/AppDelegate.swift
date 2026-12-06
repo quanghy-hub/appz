@@ -1,12 +1,14 @@
 import AppKit
+import AppzClipboard
 import AppzFoundation
 import AppzHotKey
+import AppzUI
 import Combine
 import os.log
 
 @MainActor
 class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    var statusItem: NSStatusItem?
+    var statusItem: AppzStatusItem?
     var cancellables: Set<AnyCancellable> = []
     var clipzPasteTargetProcessIdentifier: pid_t?
 
@@ -79,15 +81,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func setupStatusItem() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        if let button = statusItem?.button {
-            if #available(macOS 13.0, *) {
-                button.image = NSImage(systemSymbolName: "character.book.closed.fill", accessibilityDescription: "Translat-Z")
-            } else {
-                button.image = NSImage(systemSymbolName: "book.fill", accessibilityDescription: "Translat-Z")
-            }
-            statusItem?.menu = createMenu()
+        let item = AppzStatusItem(length: NSStatusItem.variableLength)
+        if #available(macOS 13.0, *) {
+            item.setSymbol("character.book.closed.fill", accessibilityDescription: "Translat-Z", fallback: "book.fill")
+        } else {
+            item.setSymbol("book.fill", accessibilityDescription: "Translat-Z")
         }
+        item.setMenu(createMenu())
+        statusItem = item
     }
 
     func createMenu() -> NSMenu {

@@ -31,8 +31,8 @@ struct TranslationPanelHeaderView: View {
                     .foregroundColor(.secondary.opacity(0.7))
             }
             .buttonStyle(.plain)
-            .help(appSettings.showOnlyTranslation ? "Show original text" : "Hide original text")
-            .accessibilityLabel(appSettings.showOnlyTranslation ? "Show original text" : "Hide original text")
+            .help(originalTextToggleHelp)
+            .accessibilityLabel(originalTextToggleHelp)
 
             Spacer()
                 .frame(width: 8)
@@ -43,9 +43,15 @@ struct TranslationPanelHeaderView: View {
                     .foregroundColor(.secondary.opacity(0.7))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Close")
+            .accessibilityLabel(L10n.string("panel.header.close"))
         }
         .padding(.bottom, 2)
+    }
+
+    private var originalTextToggleHelp: String {
+        appSettings.showOnlyTranslation
+            ? L10n.string("panel.header.showOriginal")
+            : L10n.string("panel.header.hideOriginal")
     }
 
     private var engineMenu: some View {

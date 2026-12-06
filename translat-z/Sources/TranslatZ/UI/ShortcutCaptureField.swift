@@ -19,9 +19,9 @@ struct ShortcutCaptureField: View {
                     )
                 }
             ),
-            placeholder: "Press shortcut"
+            placeholder: L10n.string("settings.shortcut.placeholder")
         )
-        .accessibilityLabel(String(localized: "accessibility.shortcutRecorder"))
-        .accessibilityHint(String(localized: "accessibility.shortcutRecorder.help"))
+        .accessibilityLabel(L10n.string("accessibility.shortcutRecorder"))
+        .accessibilityHint(L10n.string("accessibility.shortcutRecorder.help"))
     }
 }

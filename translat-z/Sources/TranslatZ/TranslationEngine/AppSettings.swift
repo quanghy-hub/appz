@@ -80,14 +80,14 @@ public class AppSettings: ObservableObject {
 
     public convenience init() {
         self.init(
-            defaults: .standard,
+            defaults: RuntimeEnvironment.defaultUserDefaults,
             credentialStore: .shared,
             launchAtLogin: LaunchAtLoginController()
         )
     }
 
     public init(
-        defaults: UserDefaults = .standard,
+        defaults: UserDefaults = RuntimeEnvironment.defaultUserDefaults,
         credentialStore: TranslationCredentialStore = .shared,
         launchAtLogin: LaunchAtLoginControlling = LaunchAtLoginController()
     ) {

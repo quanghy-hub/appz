@@ -7,7 +7,7 @@ struct SourceSectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text("SOURCE TEXT")
+                Text(L10n.string("panel.source.title"))
                     .font(.system(size: 9, weight: .bold))
                     .foregroundColor(.secondary.opacity(0.8))
                 Spacer()
@@ -45,7 +45,7 @@ struct TargetSectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text("TRANSLATION")
+                Text(L10n.string("panel.target.title"))
                     .font(.system(size: 9, weight: .bold))
                     .foregroundColor(.secondary.opacity(0.8))
                 Spacer()
@@ -59,7 +59,7 @@ struct TargetSectionView: View {
                         HStack(spacing: 3) {
                             Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
                                 .font(.system(size: 9))
-                            Text(isCopied ? "Copied" : "Copy")
+                            Text(isCopied ? L10n.string("panel.target.copied") : L10n.string("panel.target.copy"))
                                 .font(.system(size: 9, weight: .bold))
                         }
                         .foregroundColor(.accentColor)
@@ -80,7 +80,7 @@ struct TargetSectionView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: fallbackNotice == nil ? 0 : 4) {
-                        Text(translatedText.isEmpty ? "Waiting for text..." : translatedText)
+                        Text(translatedText.isEmpty ? L10n.string("panel.target.waiting") : translatedText)
                             .font(.system(size: 12, weight: .medium))
                             .foregroundColor(translatedText.isEmpty ? .secondary : .primary)
                             .frame(maxWidth: .infinity, alignment: .leading)

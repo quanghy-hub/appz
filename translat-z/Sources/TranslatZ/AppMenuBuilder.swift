@@ -1,4 +1,5 @@
 import AppKit
+import AppzClipboard
 
 struct AppMenuActions {
     let translate: Selector
@@ -15,15 +16,16 @@ enum AppMenuBuilder {
     static func makeMenu(target: AnyObject, actions: AppMenuActions) -> NSMenu {
         let menu = NSMenu()
 
-        addItem(title: "Quick Translate", action: actions.translate, target: target, to: menu)
-        addItem(title: "Action Panel", action: actions.actionPalette, target: target, to: menu)
-        addItem(title: "Clipz", action: actions.clipboardHistory, target: target, to: menu)
+        addItem(title: L10n.string("menu.quickTranslate"), action: actions.translate, target: target, to: menu)
+        addItem(title: L10n.string("menu.actionPanel"), action: actions.actionPalette, target: target, to: menu)
+        addItem(title: L10n.string("menu.clipz"), action: actions.clipboardHistory, target: target, to: menu)
+        // Developer tooling: the AI UI debug menu titles intentionally stay untranslated.
         addItem(title: UIDebugCaptureSource.region.menuTitle, action: actions.uiDebugCapture, target: target, to: menu)
-        addItem(title: "Record Window", action: actions.recordWindow, target: target, to: menu)
-        addItem(title: "Permissions...", action: actions.permissions, target: target, to: menu)
-        addItem(title: "Settings...", action: actions.settings, target: target, to: menu)
+        addItem(title: L10n.string("menu.recordWindow"), action: actions.recordWindow, target: target, to: menu)
+        addItem(title: L10n.string("menu.permissions"), action: actions.permissions, target: target, to: menu)
+        addItem(title: L10n.string("menu.settings"), action: actions.settings, target: target, to: menu)
         menu.addItem(NSMenuItem.separator())
-        addItem(title: "Quit", action: actions.quit, target: target, keyEquivalent: "q", to: menu)
+        addItem(title: L10n.string("menu.quit"), action: actions.quit, target: target, keyEquivalent: "q", to: menu)
 
         return menu
     }

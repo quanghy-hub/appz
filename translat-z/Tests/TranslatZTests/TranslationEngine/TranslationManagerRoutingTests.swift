@@ -85,10 +85,16 @@ final class TranslationManagerRoutingTests: XCTestCase {
         XCTAssertEqual(zhCall.from, .chinese)
         XCTAssertEqual(zhCall.to, .vietnamese)
 
-        // Script not in enum (Japanese) -> falls back to current behaviour (en -> vi)
-        let jaCall = manager.detectLanguage(of: "こんにちは")
-        XCTAssertEqual(jaCall.from, .english)
-        XCTAssertEqual(jaCall.to, .vietnamese)
+        // Script not in enum (Japanese) must NOT be coerced into en -> vi.
+        do {
+            _ = try await manager.translate(text: "こんにちは")
+            XCTFail("Japanese must fail with unsupportedLanguage instead of being coerced to en→vi")
+        } catch let error as TranslationEngineError {
+            XCTAssertEqual(error.kind, .unsupportedLanguage)
+            XCTAssertEqual(mockEngine.translateCallCount, 3, "Only the supported samples may reach the engine")
+        } catch {
+            XCTFail("Unexpected error type: \(error)")
+        }
     }
 
     func testEngineFailurePropagatesTypedError() async {
@@ -124,9 +130,14 @@ final class TranslationManagerRoutingTests: XCTestCase {
         do {
             _ = try await manager.translate(text: "Test")
             XCTFail("Expected translate to throw 404 error")
-        } catch let error as NSError {
-            XCTAssertEqual(error.domain, "TranslationManager")
-            XCTAssertEqual(error.code, 404)
+        } catch let error as TranslationEngineError {
+            XCTAssertEqual(error.kind, .configuration, "A missing engine is a configuration problem")
+            XCTAssertTrue(error.isConfigurationProblem)
+            XCTAssertEqual(error.details.domain, "TranslationManager")
+            XCTAssertEqual(error.details.code, 404)
+            XCTAssertEqual(mockEngine.translateCallCount, 0, "A missing engine must not silently use another one")
+        } catch {
+            XCTFail("Unexpected error type: \(error)")
         }
     }
 

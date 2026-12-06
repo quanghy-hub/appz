@@ -3,8 +3,14 @@ import Foundation
 @MainActor
 public final class OfflineTranslator: TranslationEngine {
     public let name = "Offline phrasebook"
+    public let identifier: TranslationEngineIdentifier = .offline
+    public let failureDomain = "OfflineTranslator"
 
     public init() {}
+
+    public func supports(from: Language, to: Language) -> Bool {
+        OfflinePhrasebook.isPairSupported(source: from, target: to)
+    }
 
     public func translate(text: String, from: Language, to: Language) async throws -> TranslationResult {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

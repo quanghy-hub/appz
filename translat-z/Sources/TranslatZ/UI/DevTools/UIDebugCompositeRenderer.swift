@@ -1,4 +1,5 @@
 import AppKit
+import AppzClipboard
 
 enum UIDebugCompositeRenderer {
     private static let minimumOutputWidth: CGFloat = 1200

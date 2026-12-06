@@ -5,6 +5,16 @@ enum ClipboardPanelFilter: String, CaseIterable {
     case images = "Images"
     case file = "File"
     case folder = "Folder"
+
+    /// Localized button title; `rawValue` stays a stable, non-localized identifier.
+    var title: String {
+        switch self {
+        case .text: L10n.string("clipz.filter.text")
+        case .images: L10n.string("clipz.filter.images")
+        case .file: L10n.string("clipz.filter.file")
+        case .folder: L10n.string("clipz.filter.folder")
+        }
+    }
 }
 
 struct ClipboardPanelFilterBar: View {
@@ -28,7 +38,7 @@ struct ClipboardPanelFilterBar: View {
         return Button {
             selection = isSelected ? nil : filter
         } label: {
-            Text(filter.rawValue)
+            Text(filter.title)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(isSelected ? .white : .secondary)
                 .padding(.horizontal, 9)
@@ -37,7 +47,7 @@ struct ClipboardPanelFilterBar: View {
                 .cornerRadius(7)
         }
         .buttonStyle(.plain)
-        .help("Filter \(filter.rawValue)")
+        .help(L10n.format("clipz.filter.help %@", filter.title))
     }
 
     private var pasteSelectionButton: some View {
@@ -58,6 +68,6 @@ struct ClipboardPanelFilterBar: View {
         }
         .buttonStyle(.plain)
         .disabled(selectedCount == 0)
-        .help(selectedCount == 0 ? "Select rows to paste" : "Paste selected rows")
+        .help(selectedCount == 0 ? L10n.string("clipz.filter.selectRows") : L10n.string("clipz.filter.pasteSelected"))
     }
 }

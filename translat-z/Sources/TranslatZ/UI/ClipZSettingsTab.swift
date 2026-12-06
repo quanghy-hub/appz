@@ -17,10 +17,10 @@ struct ClipZSettingsTab: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 // Card 1: Clipz Core & Shortcuts
-                AppzSettingsCard(title: "Clipz History", icon: "doc.on.clipboard") {
+                AppzSettingsCard(title: L10n.string("settings.clipz.history.title"), icon: "doc.on.clipboard") {
                     AppzSettingsRow(
-                        title: "Save clipboard history",
-                        subtitle: "Capture copied text, images, and snippets in the background"
+                        title: L10n.string("settings.clipz.enable.title"),
+                        subtitle: L10n.string("settings.clipz.enable.subtitle")
                     ) {
                         Toggle("", isOn: $appSettings.enableClipboardHistory)
                             .labelsHidden()
@@ -31,7 +31,7 @@ struct ClipZSettingsTab: View {
                         AppzSettingsDivider()
 
                         ShortcutSettingRow(
-                            title: "Clipz shortcut:",
+                            title: L10n.string("settings.clipz.clipzShortcut.title"),
                             icon: "keyboard",
                             text: $appSettings.clipzShortcutText,
                             allowsClearing: true
@@ -40,7 +40,7 @@ struct ClipZSettingsTab: View {
                         AppzSettingsDivider()
 
                         ShortcutSettingRow(
-                            title: "Capture shortcut:",
+                            title: L10n.string("settings.clipz.captureShortcut.title"),
                             icon: "camera.viewfinder",
                             text: $appSettings.clipzCaptureShortcutText,
                             allowsClearing: true
@@ -49,7 +49,7 @@ struct ClipZSettingsTab: View {
                         AppzSettingsDivider()
 
                         ShortcutSettingRow(
-                            title: "Window capture:",
+                            title: L10n.string("settings.clipz.windowCaptureShortcut.title"),
                             icon: "macwindow",
                             text: $appSettings.clipzWindowCaptureShortcutText,
                             allowsClearing: true
@@ -58,7 +58,7 @@ struct ClipZSettingsTab: View {
                         AppzSettingsDivider()
 
                         ShortcutSettingRow(
-                            title: "OCR shortcut:",
+                            title: L10n.string("settings.clipz.ocrShortcut.title"),
                             icon: "text.viewfinder",
                             text: $appSettings.clipzOCRShortcutText,
                             allowsClearing: true
@@ -67,7 +67,7 @@ struct ClipZSettingsTab: View {
                         AppzSettingsDivider()
 
                         ShortcutSettingRow(
-                            title: "AI UI debug:",
+                            title: L10n.string("settings.clipz.uiDebugShortcut.title"),
                             icon: "ladybug",
                             text: $appSettings.uiDebugCaptureShortcutText,
                             allowsClearing: true
@@ -76,7 +76,7 @@ struct ClipZSettingsTab: View {
                         AppzSettingsDivider()
 
                         ShortcutSettingRow(
-                            title: "AI debug window:",
+                            title: L10n.string("settings.clipz.uiDebugWindowShortcut.title"),
                             icon: "window.badge.magnifyingglass",
                             text: $appSettings.uiDebugWindowCaptureShortcutText,
                             allowsClearing: true
@@ -85,7 +85,7 @@ struct ClipZSettingsTab: View {
                         AppzSettingsDivider()
 
                         ShortcutSettingRow(
-                            title: "Google selected:",
+                            title: L10n.string("settings.clipz.googleSelectedShortcut.title"),
                             icon: "magnifyingglass",
                             text: $appSettings.searchSelectionShortcutText,
                             allowsClearing: true
@@ -95,8 +95,8 @@ struct ClipZSettingsTab: View {
                     AppzSettingsDivider()
 
                     AppzSettingsRow(
-                        title: String(localized: "ignore-concealed-title", defaultValue: "Bỏ qua nội dung từ trình quản lý mật khẩu"),
-                        subtitle: String(localized: "ignore-concealed-subtitle", defaultValue: "Những mục này không bao giờ được lưu vào lịch sử.")
+                        title: L10n.string("settings.clipz.ignoreConcealed.title"),
+                        subtitle: L10n.string("settings.clipz.ignoreConcealed.subtitle")
                     ) {
                         Toggle("", isOn: $appSettings.ignoreConcealedClipboardItems)
                             .labelsHidden()
@@ -109,9 +109,9 @@ struct ClipZSettingsTab: View {
 
                 // Card 3: Storage & Appearance
                 if appSettings.enableClipboardHistory {
-                    AppzSettingsCard(title: "Appearance & Storage", icon: "slider.horizontal.3") {
+                    AppzSettingsCard(title: L10n.string("settings.clipz.appearance.title"), icon: "slider.horizontal.3") {
                         NumberSliderSettingRow(
-                            title: "History capacity:",
+                            title: L10n.string("settings.clipz.historyCapacity.title"),
                             icon: "tray.full",
                             value: Binding(
                                 get: { appSettings.clipboardHistoryLimit },
@@ -119,13 +119,13 @@ struct ClipZSettingsTab: View {
                             ),
                             range: SettingsLogic.historyLimitRange,
                             step: SettingsLogic.historyLimitStep,
-                            suffix: "items"
+                            suffix: L10n.string("settings.unit.items")
                         )
 
                         AppzSettingsDivider()
 
                         NumberSliderSettingRow(
-                            title: "Panel font size:",
+                            title: L10n.string("settings.clipz.fontSize.title"),
                             icon: "textformat.size",
                             value: Binding(
                                 get: { appSettings.clipzFontSize },
@@ -133,12 +133,12 @@ struct ClipZSettingsTab: View {
                             ),
                             range: SettingsLogic.fontSizeRange,
                             step: SettingsLogic.fontSizeStep,
-                            suffix: "pt"
+                            suffix: L10n.string("settings.unit.points")
                         )
                     }
                 }
 
-                SettingsInfoRow(text: "Shortcuts accept key combinations like option+c, option+shift+c, option+shift+w")
+                SettingsInfoRow(text: L10n.string("settings.clipz.shortcutHelp"))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)

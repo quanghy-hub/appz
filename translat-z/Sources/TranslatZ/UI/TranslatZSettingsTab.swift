@@ -1,3 +1,4 @@
+import AppzHub
 import AppzUI
 import SwiftUI
 
@@ -9,8 +10,11 @@ struct TranslatZSettingsTab: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 // Card 1: General
-                AppzSettingsCard(title: "General", icon: "gearshape") {
-                    AppzSettingsRow(title: "Launch at Login", subtitle: "Automatically start Translat-Z when logging in") {
+                AppzSettingsCard(title: L10n.string("settings.translatz.general.title"), icon: "gearshape") {
+                    AppzSettingsRow(
+                        title: L10n.string("settings.launchAtLogin.title"),
+                        subtitle: L10n.string("settings.launchAtLogin.subtitle")
+                    ) {
                         Toggle("", isOn: Binding(
                             get: { appSettings.launchAtLogin },
                             set: { appSettings.setLaunchAtLogin($0) }
@@ -29,8 +33,11 @@ struct TranslatZSettingsTab: View {
                 }
 
                 // Card 2: Translation Engine
-                AppzSettingsCard(title: "Translation Engine", icon: "character.book.closed") {
-                    AppzSettingsRow(title: "Active Provider:", subtitle: "Select primary translation backend") {
+                AppzSettingsCard(title: L10n.string("settings.engine.title"), icon: "character.book.closed") {
+                    AppzSettingsRow(
+                        title: L10n.string("settings.engine.provider.title"),
+                        subtitle: L10n.string("settings.engine.provider.subtitle")
+                    ) {
                         Picker("", selection: $manager.activeEngineName) {
                             ForEach(manager.availableEngines, id: \.self) { engine in
                                 Text(engine).tag(engine)
@@ -43,7 +50,10 @@ struct TranslatZSettingsTab: View {
 
                     AppzSettingsDivider()
 
-                    AppzSettingsRow(title: "Auto-detect English/Vietnamese", subtitle: "Automatically swap source and target languages") {
+                    AppzSettingsRow(
+                        title: L10n.string("settings.engine.autoDetect.title"),
+                        subtitle: L10n.string("settings.engine.autoDetect.subtitle")
+                    ) {
                         Toggle("", isOn: $manager.autoDetectLanguage)
                             .labelsHidden()
                             .toggleStyle(.switch)
@@ -51,7 +61,10 @@ struct TranslatZSettingsTab: View {
 
                     AppzSettingsDivider()
 
-                    AppzSettingsRow(title: "Default Languages:", subtitle: "Used when auto-detection is off") {
+                    AppzSettingsRow(
+                        title: L10n.string("settings.engine.defaultLanguages.title"),
+                        subtitle: L10n.string("settings.engine.defaultLanguages.subtitle")
+                    ) {
                         languagePickerRow
                     }
                     .disabled(manager.autoDetectLanguage)
@@ -60,8 +73,8 @@ struct TranslatZSettingsTab: View {
                     AppzSettingsDivider()
 
                     AppzSettingsRow(
-                        title: "Dùng cụm từ có sẵn khi trùng khớp",
-                        subtitle: "Dịch ngay không cần mạng với các cụm từ thông dụng en↔vi; mọi câu khác vẫn dùng engine đã chọn."
+                        title: L10n.string("settings.engine.offline.title"),
+                        subtitle: L10n.string("settings.engine.offline.subtitle")
                     ) {
                         Toggle("", isOn: $manager.offlineTranslationEnabled)
                             .labelsHidden()
@@ -70,10 +83,10 @@ struct TranslatZSettingsTab: View {
                 }
 
                 // Card 3: Shortcuts & Timing
-                AppzSettingsCard(title: "Shortcuts & Actions", icon: "keyboard") {
+                AppzSettingsCard(title: L10n.string("settings.shortcuts.title"), icon: "keyboard") {
                     HotkeyToggleSettingRow(
-                        title: "Selection hotkey",
-                        subtitle: "Translate highlighted text instantly",
+                        title: L10n.string("settings.shortcuts.selection.title"),
+                        subtitle: L10n.string("settings.shortcuts.selection.subtitle"),
                         icon: "selection.pin.in.out",
                         isOn: $appSettings.enableSelectionTranslateHotkey,
                         text: $appSettings.selectionTranslateShortcutText
@@ -82,8 +95,8 @@ struct TranslatZSettingsTab: View {
                     AppzSettingsDivider()
 
                     HotkeyToggleSettingRow(
-                        title: "Hover hotkey",
-                        subtitle: "Translate word under cursor",
+                        title: L10n.string("settings.shortcuts.hover.title"),
+                        subtitle: L10n.string("settings.shortcuts.hover.subtitle"),
                         icon: "cursorarrow.rays",
                         isOn: $appSettings.enableHoverTranslateHotkey,
                         text: $appSettings.hoverTranslateShortcutText
@@ -92,8 +105,8 @@ struct TranslatZSettingsTab: View {
                     AppzSettingsDivider()
 
                     SecondsSliderSettingRow(
-                        title: "Auto-hide window:",
-                        subtitle: "Close popup after inactive seconds",
+                        title: L10n.string("settings.shortcuts.autoHide.title"),
+                        subtitle: L10n.string("settings.shortcuts.autoHide.subtitle"),
                         icon: "timer",
                         value: Binding(
                             get: { appSettings.translationPanelAutoHideSeconds },
@@ -103,7 +116,14 @@ struct TranslatZSettingsTab: View {
                     )
                 }
 
-                SettingsInfoRow(text: "Examples: option+d, cmd+shift+t, control+option+s")
+                SettingsInfoRow(text: L10n.string("settings.shortcutExamples"))
+
+                AppzAboutCard(
+                    metadata: AppMetadata.current(),
+                    owner: "quanghy-hub",
+                    repo: "appz",
+                    tagPrefix: "translat-z-"
+                )
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)

@@ -26,13 +26,13 @@ struct SettingsView: View {
                 CustomSegmentedPicker(
                     selection: $selectedTab,
                     items: [
-                        String(localized: "settings.tab.translatz"),
-                        String(localized: "settings.tab.clipz"),
-                        String(localized: "settings.tab.api")
+                        L10n.string("settings.tab.translatz"),
+                        L10n.string("settings.tab.clipz"),
+                        L10n.string("settings.tab.api")
                     ],
                     icons: ["character.book.closed.fill", "doc.on.clipboard", "key"]
                 )
-                .accessibilityLabel(String(localized: "settings.tab.picker"))
+                .accessibilityLabel(L10n.string("settings.tab.picker"))
                 Spacer()
             }
             .padding(.vertical, 10)

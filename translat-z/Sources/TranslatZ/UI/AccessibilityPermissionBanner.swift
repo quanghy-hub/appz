@@ -6,25 +6,16 @@ import SwiftUI
 enum AccessibilityPermissionStrings {
     static func description(hasAccessibility: Bool, hasScreenCapture: Bool) -> String {
         if !hasAccessibility, !hasScreenCapture {
-            String(
-                localized: "permission.accessibility_and_screen_recording",
-                defaultValue: "Cần cấp quyền Trợ năng & Ghi màn hình để dịch tức thì."
-            )
+            L10n.string("permission.accessibility_and_screen_recording")
         } else if !hasAccessibility {
-            String(
-                localized: "permission.accessibility",
-                defaultValue: "Cần quyền Trợ năng để đọc chữ bôi đen."
-            )
+            L10n.string("permission.accessibility")
         } else {
-            String(
-                localized: "permission.screen_recording",
-                defaultValue: "Cần quyền Ghi màn hình để chụp & OCR."
-            )
+            L10n.string("permission.screen_recording")
         }
     }
 
     static var grantButtonTitle: String {
-        String(localized: "permission.grant", defaultValue: "Cấp quyền")
+        L10n.string("permission.grant")
     }
 }
 

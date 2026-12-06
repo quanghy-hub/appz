@@ -4,6 +4,40 @@ import AppKit
 public enum OCRManager {
     private static let maximumTextRecognitionDimension = 3600
 
+    /// Resumes a `CheckedContinuation` at most once and lets task cancellation unblock it.
+    private final class ContinuationBox<Success: Sendable>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<Success, Error>?
+        private var didCancel = false
+
+        func attach(_ continuation: CheckedContinuation<Success, Error>) {
+            lock.lock()
+            self.continuation = continuation
+            let cancelImmediately = didCancel
+            lock.unlock()
+            if cancelImmediately {
+                cancel()
+            }
+        }
+
+        func cancel() {
+            lock.lock()
+            didCancel = true
+            let continuation = continuation
+            self.continuation = nil
+            lock.unlock()
+            continuation?.resume(throwing: CancellationError())
+        }
+
+        func resume(with result: Result<Success, Error>) {
+            lock.lock()
+            let continuation = continuation
+            self.continuation = nil
+            lock.unlock()
+            continuation?.resume(with: result)
+        }
+    }
+
     public static let defaultRecognitionLanguages = ["vi-VN", "en-US"]
 
     public static func recognizeText(
@@ -28,49 +62,55 @@ public enum OCRManager {
         usesLanguageCorrection: Bool,
         languages: [String]? = defaultRecognitionLanguages
     ) async throws -> String {
-        try await withCheckedThrowingContinuation { continuation in
-            let request = VNRecognizeTextRequest { request, error in
-                if let error {
-                    continuation.resume(throwing: error)
-                    return
-                }
-
-                let observations = request.results as? [VNRecognizedTextObservation] ?? []
-                // Vision bounding boxes have origin at bottom-left: y=0 at bottom, y=1 at top.
-                // Sort top-to-bottom (descending boundingBox.origin.y), then left-to-right (ascending boundingBox.origin.x).
-                let sortedObservations = observations.sorted { lhs, rhs in
-                    // If observations are roughly on the same line, compare x
-                    let lhsY = lhs.boundingBox.origin.y
-                    let rhsY = rhs.boundingBox.origin.y
-                    let yThreshold: CGFloat = 0.02
-                    if abs(lhsY - rhsY) > yThreshold {
-                        return lhsY > rhsY
+        let box = ContinuationBox<String>()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                box.attach(continuation)
+                let request = VNRecognizeTextRequest { request, error in
+                    if let error {
+                        box.resume(with: .failure(error))
+                        return
                     }
-                    return lhs.boundingBox.origin.x < rhs.boundingBox.origin.x
+
+                    let observations = request.results as? [VNRecognizedTextObservation] ?? []
+                    // Vision bounding boxes have origin at bottom-left: y=0 at bottom, y=1 at top.
+                    // Sort top-to-bottom (descending boundingBox.origin.y), then left-to-right (ascending boundingBox.origin.x).
+                    let sortedObservations = observations.sorted { lhs, rhs in
+                        // If observations are roughly on the same line, compare x
+                        let lhsY = lhs.boundingBox.origin.y
+                        let rhsY = rhs.boundingBox.origin.y
+                        let yThreshold: CGFloat = 0.02
+                        if abs(lhsY - rhsY) > yThreshold {
+                            return lhsY > rhsY
+                        }
+                        return lhs.boundingBox.origin.x < rhs.boundingBox.origin.x
+                    }
+
+                    let text = sortedObservations
+                        .compactMap { $0.topCandidates(1).first?.string }
+                        .joined(separator: "\n")
+
+                    box.resume(with: .success(text))
                 }
 
-                let text = sortedObservations
-                    .compactMap { $0.topCandidates(1).first?.string }
-                    .joined(separator: "\n")
+                request.recognitionLevel = recognitionLevel
+                request.usesLanguageCorrection = usesLanguageCorrection
+                request.automaticallyDetectsLanguage = true
+                if let languages {
+                    request.recognitionLanguages = languages
+                }
 
-                continuation.resume(returning: text)
-            }
-
-            request.recognitionLevel = recognitionLevel
-            request.usesLanguageCorrection = usesLanguageCorrection
-            request.automaticallyDetectsLanguage = true
-            if let languages {
-                request.recognitionLanguages = languages
-            }
-
-            DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-                    try handler.perform([request])
-                } catch {
-                    continuation.resume(throwing: error)
+                DispatchQueue.global(qos: .userInitiated).async {
+                    do {
+                        let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+                        try handler.perform([request])
+                    } catch {
+                        box.resume(with: .failure(error))
+                    }
                 }
             }
+        } onCancel: {
+            box.cancel()
         }
     }
 
@@ -79,27 +119,33 @@ public enum OCRManager {
             throw NSError(domain: "OCRManager", code: 400, userInfo: [NSLocalizedDescriptionKey: "Unable to read image data"])
         }
 
-        return try await withCheckedThrowingContinuation { continuation in
-            let request = VNDetectBarcodesRequest { request, error in
-                if let error {
-                    continuation.resume(throwing: error)
-                    return
+        let box = ContinuationBox<String?>()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                box.attach(continuation)
+                let request = VNDetectBarcodesRequest { request, error in
+                    if let error {
+                        box.resume(with: .failure(error))
+                        return
+                    }
+
+                    let observations = request.results as? [VNBarcodeObservation] ?? []
+                    box.resume(with: .success(observations.compactMap(\.payloadStringValue).first))
                 }
 
-                let observations = request.results as? [VNBarcodeObservation] ?? []
-                continuation.resume(returning: observations.compactMap(\.payloadStringValue).first)
-            }
+                request.symbologies = [.qr]
 
-            request.symbologies = [.qr]
-
-            DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-                    try handler.perform([request])
-                } catch {
-                    continuation.resume(throwing: error)
+                DispatchQueue.global(qos: .userInitiated).async {
+                    do {
+                        let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+                        try handler.perform([request])
+                    } catch {
+                        box.resume(with: .failure(error))
+                    }
                 }
             }
+        } onCancel: {
+            box.cancel()
         }
     }
 

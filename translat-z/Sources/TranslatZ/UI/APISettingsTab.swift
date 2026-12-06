@@ -12,20 +12,20 @@ struct APISettingsTab: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                SettingsSectionTitle(title: "Youdao Zhiyun Account")
+                SettingsSectionTitle(title: L10n.string("settings.api.accountTitle"))
 
-                Text("Leave blank to use Youdao's free Dictionary Suggest API.")
+                Text(L10n.string("settings.api.blankInfo"))
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
                     .lineLimit(nil)
                     .fixedSize(horizontal: false, vertical: true)
 
-                TextField("App ID:", text: $appIdDraft.text)
+                TextField(L10n.string("settings.api.appId"), text: $appIdDraft.text)
                     .textFieldStyle(.roundedBorder)
                     .focused($focusedField, equals: .appId)
                     .onSubmit { commitAppId() }
 
-                SecureField("App Key / Secret:", text: $appKeyDraft.text)
+                SecureField(L10n.string("settings.api.appKey"), text: $appKeyDraft.text)
                     .textFieldStyle(.roundedBorder)
                     .focused($focusedField, equals: .appKey)
                     .onSubmit { commitAppKey() }

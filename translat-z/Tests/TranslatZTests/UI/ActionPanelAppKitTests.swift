@@ -1,4 +1,5 @@
 import AppKit
+import AppzClipboard
 import XCTest
 
 /// Tests for ActionPanel construction, panelActions wiring, and orderOut behaviour.

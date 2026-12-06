@@ -26,5 +26,6 @@ public class FlatPanel: AppzPopupPanel {
     override public func orderOut(_ sender: Any?) {
         outsideClickDismissalMonitor.stop()
         super.orderOut(sender)
+        NotificationCenter.default.post(name: .flatPanelDidHide, object: self)
     }
 }

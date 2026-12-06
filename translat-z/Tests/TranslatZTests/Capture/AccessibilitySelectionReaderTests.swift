@@ -214,3 +214,65 @@ final class AccessibilitySelectionReaderTests: XCTestCase {
         _ = appElement?.copyValue()
     }
 }
+
+// MARK: - Wrong-typed CoreFoundation values (force-cast removal)
+
+@MainActor
+final class AccessibilityAttributeCastingTests: XCTestCase {
+    func testElementRejectsWrongTypedValues() {
+        XCTAssertNil(AccessibilityAttributeCasting.element(from: nil))
+        XCTAssertNil(AccessibilityAttributeCasting.element(from: "not an element" as CFString))
+        XCTAssertNil(AccessibilityAttributeCasting.element(from: NSNumber(value: 42)))
+        XCTAssertNil(AccessibilityAttributeCasting.element(from: [1, 2, 3] as CFArray))
+    }
+
+    func testElementAcceptsAXUIElement() {
+        let element = AXUIElementCreateApplication(ProcessInfo.processInfo.processIdentifier)
+        let casted = AccessibilityAttributeCasting.element(from: element)
+        XCTAssertNotNil(casted)
+    }
+
+    func testValueRejectsWrongTypedValues() {
+        XCTAssertNil(AccessibilityAttributeCasting.value(from: nil))
+        XCTAssertNil(AccessibilityAttributeCasting.value(from: "not an AXValue" as CFString))
+        XCTAssertNil(AccessibilityAttributeCasting.value(from: NSNumber(value: 7)))
+    }
+
+    func testRangeRejectsWrongTypedValues() {
+        XCTAssertNil(AccessibilityAttributeCasting.range(from: nil))
+        XCTAssertNil(AccessibilityAttributeCasting.range(from: "not an AXValue" as CFString))
+
+        var point = CGPoint(x: 1, y: 2)
+        let pointValue = AXValueCreate(.cgPoint, &point)
+        XCTAssertNotNil(AccessibilityAttributeCasting.value(from: pointValue))
+        XCTAssertNil(
+            AccessibilityAttributeCasting.range(from: pointValue),
+            "A CGPoint AXValue is not a CFRange and must be rejected"
+        )
+    }
+
+    func testRangeAcceptsCFRangeAXValue() {
+        var range = CFRange(location: 3, length: 5)
+        let rangeValue = AXValueCreate(.cfRange, &range)
+
+        let casted = AccessibilityAttributeCasting.range(from: rangeValue)
+        XCTAssertEqual(casted?.location, 3)
+        XCTAssertEqual(casted?.length, 5)
+    }
+
+    func testWrongTypedValuesNeverTrapAndReturnNil() {
+        // A provider that returns a string where an element/range is expected must be
+        // rejected (nil) instead of trapping on a forced cast.
+        let wrongValues: [CFTypeRef] = [
+            "plain text" as CFString,
+            NSNumber(value: 17),
+            [1, 2, 3] as CFArray,
+            ["key": "value"] as CFDictionary
+        ]
+        for value in wrongValues {
+            XCTAssertNil(AccessibilityAttributeCasting.element(from: value))
+            XCTAssertNil(AccessibilityAttributeCasting.value(from: value))
+            XCTAssertNil(AccessibilityAttributeCasting.range(from: value))
+        }
+    }
+}

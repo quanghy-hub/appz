@@ -21,8 +21,12 @@ struct ScreenRecordingSettingsSection: View {
     }
 
     var body: some View {
-        AppzSettingsCard(title: "Screen Recording", icon: "record.circle.fill") {
-            AppzSettingsRow(title: "Save folder:", subtitle: "Destination folder for video captures", icon: "folder") {
+        AppzSettingsCard(title: L10n.string("settings.screenRecording.title"), icon: "record.circle.fill") {
+            AppzSettingsRow(
+                title: L10n.string("settings.screenRecording.folder.title"),
+                subtitle: L10n.string("settings.screenRecording.folder.subtitle"),
+                icon: "folder"
+            ) {
                 HStack(spacing: 6) {
                     Text(displayFolderPath)
                         .font(.system(size: 11, design: .monospaced))
@@ -32,7 +36,7 @@ struct ScreenRecordingSettingsSection: View {
                         .frame(maxWidth: 180, alignment: .trailing)
 
                     Button(action: { chooseOutputDirectory() }, label: {
-                        Text("Choose...")
+                        Text(L10n.string("settings.screenRecording.choose"))
                             .font(.system(size: 11))
                     })
                     .controlSize(.small)
@@ -42,8 +46,8 @@ struct ScreenRecordingSettingsSection: View {
             AppzSettingsDivider()
 
             ShortcutSettingRow(
-                title: "Record window:",
-                subtitle: "Toggle window recording",
+                title: L10n.string("settings.screenRecording.shortcut.title"),
+                subtitle: L10n.string("settings.screenRecording.shortcut.subtitle"),
                 icon: "video.badge.waveform",
                 text: $settings.windowShortcutText
             )

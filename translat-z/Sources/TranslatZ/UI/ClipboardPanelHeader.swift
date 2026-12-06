@@ -11,7 +11,7 @@ struct ClipboardPanelHeader: View {
     var body: some View {
         VStack(spacing: 7) {
             HStack(spacing: 7) {
-                Text("Clipz")
+                Text(L10n.string("menu.clipz"))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.secondary)
 
@@ -24,7 +24,7 @@ struct ClipboardPanelHeader: View {
                         .font(.system(size: 13, weight: .regular))
                         .foregroundColor(.secondary)
 
-                    TextField("type to search...", text: $searchText)
+                    TextField(L10n.string("clipz.search.placeholder"), text: $searchText)
                         .textFieldStyle(.plain)
                         .font(.system(size: 13))
                 }

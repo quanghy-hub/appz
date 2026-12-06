@@ -1,3 +1,4 @@
+import AppzClipboard
 import Foundation
 
 struct ClipboardBatchPastePlan: Equatable {

@@ -66,8 +66,58 @@ public struct TranslationResult: Codable, Identifiable, Sendable {
     }
 }
 
+/// Stable identity of a translation provider, independent of its display name.
+public enum TranslationEngineIdentifier: String, CaseIterable, Codable, Sendable {
+    case google
+    case myMemory
+    case youdao
+    case offline
+    case custom
+
+    public var displayName: String {
+        switch self {
+        case .google: "Google Translate"
+        case .myMemory: "MyMemory Translate"
+        case .youdao: "Youdao Translate"
+        case .offline: "Offline phrasebook"
+        case .custom: "Custom engine"
+        }
+    }
+}
+
 @MainActor
 public protocol TranslationEngine {
     var name: String { get }
+
+    /// Provider identity used for capability checks and ordered fallback.
+    var identifier: TranslationEngineIdentifier { get }
+
+    /// Stable domain reported with mapped failures, e.g. `"GoogleTranslator"`.
+    var failureDomain: String { get }
+
+    /// `true` when this engine never talks to the network.
+    var isOffline: Bool { get }
+
+    /// `true` when the engine handles the requested pair without falling back internally.
+    func supports(from: Language, to: Language) -> Bool
+
     func translate(text: String, from: Language, to: Language) async throws -> TranslationResult
+}
+
+public extension TranslationEngine {
+    var identifier: TranslationEngineIdentifier {
+        .custom
+    }
+
+    var failureDomain: String {
+        name.isEmpty ? "TranslationEngine" : name.filter { !$0.isWhitespace }
+    }
+
+    var isOffline: Bool {
+        identifier == .offline
+    }
+
+    func supports(from: Language, to: Language) -> Bool {
+        from != to
+    }
 }

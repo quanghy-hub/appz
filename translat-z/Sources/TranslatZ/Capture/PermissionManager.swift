@@ -13,8 +13,8 @@ public final class PermissionManager: ObservableObject {
     public static let screenCaptureItem = PermissionItem(
         id: "screenCapture",
         type: .screenCapture,
-        title: "Ghi màn hình (Screen Recording)",
-        description: "Cho phép chụp ảnh vùng màn hình để nhận diện chữ qua OCR.",
+        title: L10n.string("permission.screen_capture.title"),
+        description: L10n.string("permission.screen_capture.description"),
         iconSystemName: "rectangle.dashed.badge.record",
         isRequired: true
     )
@@ -22,8 +22,8 @@ public final class PermissionManager: ObservableObject {
     public static let accessibilityItem = PermissionItem(
         id: "accessibility",
         type: .accessibility,
-        title: "Trợ năng (Accessibility)",
-        description: "Cho phép tự động đọc nội dung văn bản đang được chọn/bôi đen.",
+        title: L10n.string("permission.accessibility.title"),
+        description: L10n.string("permission.accessibility.description"),
         iconSystemName: "hand.raised.fill",
         isRequired: true
     )
@@ -55,7 +55,7 @@ public final class PermissionManager: ObservableObject {
     public init(checker: any PermissionChecking) {
         let appIdentity = AppIdentity(
             name: "Translat-Z",
-            subtitle: "Để dịch trực tiếp chữ bôi đen và chụp màn hình OCR, vui lòng cấp các quyền dưới đây.",
+            subtitle: L10n.string("permission.subtitle"),
             iconSystemName: "character.book.closed.fill",
             gradientColors: [.blue, .indigo]
         )

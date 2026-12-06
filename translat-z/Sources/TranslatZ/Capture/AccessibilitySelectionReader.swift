@@ -14,6 +14,39 @@ public protocol AccessibilityClientProtocol: Sendable {
     func applicationElement(for processIdentifier: pid_t) -> (any AccessibilityElementProtocol)?
 }
 
+/// Typed access to raw CoreFoundation attribute values.
+///
+/// `AXUIElementCopyAttributeValue` hands back an untyped `CFTypeRef`; the helpers below check
+/// `CFGetTypeID` first and then perform a checked cast, so a wrong-typed value yields `nil`
+/// instead of trapping.
+enum AccessibilityAttributeCasting {
+    static func element(from value: CFTypeRef?) -> AXUIElement? {
+        guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        return cast(value, to: AXUIElement.self)
+    }
+
+    static func value(from rawValue: CFTypeRef?) -> AXValue? {
+        guard let rawValue, CFGetTypeID(rawValue) == AXValueGetTypeID() else { return nil }
+        return cast(rawValue, to: AXValue.self)
+    }
+
+    /// Reinterprets an already type-checked `CFTypeRef`.
+    ///
+    /// Swift's `as?` on CoreFoundation types is a compile-time no-op downcast (the compiler
+    /// rejects it as "will always succeed"), so the runtime guarantee comes from the
+    /// `CFGetTypeID` check the callers perform before calling this helper.
+    private static func cast<T: AnyObject>(_ value: CFTypeRef, to _: T.Type) -> T {
+        unsafeBitCast(value, to: T.self)
+    }
+
+    static func range(from rawValue: CFTypeRef?) -> CFRange? {
+        guard let axValue = value(from: rawValue), AXValueGetType(axValue) == .cfRange else { return nil }
+        var selectedRange = CFRange()
+        guard AXValueGetValue(axValue, .cfRange, &selectedRange) else { return nil }
+        return selectedRange
+    }
+}
+
 final class RealAccessibilityElement: AccessibilityElementProtocol, @unchecked Sendable {
     let element: AXUIElement
 
@@ -34,13 +67,10 @@ final class RealAccessibilityElement: AccessibilityElementProtocol, @unchecked S
         )
 
         guard focusedStatus == .success,
-              let focusedElementValue = focusedElementRef,
-              CFGetTypeID(focusedElementValue) == AXUIElementGetTypeID()
+              let focusedElement = AccessibilityAttributeCasting.element(from: focusedElementRef)
         else {
             return nil
         }
-        // swiftlint:disable:next force_cast
-        let focusedElement = focusedElementValue as! AXUIElement
         return RealAccessibilityElement(element: focusedElement)
     }
 
@@ -68,22 +98,10 @@ final class RealAccessibilityElement: AccessibilityElementProtocol, @unchecked S
             &rangeValue
         )
 
-        guard rangeStatus == .success,
-              let rangeValueRef = rangeValue
-        else {
+        guard rangeStatus == .success else {
             return nil
         }
-        // swiftlint:disable:next force_cast
-        let axValue = rangeValueRef as! AXValue
-        guard AXValueGetType(axValue) == .cfRange else {
-            return nil
-        }
-
-        var selectedRange = CFRange()
-        guard AXValueGetValue(axValue, .cfRange, &selectedRange) else {
-            return nil
-        }
-        return selectedRange
+        return AccessibilityAttributeCasting.range(from: rangeValue)
     }
 
     func copyValue() -> String? {

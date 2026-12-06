@@ -1,4 +1,5 @@
 import AppKit
+import AppzClipboard
 import Combine
 import SwiftUI
 import XCTest

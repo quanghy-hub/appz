@@ -18,14 +18,13 @@ public enum SettingsLogic {
     public static func parseHistoryLimit(_ string: String) -> Double? {
         let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        let cleaned = trimmed.replacingOccurrences(of: "items", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleaned = trimmed.strippingLocalizedUnit(L10n.string("settings.unit.items"))
         guard let num = Double(cleaned), !num.isNaN, !num.isInfinite else { return nil }
         return clampHistoryLimit(num)
     }
 
     public static func formatHistoryLimit(_ value: Double) -> String {
-        "\(Int(clampHistoryLimit(value))) items"
+        L10n.format("settings.value.items %lld", Int(clampHistoryLimit(value)))
     }
 
     // MARK: - Font Size
@@ -45,14 +44,13 @@ public enum SettingsLogic {
     public static func parseFontSize(_ string: String) -> Double? {
         let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        let cleaned = trimmed.replacingOccurrences(of: "pt", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleaned = trimmed.strippingLocalizedUnit(L10n.string("settings.unit.points"))
         guard let num = Double(cleaned), !num.isNaN, !num.isInfinite else { return nil }
         return clampFontSize(num)
     }
 
     public static func formatFontSize(_ value: Double) -> String {
-        "\(Int(clampFontSize(value))) pt"
+        L10n.format("settings.value.points %lld", Int(clampFontSize(value)))
     }
 
     // MARK: - Auto-Hide Seconds
@@ -71,10 +69,11 @@ public enum SettingsLogic {
     public static func parseAutoHideSeconds(_ string: String) -> Double? {
         let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !trimmed.isEmpty else { return nil }
-        if trimmed == "off" {
+        if trimmed == L10n.string("settings.value.autoHide.off").lowercased() {
             return 0
         }
-        let stripped = trimmed.hasSuffix("s") ? String(trimmed.dropLast()) : trimmed
+        let secondsUnit = L10n.string("settings.unit.seconds").lowercased()
+        let stripped = trimmed.hasSuffix(secondsUnit) ? String(trimmed.dropLast(secondsUnit.count)) : trimmed
         let cleaned = stripped.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty, cleaned.allSatisfy({ $0.isNumber || $0 == "." || $0 == "-" }), let num = Double(cleaned), !num.isNaN,
               !num.isInfinite else { return nil }
@@ -84,12 +83,12 @@ public enum SettingsLogic {
     public static func formatAutoHideSeconds(_ value: Double, step: Double = 1) -> String {
         let clamped = clampAutoHideSeconds(value)
         if clamped == 0 {
-            return "Off"
+            return L10n.string("settings.value.autoHide.off")
         }
         if step < 1 {
-            return String(format: "%.1fs", clamped)
+            return L10n.format("settings.value.autoHide.decimalSeconds %@", String(format: "%.1f", clamped))
         }
-        return "\(Int(clamped))s"
+        return L10n.format("settings.value.autoHide.seconds %lld", Int(clamped))
     }
 
     // MARK: - Display Folder Name
@@ -97,10 +96,18 @@ public enum SettingsLogic {
     public static func displayFolderName(for path: String) -> String {
         let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
-            return "Downloads"
+            return L10n.string("settings.folder.downloads")
         }
         let standardized = (trimmed as NSString).standardizingPath
         let lastComponent = (standardized as NSString).lastPathComponent
         return lastComponent.isEmpty ? standardized : lastComponent
+    }
+}
+
+private extension String {
+    /// Drops a localized unit suffix ("items", "pt", …) so measure fields keep round-tripping.
+    func strippingLocalizedUnit(_ unit: String) -> String {
+        replacingOccurrences(of: unit, with: "", options: [.caseInsensitive])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

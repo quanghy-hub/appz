@@ -1,4 +1,5 @@
 import AppKit
+import AppzClipboard
 import UniformTypeIdentifiers
 
 enum PasteboardImageReader {

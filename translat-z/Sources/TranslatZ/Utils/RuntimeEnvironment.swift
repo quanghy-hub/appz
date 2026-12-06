@@ -1,18 +1,18 @@
 import AppKit
+import AppzClipboard
 
-enum RuntimeEnvironment {
-    /// True inside an XCTest run. Used only as a safety net so a test that forgets to inject a storage directory
-    /// or a pasteboard can never touch the user's real clipboard history or clipboard.
-    static let isRunningUnderXCTest: Bool = {
-        let environment = ProcessInfo.processInfo.environment
-        return environment["XCTestConfigurationFilePath"] != nil || environment["XCTestBundlePath"] != nil
+public enum RuntimeEnvironment {
+    /// True inside an XCTest run. Used only as a safety net so a test that forgets to inject a storage directory,
+    /// a pasteboard or a credential backend can never touch the user's real clipboard history, clipboard or Keychain.
+    public static let isRunningUnderXCTest = ClipboardEnvironment.isRunningUnderXCTest
+
+    /// Volatile `UserDefaults` suite for test runs so a test never reads or writes the user's real defaults.
+    /// A single suite per test process keeps settings consistent across objects created in the same run.
+    public nonisolated(unsafe) static let defaultUserDefaults: UserDefaults = {
+        guard isRunningUnderXCTest else { return .standard }
+        let suiteName = "com.best.translatz.xctest.\(ProcessInfo.processInfo.processIdentifier)"
+        let defaults = UserDefaults(suiteName: suiteName) ?? .standard
+        defaults.removePersistentDomain(forName: suiteName)
+        return defaults
     }()
-}
-
-public extension NSPasteboard {
-    /// The pasteboard the app reads and writes. Under XCTest this is a private named pasteboard.
-    static var appGeneral: NSPasteboard {
-        guard RuntimeEnvironment.isRunningUnderXCTest else { return .general }
-        return NSPasteboard(name: NSPasteboard.Name("com.best.translatz.xctest.\(ProcessInfo.processInfo.processIdentifier)"))
-    }
 }

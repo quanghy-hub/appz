@@ -1,4 +1,5 @@
 import AppKit
+import AppzClipboard
 import AppzUI
 import SwiftUI
 
@@ -131,14 +132,14 @@ struct ClipboardPreviewPanelView: View {
                         .font(.system(size: 13, weight: .semibold))
                 }
                 .buttonStyle(.plain)
-                .help("Copy preview")
+                .help(L10n.string("clipz.preview.copy"))
 
                 Button(action: closeAction) {
                     Image(systemName: "xmark")
                         .font(.system(size: 12, weight: .semibold))
                 }
                 .buttonStyle(.plain)
-                .help("Close")
+                .help(L10n.string("clipz.footer.close"))
             }
             .padding(.top, 8)
             .padding(.bottom, 4)

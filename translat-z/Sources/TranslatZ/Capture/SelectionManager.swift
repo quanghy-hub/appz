@@ -1,4 +1,5 @@
 import AppKit
+import AppzClipboard
 import Foundation
 
 public enum CapturedSelectionKind: Sendable {
@@ -171,13 +172,20 @@ public class SelectionManager {
     public static func pasteText(
         _ text: String,
         into processIdentifier: pid_t?,
+        clipboardManager: ClipboardManager? = nil,
         pasteboard: NSPasteboard = .appGeneral,
         activator: (@MainActor (NSRunningApplication) -> Void)? = nil,
         pasteSimulator: (@MainActor () -> Void)? = nil,
         asyncScheduler: (@MainActor (TimeInterval, @escaping () -> Void) -> Void)? = nil
     ) {
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
+        if let clipboardManager {
+            // Route through the manager so its changeCount tracking stays in sync and the watcher does not
+            // re-add the text we just wrote (which would also drop the previous clipboard entry).
+            clipboardManager.writeToClipboard(text)
+        } else {
+            pasteboard.clearContents()
+            pasteboard.setString(text, forType: .string)
+        }
 
         if let processIdentifier,
            let app = NSRunningApplication(processIdentifier: processIdentifier)

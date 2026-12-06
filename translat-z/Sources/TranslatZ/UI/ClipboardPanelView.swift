@@ -1,4 +1,5 @@
 import AppKit
+import AppzClipboard
 import AppzUI
 import SwiftUI
 
@@ -51,7 +52,7 @@ struct ClipboardPanelView: View {
                         ForEach(filteredItems) { item in
                             ClipboardHistoryRow(
                                 item: item,
-                                image: store.thumbnail(for: item),
+                                image: store.cachedThumbnail(for: item),
                                 fontSize: appSettings.clipzFontSize,
                                 selectionNumber: selectionLookup.selectionNumber(for: item),
                                 toggleSelectionAction: { toggleSelection(for: item) },
@@ -63,7 +64,8 @@ struct ClipboardPanelView: View {
                                 deleteAction: { delete(item) },
                                 ocrAction: { runOCR(for: item) },
                                 isOCRRunning: state.activeOCRItemID == item.id,
-                                previewAction: { preview(item) }
+                                previewAction: { preview(item) },
+                                asyncImageLoader: { await store.thumbnail(for: item) }
                             )
                         }
                     }
@@ -98,7 +100,7 @@ struct ClipboardPanelView: View {
     private var emptyState: some View {
         VStack(spacing: 8) {
             Spacer()
-            Text(state.searchText.isEmpty ? "No clipboard items" : "No matches")
+            Text(state.searchText.isEmpty ? L10n.string("clipz.empty.noItems") : L10n.string("clipz.empty.noMatches"))
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundColor(.secondary)
             Spacer()

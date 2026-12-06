@@ -1,4 +1,5 @@
 import AppKit
+import OSLog
 
 public typealias ScreenCaptureContentRunner = ([String], URL) async -> Data?
 public typealias ScreenCapturePermissionChecker = () -> ScreenCapturePermission.Decision
@@ -9,6 +10,7 @@ typealias ScreenCaptureMonitorFactory = @MainActor (@escaping () -> Void) -> Scr
 public final class ScreenCaptureService {
     public static let shared = ScreenCaptureService()
 
+    private static let logger = Logger(subsystem: "com.best.translatz", category: "ScreenCapture")
     private let contentRunner: ScreenCaptureContentRunner
     private let permissionChecker: ScreenCapturePermissionChecker
     private let onPermissionDenied: ScreenCapturePermissionDeniedHandler?
@@ -63,7 +65,7 @@ public final class ScreenCaptureService {
         case .promptShownWaitForUser:
             return nil
         case .denied:
-            print("[TranslatZ] ScreenCapture permission denied — opening permission modal")
+            Self.logger.error("ScreenCapture permission denied — opening permission modal")
             await MainActor.run {
                 onPermissionDenied?()
             }

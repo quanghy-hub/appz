@@ -6,7 +6,7 @@ import PackageDescription
 let package = Package(
     name: "TranslatZ",
     platforms: [
-        .macOS(.v14)
+        .macOS("14.4")
     ],
     dependencies: [
         .package(path: "../shared/AppzKit")
@@ -20,7 +20,9 @@ let package = Package(
                 .product(name: "AppzPermissions", package: "AppzKit"),
                 .product(name: "AppzFoundation", package: "AppzKit"),
                 .product(name: "AppzUI", package: "AppzKit"),
-                .product(name: "AppzHotKey", package: "AppzKit")
+                .product(name: "AppzHotKey", package: "AppzKit"),
+                .product(name: "AppzHub", package: "AppzKit"),
+                .product(name: "AppzClipboard", package: "AppzKit")
             ],
             exclude: [
                 "Info.plist"

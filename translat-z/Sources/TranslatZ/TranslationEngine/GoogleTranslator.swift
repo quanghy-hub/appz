@@ -3,6 +3,13 @@ import Foundation
 @MainActor
 public class GoogleTranslator: TranslationEngine {
     public let name = "Google Translate"
+    public let identifier: TranslationEngineIdentifier = .google
+    public let failureDomain = "GoogleTranslator"
+
+    private static let endpoint = "https://translate.googleapis.com/translate_a/single"
+    private static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
+    private static let timeout: TimeInterval = 15
+
     private let session: URLSession
 
     public init(session: URLSession = .shared) {
@@ -10,18 +17,34 @@ public class GoogleTranslator: TranslationEngine {
     }
 
     public func translate(text: String, from: Language, to: Language) async throws -> TranslationResult {
+        let transport = TranslationHTTPTransport(session: session, engine: name, domain: failureDomain)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return TranslationResult(
-                text: "",
-                sourceText: text,
-                sourceLanguage: from,
-                targetLanguage: to,
-                engineName: name
-            )
+            return transport.emptyTextResult(text: text, from: from, to: to)
         }
 
-        guard var components = URLComponents(string: "https://translate.googleapis.com/translate_a/single") else {
-            throw NSError(domain: "GoogleTranslator", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid base URL"])
+        let request = try makeRequest(text: text, from: from, to: to)
+        let (data, _) = try await transport.send(request)
+        let translatedText = try Self.parseTranslatedText(from: transport.jsonObject(from: data))
+
+        return TranslationResult(
+            text: translatedText,
+            sourceText: text,
+            sourceLanguage: from,
+            targetLanguage: to,
+            engineName: name
+        )
+    }
+
+    /// Builds the Google web-endpoint request.
+    /// - Throws: `TranslationEngineError.configuration` when the endpoint can't be built.
+    func makeRequest(text: String, from: Language, to: Language) throws -> URLRequest {
+        guard var components = URLComponents(string: Self.endpoint) else {
+            throw TranslationEngineError.makeConfiguration(
+                engine: name,
+                domain: failureDomain,
+                detail: "Google Translate has an invalid endpoint configured.",
+                code: 400
+            )
         }
         components.queryItems = [
             URLQueryItem(name: "client", value: "gtx"),
@@ -32,44 +55,44 @@ public class GoogleTranslator: TranslationEngine {
         ]
 
         guard let url = components.url else {
-            throw NSError(domain: "GoogleTranslator", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid URL"])
+            throw TranslationEngineError.makeConfiguration(
+                engine: name,
+                domain: failureDomain,
+                detail: "Google Translate couldn't build the request URL.",
+                code: 400
+            )
         }
 
         var request = URLRequest(url: url)
-        request.timeoutInterval = 15
+        request.timeoutInterval = Self.timeout
         request.httpMethod = "GET"
-        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36", forHTTPHeaderField: "User-Agent")
+        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        return request
+    }
 
-        let (data, response) = try await session.data(for: request)
-
-        guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
-            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
-            throw NSError(domain: "GoogleTranslator", code: statusCode, userInfo: [NSLocalizedDescriptionKey: "HTTP error: \(statusCode)"])
+    /// Parses `[[[translatedText, sourceText, …], …], …]`.
+    /// - Throws: `TranslationEngineError.invalidResponse` for a malformed or empty payload.
+    static func parseTranslatedText(from jsonObject: Any) throws -> String {
+        guard let root = jsonObject as? [Any], let segments = root.first as? [Any] else {
+            throw TranslationEngineError.makeInvalidResponse(
+                engine: "Google Translate",
+                domain: "GoogleTranslator",
+                detail: "Google Translate returned an unexpected response."
+            )
         }
 
-        // Parse the response
-        // Expected format: [[[translatedText, sourceText, ...], ...], ...]
-        guard let jsonObject = try JSONSerialization.jsonObject(with: data, options: []) as? [Any],
-              let segments = jsonObject.first as? [Any]
-        else {
-            throw NSError(domain: "GoogleTranslator", code: 500, userInfo: [NSLocalizedDescriptionKey: "Invalid JSON response"])
-        }
+        let translated = segments.compactMap { segment -> String? in
+            guard let segmentArray = segment as? [Any] else { return nil }
+            return segmentArray.first as? String
+        }.joined()
 
-        var translatedText = ""
-        for segment in segments {
-            if let segmentArray = segment as? [Any],
-               let textSegment = segmentArray.first as? String
-            {
-                translatedText += textSegment
-            }
+        guard !translated.isEmpty else {
+            throw TranslationEngineError.makeInvalidResponse(
+                engine: "Google Translate",
+                domain: "GoogleTranslator",
+                detail: "Google Translate returned an empty translation."
+            )
         }
-
-        return TranslationResult(
-            text: translatedText,
-            sourceText: text,
-            sourceLanguage: from,
-            targetLanguage: to,
-            engineName: name
-        )
+        return translated
     }
 }

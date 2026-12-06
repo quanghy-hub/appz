@@ -99,9 +99,14 @@ final class GoogleTranslatorTests: XCTestCase {
         do {
             _ = try await translator.translate(text: "Hello", from: .english, to: .vietnamese)
             XCTFail("Expected HTTP 403 error to be thrown")
-        } catch let error as NSError {
-            XCTAssertEqual(error.domain, "GoogleTranslator")
-            XCTAssertEqual(error.code, 403)
+        } catch let error as TranslationEngineError {
+            XCTAssertEqual(error.kind, .authentication)
+            XCTAssertEqual(error.details.domain, "GoogleTranslator")
+            XCTAssertEqual(error.details.code, 403)
+            XCTAssertEqual(error.details.httpStatus, 403)
+            XCTAssertFalse(error.isRetryable)
+        } catch {
+            XCTFail("Unexpected error type: \(error)")
         }
     }
 
@@ -116,9 +121,13 @@ final class GoogleTranslatorTests: XCTestCase {
         do {
             _ = try await translator.translate(text: "Hello", from: .english, to: .vietnamese)
             XCTFail("Expected HTTP 502 error to be thrown")
-        } catch let error as NSError {
-            XCTAssertEqual(error.domain, "GoogleTranslator")
-            XCTAssertEqual(error.code, 502)
+        } catch let error as TranslationEngineError {
+            XCTAssertEqual(error.kind, .network, "5xx is a transient engine problem")
+            XCTAssertEqual(error.details.domain, "GoogleTranslator")
+            XCTAssertEqual(error.details.code, 502)
+            XCTAssertTrue(error.isRetryable)
+        } catch {
+            XCTFail("Unexpected error type: \(error)")
         }
     }
 
@@ -133,11 +142,12 @@ final class GoogleTranslatorTests: XCTestCase {
         do {
             _ = try await translator.translate(text: "Hello", from: .english, to: .vietnamese)
             XCTFail("Expected error on malformed JSON")
-        } catch let error as NSError {
-            // JSONSerialization fails: either a Cocoa JSON parsing error or our wrapper
-            let isJSONError = error.domain == NSCocoaErrorDomain
-            let isWrapperError = error.domain == "GoogleTranslator" && error.code == 500
-            XCTAssertTrue(isJSONError || isWrapperError, "Unexpected error domain/code: \(error.domain)/\(error.code)")
+        } catch let error as TranslationEngineError {
+            XCTAssertEqual(error.kind, .invalidResponse)
+            XCTAssertEqual(error.details.domain, "GoogleTranslator")
+            XCTAssertEqual(error.details.code, 500)
+        } catch {
+            XCTFail("Unexpected error type: \(error)")
         }
     }
 
@@ -152,11 +162,12 @@ final class GoogleTranslatorTests: XCTestCase {
         do {
             _ = try await translator.translate(text: "Hello", from: .english, to: .vietnamese)
             XCTFail("Expected error on empty body")
-        } catch let error as NSError {
-            // Empty data: JSONSerialization throws or our guard throws domain=GoogleTranslator code=500
-            let isJSONError = error.domain == NSCocoaErrorDomain
-            let isWrapperError = error.domain == "GoogleTranslator" && error.code == 500
-            XCTAssertTrue(isJSONError || isWrapperError, "Unexpected error domain/code: \(error.domain)/\(error.code)")
+        } catch let error as TranslationEngineError {
+            XCTAssertEqual(error.kind, .invalidResponse)
+            XCTAssertEqual(error.details.domain, "GoogleTranslator")
+            XCTAssertEqual(error.details.code, 500)
+        } catch {
+            XCTFail("Unexpected error type: \(error)")
         }
     }
 
@@ -170,8 +181,10 @@ final class GoogleTranslatorTests: XCTestCase {
         do {
             _ = try await translator.translate(text: "Hello", from: .english, to: .vietnamese)
             XCTFail("Expected network error")
-        } catch let error as URLError {
-            XCTAssertEqual(error.code, .notConnectedToInternet)
+        } catch let error as TranslationEngineError {
+            XCTAssertEqual(error.kind, .network)
+            XCTAssertEqual(error.details.urlErrorCode, .notConnectedToInternet)
+            XCTAssertTrue(error.isRetryable)
         } catch {
             XCTFail("Unexpected error type: \(error)")
         }

@@ -1,6 +1,14 @@
 import AppKit
+import AppzClipboard
 import AppzUI
+import Combine
 import SwiftUI
+
+extension Notification.Name {
+    /// Posted by `FlatPanel.orderOut` because AppKit does not expose an "ordered off screen" notification
+    /// on all SDKs and SwiftUI's `onDisappear` is not called for `orderOut`.
+    static let flatPanelDidHide = Notification.Name("com.best.translatz.flatPanelDidHide")
+}
 
 struct FlatPanelView: View {
     @ObservedObject var manager: TranslationManager
@@ -62,12 +70,24 @@ struct FlatPanelView: View {
         .onReceive(TranslationPanelNotifier.shared.triggerSubject) { request in
             replaceSourceTextAndTranslate(request.text)
         }
-        .onDisappear {
-            debounceTranslationTask?.cancel()
-            activeTranslationTask?.cancel()
-            panelFitTask?.cancel()
-            copiedTracker.cancel()
+        .onReceive(NotificationCenter.default.publisher(for: .flatPanelDidHide)) { notification in
+            handlePanelDidHide(notification)
         }
+        .onDisappear {
+            cancelInFlightTasks()
+        }
+    }
+
+    private func handlePanelDidHide(_ notification: Notification) {
+        guard let panel, let hiddenPanel = notification.object as? NSPanel, hiddenPanel === panel else { return }
+        cancelInFlightTasks()
+    }
+
+    private func cancelInFlightTasks() {
+        debounceTranslationTask?.cancel()
+        activeTranslationTask?.cancel()
+        panelFitTask?.cancel()
+        copiedTracker.cancel()
     }
 
     private var currentSourceLanguage: Language {

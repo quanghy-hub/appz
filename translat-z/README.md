@@ -31,7 +31,7 @@ TranslatZ follows modern macOS development practices:
 - **Tests**: Comprehensive unit test coverage across translation engines, routing, phrasebook, clipboard, and offline model cleanup.
 
 ## Requirements
-- macOS 14.0 or later
+- macOS 14.4 or later
 - Xcode 16 beta or later (Swift 6.3 toolchain) — updated from Xcode 15
 
 ## Installation & Build

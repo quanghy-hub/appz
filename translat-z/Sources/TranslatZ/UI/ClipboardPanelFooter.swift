@@ -1,3 +1,4 @@
+import AppzClipboard
 import SwiftUI
 
 struct ClipboardPanelFooter: View {
@@ -14,7 +15,7 @@ struct ClipboardPanelFooter: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundColor(.primary.opacity(0.78))
-                .help("Clear all unpinned")
+                .help(L10n.string("clipz.footer.clearUnpinned"))
 
                 Button(action: store.undoClear) {
                     Image(systemName: "arrow.uturn.backward")
@@ -23,7 +24,7 @@ struct ClipboardPanelFooter: View {
                 .buttonStyle(.plain)
                 .foregroundColor(store.canUndoClear ? .primary.opacity(0.78) : .secondary.opacity(0.35))
                 .disabled(!store.canUndoClear)
-                .help("Undo clear")
+                .help(L10n.string("clipz.footer.undoClear"))
 
                 Spacer()
 
@@ -33,12 +34,12 @@ struct ClipboardPanelFooter: View {
                         .foregroundColor(.secondary)
                 }
                 .buttonStyle(.plain)
-                .help("Close")
+                .help(L10n.string("clipz.footer.close"))
 
                 Image(systemName: "arrow.down.right.and.arrow.up.left")
                     .font(.system(size: 12))
                     .foregroundColor(.secondary.opacity(0.75))
-                    .help("Drag the window edge to resize")
+                    .help(L10n.string("clipz.footer.resize"))
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 5)

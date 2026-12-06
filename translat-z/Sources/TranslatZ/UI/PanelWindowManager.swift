@@ -1,4 +1,5 @@
 import AppKit
+import AppzClipboard
 import AppzUI
 import SwiftUI
 
@@ -183,7 +184,7 @@ public final class PanelWindowManager {
                 backing: .buffered,
                 defer: false
             )
-            window.title = "Translat-Z Settings"
+            window.title = L10n.string("settings.windowTitle")
             window.contentViewController = hostingController
             window.isReleasedWhenClosed = false
             window.center()

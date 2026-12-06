@@ -1,4 +1,5 @@
 import AppKit
+import AppzClipboard
 import AppzHotKey
 import Combine
 import XCTest

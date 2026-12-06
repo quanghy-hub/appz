@@ -1,4 +1,5 @@
 import AppKit
+import AppzClipboard
 
 extension PanelWindowManager {
     public func showClipboardHistoryPanel(

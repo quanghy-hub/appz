@@ -86,9 +86,13 @@ final class MyMemoryTranslatorTests: XCTestCase {
         do {
             _ = try await translator.translate(text: "Hello", from: .english, to: .vietnamese)
             XCTFail("Expected HTTP 404 error")
-        } catch let error as NSError {
-            XCTAssertEqual(error.domain, "MyMemoryTranslator")
-            XCTAssertEqual(error.code, 404)
+        } catch let error as TranslationEngineError {
+            XCTAssertEqual(error.kind, .invalidResponse)
+            XCTAssertEqual(error.details.domain, "MyMemoryTranslator")
+            XCTAssertEqual(error.details.code, 404)
+            XCTAssertEqual(error.details.httpStatus, 404)
+        } catch {
+            XCTFail("Unexpected error type: \(error)")
         }
     }
 
@@ -103,9 +107,13 @@ final class MyMemoryTranslatorTests: XCTestCase {
         do {
             _ = try await translator.translate(text: "Hello", from: .english, to: .vietnamese)
             XCTFail("Expected HTTP 500 error")
-        } catch let error as NSError {
-            XCTAssertEqual(error.domain, "MyMemoryTranslator")
-            XCTAssertEqual(error.code, 500)
+        } catch let error as TranslationEngineError {
+            XCTAssertEqual(error.kind, .network)
+            XCTAssertEqual(error.details.domain, "MyMemoryTranslator")
+            XCTAssertEqual(error.details.code, 500)
+            XCTAssertTrue(error.isRetryable)
+        } catch {
+            XCTFail("Unexpected error type: \(error)")
         }
     }
 
@@ -151,8 +159,11 @@ final class MyMemoryTranslatorTests: XCTestCase {
         do {
             _ = try await translator.translate(text: "Hello", from: .english, to: .vietnamese)
             XCTFail("Expected network timeout error")
-        } catch let error as URLError {
-            XCTAssertEqual(error.code, .timedOut)
+        } catch let error as TranslationEngineError {
+            XCTAssertEqual(error.kind, .network)
+            XCTAssertEqual(error.details.urlErrorCode, .timedOut)
+            XCTAssertEqual(error.details.domain, "MyMemoryTranslator")
+            XCTAssertTrue(error.isRetryable)
         } catch {
             XCTFail("Unexpected error type: \(error)")
         }
@@ -176,10 +187,14 @@ final class MyMemoryTranslatorTests: XCTestCase {
         do {
             _ = try await translator.translate(text: "Hello", from: .english, to: .vietnamese)
             XCTFail("Expected error for responseStatus 403")
-        } catch let error as NSError {
-            XCTAssertEqual(error.domain, "MyMemoryTranslator")
-            XCTAssertEqual(error.code, 403)
+        } catch let error as TranslationEngineError {
+            XCTAssertEqual(error.kind, .rateLimited)
+            XCTAssertEqual(error.details.domain, "MyMemoryTranslator")
+            XCTAssertEqual(error.details.code, 403)
             XCTAssertEqual(error.localizedDescription, "Quota exceeded")
+            XCTAssertTrue(error.isRetryable)
+        } catch {
+            XCTFail("Unexpected error type: \(error)")
         }
     }
 
@@ -255,9 +270,20 @@ final class MyMemoryTranslatorTests: XCTestCase {
         do {
             _ = try await translator.translate(text: "Hello", from: .english, to: .vietnamese)
             XCTFail("Expected error to be thrown for error string: \(errorText)")
-        } catch let error as NSError {
-            XCTAssertEqual(error.domain, "MyMemoryTranslator")
-            XCTAssertTrue(error.localizedDescription.caseInsensitiveCompare(errorText) == .orderedSame || error.localizedDescription == errorText)
+        } catch let error as TranslationEngineError {
+            XCTAssertEqual(error.details.domain, "MyMemoryTranslator")
+            XCTAssertTrue(
+                error.localizedDescription.caseInsensitiveCompare(errorText) == .orderedSame
+                    || error.localizedDescription == errorText,
+                "Provider message must be preserved verbatim, got: \(error.localizedDescription)"
+            )
+            let expectedKind: TranslationErrorKind = errorText.lowercased().hasPrefix("invalid language pair")
+                || errorText.lowercased().hasPrefix("please select two distinct languages")
+                ? .unsupportedLanguage
+                : .rateLimited
+            XCTAssertEqual(error.kind, expectedKind)
+        } catch {
+            XCTFail("Unexpected error type: \(error)")
         }
     }
 }

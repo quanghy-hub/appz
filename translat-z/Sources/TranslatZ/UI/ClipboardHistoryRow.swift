@@ -1,4 +1,5 @@
 import AppKit
+import AppzClipboard
 import SwiftUI
 
 struct ClipboardHistoryRow: View {
@@ -16,6 +17,9 @@ struct ClipboardHistoryRow: View {
     let ocrAction: () -> Void
     let isOCRRunning: Bool
     let previewAction: () -> Void
+    var asyncImageLoader: (@MainActor () async -> NSImage?)?
+
+    @MacroFreeState private var loadedImage: NSImage?
 
     @MacroFreeState private var isHoveringContent = false
     @MacroFreeState private var isHoveringSearch = false
@@ -123,6 +127,15 @@ struct ClipboardHistoryRow: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 0)
+        .task(id: item.id) {
+            // Decode the thumbnail off the render path; the store caches it after the first load.
+            guard image == nil, item.kind == .image, let asyncImageLoader else { return }
+            loadedImage = await asyncImageLoader()
+        }
+    }
+
+    private var displayImage: NSImage? {
+        image ?? loadedImage
     }
 
     private func preview() {
@@ -146,8 +159,8 @@ struct ClipboardHistoryRow: View {
 
     @ViewBuilder
     private var thumbnail: some View {
-        if let image {
-            Image(nsImage: image)
+        if let displayImage {
+            Image(nsImage: displayImage)
                 .resizable()
                 .scaledToFill()
                 .frame(width: 34, height: 26)
@@ -186,8 +199,8 @@ extension ClipboardHistoryRow {
                 .clipboardRowActionHitArea()
         }
         .buttonStyle(.plain)
-        .help(item.isPinned ? "Unpin" : "Pin")
-        .accessibilityLabel(item.isPinned ? "Unpin" : "Pin")
+        .help(item.isPinned ? L10n.string("clipz.row.unpin") : L10n.string("clipz.row.pin"))
+        .accessibilityLabel(item.isPinned ? L10n.string("clipz.row.unpin") : L10n.string("clipz.row.pin"))
     }
 
     private var selectionSlot: some View {
@@ -201,8 +214,8 @@ extension ClipboardHistoryRow {
         .cornerRadius(8)
         .layoutPriority(1)
         .onHover { isHoveringSelection = $0 }
-        .help(isSelected ? "Unselect" : "Select")
-        .accessibilityLabel(isSelected ? "Unselect" : "Select")
+        .help(isSelected ? L10n.string("clipz.row.unselect") : L10n.string("clipz.row.select"))
+        .accessibilityLabel(isSelected ? L10n.string("clipz.row.unselect") : L10n.string("clipz.row.select"))
     }
 
     @ViewBuilder
@@ -231,8 +244,14 @@ extension ClipboardHistoryRow {
                 .clipboardRowActionHitArea()
         }
         .buttonStyle(.plain)
-        .help((item.kind == .file || item.kind == .folder) ? "Reveal in Finder" : "Search")
-        .accessibilityLabel((item.kind == .file || item.kind == .folder) ? "Reveal in Finder" : "Search")
+        .help(searchActionHelp)
+        .accessibilityLabel(searchActionHelp)
+    }
+
+    private var searchActionHelp: String {
+        (item.kind == .file || item.kind == .folder)
+            ? L10n.string("clipz.row.revealInFinder")
+            : L10n.string("clipz.row.search")
     }
 
     private var moveButton: some View {
@@ -244,8 +263,8 @@ extension ClipboardHistoryRow {
                 .clipboardRowActionHitArea()
         }
         .buttonStyle(.plain)
-        .help(item.kind == .folder ? "Move folder" : "Move file")
-        .accessibilityLabel(item.kind == .folder ? "Move folder" : "Move file")
+        .help(item.kind == .folder ? L10n.string("clipz.row.moveFolder") : L10n.string("clipz.row.moveFile"))
+        .accessibilityLabel(item.kind == .folder ? L10n.string("clipz.row.moveFolder") : L10n.string("clipz.row.moveFile"))
     }
 
     private var translateButton: some View {
@@ -257,8 +276,8 @@ extension ClipboardHistoryRow {
                 .clipboardRowActionHitArea()
         }
         .buttonStyle(.plain)
-        .help("Translate")
-        .accessibilityLabel("Translate")
+        .help(L10n.string("clipz.row.translate"))
+        .accessibilityLabel(L10n.string("clipz.row.translate"))
     }
 
     private var imagePreviewButton: some View {
@@ -270,8 +289,8 @@ extension ClipboardHistoryRow {
                 .clipboardRowActionHitArea()
         }
         .buttonStyle(.plain)
-        .help("Preview image")
-        .accessibilityLabel("Preview image")
+        .help(L10n.string("clipz.row.previewImage"))
+        .accessibilityLabel(L10n.string("clipz.row.previewImage"))
     }
 
     private var ocrButton: some View {
@@ -291,8 +310,8 @@ extension ClipboardHistoryRow {
         }
         .buttonStyle(.plain)
         .disabled(isOCRRunning)
-        .help("OCR Image")
-        .accessibilityLabel("OCR Image")
+        .help(L10n.string("clipz.row.ocr"))
+        .accessibilityLabel(L10n.string("clipz.row.ocr"))
     }
 
     private var deleteButton: some View {
@@ -304,7 +323,7 @@ extension ClipboardHistoryRow {
                 .clipboardRowActionHitArea()
         }
         .buttonStyle(.plain)
-        .help("Delete")
-        .accessibilityLabel("Delete")
+        .help(L10n.string("clipz.row.delete"))
+        .accessibilityLabel(L10n.string("clipz.row.delete"))
     }
 }
