@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+#
+# Appz pre-commit hook (no external framework).
+#
+#   make hooks   # installs this file as .git/hooks/pre-commit
+#
+# What it does, on staged Swift files only:
+#   1. `swiftformat --lint` per SwiftFormat config root (repo root for AppzKit/shared code,
+#      <app>/.swiftformat for each app).
+#   2. `swiftlint lint --quiet --strict` per module that owns a changed file, so warnings fail too.
+#
+# Escape hatches:
+#   git commit --no-verify        skip the hook for one commit
+#   PRECOMMIT_SKIP=1 git commit   skip checks but keep the hook installed
+#   PRECOMMIT_STRICT=1 git commit fail when swiftformat/swiftlint are not installed
+#
+# Missing tools are a skip (with a warning) by default so a fresh clone is not blocked; `make
+# doctor` is the place that reports an incomplete toolchain.
+
+set -uo pipefail
+
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+cd "$root" || exit 0
+
+if [ "${PRECOMMIT_SKIP:-0}" = "1" ]; then
+    echo "⏭  pre-commit: skipped (PRECOMMIT_SKIP=1)"
+    exit 0
+fi
+
+# NUL-separated so paths with spaces survive; ACMR = added/copied/modified/renamed.
+# PRECOMMIT_FILES (space or newline separated, repo-relative) overrides the staged list so the hook
+# can be exercised without staging anything: PRECOMMIT_FILES='monitor/Sources/Foo.swift' scripts/pre-commit
+staged=()
+if [ -n "${PRECOMMIT_FILES:-}" ]; then
+    for file in $PRECOMMIT_FILES; do
+        case "$file" in
+            *.swift) [ -f "$file" ] && staged+=("$file") ;;
+        esac
+    done
+else
+    while IFS= read -r -d '' file; do
+        [ -f "$file" ] && staged+=("$file")
+    done < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.swift')
+fi
+
+if [ "${#staged[@]}" -eq 0 ]; then
+    exit 0
+fi
+
+echo "⚡ pre-commit: checking ${#staged[@]} staged Swift file(s)"
+
+# Walk up from a file's directory to find the nearest directory containing $2 (repo root included).
+nearest_root() {
+    local dir="$1" marker="$2"
+    while :; do
+        if [ -e "$dir/$marker" ]; then
+            printf '%s\n' "$dir"
+            return 0
+        fi
+        [ -z "$dir" ] || [ "$dir" = "." ] && return 1
+        dir="$(dirname "$dir")"
+        [ "$dir" = "/" ] && return 1
+        dir="${dir%/}"
+    done
+}
+
+# Nearest ancestor strictly below repo root wins for XcodeGen projects (per-app configs), but
+# shared/ code intentionally falls back to the repo-root config.
+config_root_for() {
+    local result
+    result="$(nearest_root "$(dirname "$1")" "$2")" || result="."
+    printf '%s\n' "${result}"
+}
+
+unique_add() {
+    local candidate="$1" existing
+    if [ "${#roots[@]}" -gt 0 ]; then
+        for existing in "${roots[@]}"; do
+            if [ "$existing" = "$candidate" ]; then
+                return 1
+            fi
+        done
+    fi
+    roots+=("$candidate")
+    return 0
+}
+
+# ---- SwiftFormat -----------------------------------------------------------------------------
+if command -v swiftformat >/dev/null 2>&1; then
+    if [ -e .swiftformat ]; then
+        roots=()
+        for file in "${staged[@]}"; do
+            unique_add "$(config_root_for "$file" .swiftformat)" || true
+        done
+
+        fmt_status=0
+        for dir in ${roots[@]:+"${roots[@]}"}; do
+            dir="${dir:-.}"
+            prefix=""
+            [ "$dir" != "." ] && prefix="$dir/"
+            files=()
+            for file in "${staged[@]}"; do
+                case "$file" in
+                    "$prefix"*) files+=("${file#"$prefix"}") ;;
+                esac
+            done
+            [ "${#files[@]}" -eq 0 ] && continue
+            echo "🎨 swiftformat --lint ($dir)"
+            ( cd "$dir" && swiftformat --lint "${files[@]}" ) || fmt_status=1
+        done
+        if [ "$fmt_status" -ne 0 ]; then
+            echo "❌ pre-commit: SwiftFormat findings. Fix with: make format-all (or swiftformat .)"
+            exit 1
+        fi
+    fi
+elif [ "${PRECOMMIT_STRICT:-0}" = "1" ]; then
+    echo "❌ pre-commit: swiftformat not installed (brew install swiftformat)" >&2
+    exit 1
+else
+    echo "⚠️  pre-commit: swiftformat not installed, skipping format check" >&2
+fi
+
+# ---- SwiftLint -------------------------------------------------------------------------------
+if command -v swiftlint >/dev/null 2>&1; then
+    roots=()
+    for file in "${staged[@]}"; do
+        dir="$(nearest_root "$(dirname "$file")" .swiftlint.yml)" || continue
+        unique_add "$dir" || true
+    done
+
+    lint_status=0
+    for dir in ${roots[@]:+"${roots[@]}"}; do
+        [ -z "$dir" ] && continue
+        prefix=""
+        [ "$dir" != "." ] && prefix="$dir/"
+        files=()
+        for file in "${staged[@]}"; do
+            case "$file" in
+                "$prefix"*) files+=("${file#"$prefix"}") ;;
+            esac
+        done
+        [ "${#files[@]}" -eq 0 ] && continue
+        echo "🧹 swiftlint --strict ($dir)"
+        ( cd "$dir" && swiftlint lint --quiet --strict "${files[@]}" ) || lint_status=1
+    done
+    if [ "$lint_status" -ne 0 ]; then
+        echo "❌ pre-commit: SwiftLint findings. Fix or run: make lint-all"
+        exit 1
+    fi
+elif [ "${PRECOMMIT_STRICT:-0}" = "1" ]; then
+    echo "❌ pre-commit: swiftlint not installed (brew install swiftlint)" >&2
+    exit 1
+else
+    echo "⚠️  pre-commit: swiftlint not installed, skipping lint" >&2
+fi
+
+echo "✅ pre-commit: staged Swift files are formatted and lint-clean"

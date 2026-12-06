@@ -1,0 +1,74 @@
+name: Sanitizers
+
+# ThreadSanitizer for shared/AppzKit, kept OUT of ci.yml on purpose: TSan runs are slow and report
+# races that need triage before they can gate anything. Weekly + on-demand + AppzKit-touching PRs
+# give early signal without ever blocking the main CI chain.
+# See docs/adr/ADR-0001-ci-split-and-hardware-tests.md.
+
+on:
+  schedule:
+    # Mondays 06:00 UTC, after the weekend's merges have settled.
+    - cron: "0 6 * * 1"
+  pull_request:
+    paths:
+      - "shared/AppzKit/**"
+      - ".github/workflows/sanitizers.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: sanitizers-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned toolchain — keep in sync with .github/workflows/ci.yml and docs/adr/ADR-0002-toolchain-pinning.md.
+  XCODEGEN_VERSION: "2.49.0"
+  SWIFTLINT_VERSION: "0.65.1"
+  SWIFTFORMAT_VERSION: "0.64.7"
+  CODE_SIGNING_ALLOWED: "NO"
+
+jobs:
+  appzkin-tsan:
+    name: TSan (AppzKit)
+    runs-on: macos-14
+    timeout-minutes: 60
+    # Advisory until the suite is race-clean for two consecutive scheduled runs. Remove this line
+    # (and re-run `make tsan` green locally) to promote TSan to a blocking check.
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select newest installed Xcode
+        run: |
+          # Newest installed Xcode; `sort -V` is optional on older BSD sort, hence the fallback.
+          DEVELOPER_DIR="$(printf '%s\n' /Applications/Xcode*.app/Contents/Developer | sort -V 2>/dev/null | tail -1)"
+          if [ ! -d "$DEVELOPER_DIR" ]; then
+            DEVELOPER_DIR="$(printf '%s\n' /Applications/Xcode*.app/Contents/Developer | tail -1)"
+          fi
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version
+
+      - name: Cache SwiftPM (dependencies)
+        uses: actions/cache@v4
+        with:
+          path: |
+            shared/AppzKit/.build/checkouts
+            shared/AppzKit/.build/repositories
+            ~/.swiftpm/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-spm-tsan-${{ hashFiles('shared/AppzKit/Package.swift', 'shared/AppzKit/Package.resolved') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-spm-
+
+      # Same command as `make tsan`; TSan aborts the run on the first race, so the job fails loudly.
+      - name: swift test --sanitize=thread
+        run: swift test --sanitize=thread --package-path shared/AppzKit
+
+      - name: Upload TSan log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: appzkin-tsan-${{ github.run_attempt }}
+          path: |
+            shared/AppzKit/.build/**/*.log
+          if-no-files-found: ignore
+          retention-days: 7

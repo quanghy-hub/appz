@@ -1,0 +1,213 @@
+name: CI
+
+# CI split — see docs/adr/ADR-0001-ci-split-and-hardware-tests.md for the rationale.
+#
+#   static       swiftformat --lint + swiftlint --strict, no build (~2 min, runs first)
+#   unit         per-module headless failures: AppzKit (SwiftPM) + monitor/translat-z/seek
+#                (unhosted xcodebuild) + tapmouse's CoreChecks binary
+#   integration  tapmouse's full XCTest suite (boots the real app) — advisory until a self-hosted
+#                runner with the required TCC grants exists
+#   → ThreadSanitizer lives in sanitizers.yml, coverage in coverage.yml, so neither can slow the
+#     PR feedback path.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  pull_request:
+  workflow_dispatch:
+
+# One run per ref: a new push supersedes the in-flight run instead of queueing behind it.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned toolchain. Keep in sync with the Makefile defaults (`make doctor` warns on drift)
+  # and docs/adr/ADR-0002-toolchain-pinning.md. Changing a pin here also invalidates the
+  # Homebrew cache key below.
+  XCODEGEN_VERSION: "2.49.0"
+  SWIFTLINT_VERSION: "0.65.1"
+  SWIFTFORMAT_VERSION: "0.64.7"
+  FD_VERSION: "10.5.2"
+  # No signing identities on CI: skip codesigning for every xcodebuild invocation.
+  CODE_SIGNING_ALLOWED: "NO"
+
+jobs:
+  # ---------------------------------------------------------------------------------------------
+  # Fast gate: formatting + lint only, no compilation. Fails the whole workflow early so a style
+  # nit never costs a 40-minute test matrix.
+  # ---------------------------------------------------------------------------------------------
+  static:
+    name: Static (format + lint)
+    runs-on: macos-14
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Homebrew downloads dominate `brew install`; bottles are content-addressed and safe to reuse.
+      - name: Cache Homebrew
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/Homebrew
+            ~/Library/Caches/Homebrew/downloads
+          key: ${{ runner.os }}-${{ runner.arch }}-brew-swiftformat${{ env.SWIFTFORMAT_VERSION }}-swiftlint${{ env.SWIFTLINT_VERSION }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-brew-
+
+      - name: Install pinned tooling
+        run: ./scripts/ci/install-tooling.sh swiftformat swiftlint
+
+      - name: swiftformat --lint + swiftlint --strict
+        run: make lint-all
+
+      - name: Validate workflow YAML
+        run: ruby -ryaml -e 'Dir[".github/workflows/*.yml"].each { |f| YAML.load_file(f); puts "ok #{f}" }'
+
+  # ---------------------------------------------------------------------------------------------
+  # Unit / headless tests. A matrix instead of one serial job: a failing module no longer hides the
+  # other three, and each module caches its own DerivedData.
+  # ---------------------------------------------------------------------------------------------
+  unit:
+    name: Unit (${{ matrix.module }})
+    runs-on: macos-14
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - module: AppzKit
+            command: swift test --package-path shared/AppzKit
+          - module: monitor
+            command: make -C monitor test
+          - module: translat-z
+            command: make -C translat-z test
+          - module: seek
+            command: make -C seek test
+          # tapmouse's UI-free engine checks (sub-second, no app boot) — the full XCTest suite is
+          # the `integration` job below.
+          - module: tapmouse-core
+            command: make -C tapmouse test-fast
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select newest installed Xcode
+        run: |
+          # Newest installed Xcode; `sort -V` is optional on older BSD sort, hence the fallback.
+          DEVELOPER_DIR="$(printf '%s\n' /Applications/Xcode*.app/Contents/Developer | sort -V 2>/dev/null | tail -1)"
+          if [ ! -d "$DEVELOPER_DIR" ]; then
+            DEVELOPER_DIR="$(printf '%s\n' /Applications/Xcode*.app/Contents/Developer | tail -1)"
+          fi
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version
+
+      - name: Cache Homebrew
+        if: matrix.module != 'AppzKit'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/Homebrew
+            ~/Library/Caches/Homebrew/downloads
+          key: ${{ runner.os }}-${{ runner.arch }}-brew-xcodegen${{ env.XCODEGEN_VERSION }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-brew-
+
+      - name: Install pinned XcodeGen
+        if: matrix.module != 'AppzKit'
+        run: ./scripts/ci/install-tooling.sh xcodegen
+
+      # Dependency checkouts only: compiled artifacts are rebuilt, so a stale cache cannot mask a
+      # compile error. Keyed on the manifest pair because Package.resolved appears/disappears.
+      - name: Cache SwiftPM (dependencies)
+        if: matrix.module == 'AppzKit'
+        uses: actions/cache@v4
+        with:
+          path: |
+            shared/AppzKit/.build/checkouts
+            shared/AppzKit/.build/repositories
+            ~/.swiftpm/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-spm-${{ hashFiles('shared/AppzKit/Package.swift', 'shared/AppzKit/Package.resolved') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-spm-
+
+      # Advisory cache: generated projects and the shared spec are folded into the key, so a
+      # project.yml change starts from a clean DerivedData. Bump the `dd-v1` suffix to drop it.
+      - name: Cache DerivedData
+        if: matrix.module != 'AppzKit'
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Developer/Xcode/DerivedData
+          key: ${{ runner.os }}-${{ runner.arch }}-dd-v1-${{ matrix.module }}-${{ hashFiles('**/project.yml', 'shared/Config/**', 'shared/AppzKit/Package.swift', 'shared/AppzKit/Package.resolved') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-dd-v1-${{ matrix.module }}-
+
+      # Seek ships its own fd binary; the ~6 MB universal build is reproducible from the pinned
+      # manifest but intentionally not committed. Vendor it before any seek build/test.
+      - name: Vendor bundled fd (seek)
+        if: matrix.module == 'seek'
+        run: |
+          VERSION="$(plutil -extract version raw -o - seek/Resources/fd-manifest.json)"
+          seek/scripts/vendor-fd.sh "$VERSION"
+
+      - name: ${{ matrix.command }}
+        run: ${{ matrix.command }}
+
+  # ---------------------------------------------------------------------------------------------
+  # tapmouse's full XCTest suite (TapMouseCoreTests + TapMouseAppTests). TapMouseAppTests boots the
+  # real app and drives the CGEventTap / AXIsProcessTrusted path, so it needs a macOS host where
+  # Accessibility and Input Monitoring are already granted to the test runner process, plus a real
+  # HID/window server session. GitHub-hosted VMs cannot persist those TCC grants between runs, so
+  # this job is ADVISORY (continue-on-error) and must not be a required check yet.
+  #
+  # TO MAKE IT REQUIRED: register a self-hosted macOS runner with the labels
+  # [self-hosted, macos, appz-hw] on a machine where `tccutil` grants (or a signed test host) are
+  # provisioned, then (1) set `runs-on: [self-hosted, macos, appz-hw]` below and (2) delete the
+  # `continue-on-error: true` line. Track the flake rate in the job history before promoting it.
+  # ---------------------------------------------------------------------------------------------
+  integration:
+    name: Integration (tapmouse full XCTest)
+    runs-on: macos-14
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select newest installed Xcode
+        run: |
+          # Newest installed Xcode; `sort -V` is optional on older BSD sort, hence the fallback.
+          DEVELOPER_DIR="$(printf '%s\n' /Applications/Xcode*.app/Contents/Developer | sort -V 2>/dev/null | tail -1)"
+          if [ ! -d "$DEVELOPER_DIR" ]; then
+            DEVELOPER_DIR="$(printf '%s\n' /Applications/Xcode*.app/Contents/Developer | tail -1)"
+          fi
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version
+
+      - name: Cache Homebrew
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/Homebrew
+            ~/Library/Caches/Homebrew/downloads
+          key: ${{ runner.os }}-${{ runner.arch }}-brew-xcodegen${{ env.XCODEGEN_VERSION }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-brew-
+
+      - name: Install pinned XcodeGen
+        run: ./scripts/ci/install-tooling.sh xcodegen
+
+      - name: Cache DerivedData
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Developer/Xcode/DerivedData
+          key: ${{ runner.os }}-${{ runner.arch }}-dd-v1-tapmouse-${{ hashFiles('tapmouse/project.yml', 'shared/Config/**', 'shared/AppzKit/Package.swift') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-dd-v1-tapmouse-
+
+      - name: make -C tapmouse test
+        run: make -C tapmouse test

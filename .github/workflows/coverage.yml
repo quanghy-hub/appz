@@ -1,0 +1,88 @@
+name: Coverage
+
+# Coverage collection, deliberately off the PR path: it is the slowest job in the repo and there is
+# no threshold gate yet (see docs/adr/ADR-0001-ci-split-and-hardware-tests.md). Runs on main, nightly
+# and on demand; artifacts are kept so a trend can be reviewed before any threshold is enforced.
+# Local equivalent: `make coverage-all` (artifacts land in .build/coverage/).
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned toolchain — keep in sync with .github/workflows/ci.yml and docs/adr/ADR-0002-toolchain-pinning.md.
+  XCODEGEN_VERSION: "2.49.0"
+  SWIFTLINT_VERSION: "0.65.1"
+  SWIFTFORMAT_VERSION: "0.64.7"
+  CODE_SIGNING_ALLOWED: "NO"
+
+jobs:
+  module:
+    name: Coverage (${{ matrix.module }})
+    runs-on: macos-14
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [AppzKit, monitor, seek, translat-z, tapmouse]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select newest installed Xcode
+        run: |
+          # Newest installed Xcode; `sort -V` is optional on older BSD sort, hence the fallback.
+          DEVELOPER_DIR="$(printf '%s\n' /Applications/Xcode*.app/Contents/Developer | sort -V 2>/dev/null | tail -1)"
+          if [ ! -d "$DEVELOPER_DIR" ]; then
+            DEVELOPER_DIR="$(printf '%s\n' /Applications/Xcode*.app/Contents/Developer | tail -1)"
+          fi
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version
+
+      - name: Cache Homebrew
+        if: matrix.module != 'AppzKit'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/Homebrew
+            ~/Library/Caches/Homebrew/downloads
+          key: ${{ runner.os }}-${{ runner.arch }}-brew-xcodegen${{ env.XCODEGEN_VERSION }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-brew-
+
+      - name: Install pinned XcodeGen
+        if: matrix.module != 'AppzKit'
+        run: ./scripts/ci/install-tooling.sh xcodegen
+
+      - name: Cache SwiftPM (dependencies)
+        if: matrix.module == 'AppzKit'
+        uses: actions/cache@v4
+        with:
+          path: |
+            shared/AppzKit/.build/checkouts
+            shared/AppzKit/.build/repositories
+            ~/.swiftpm/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-spm-${{ hashFiles('shared/AppzKit/Package.swift', 'shared/AppzKit/Package.resolved') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-spm-
+
+      # One module per job: produces `.build/coverage/<module>-<scheme>.xcresult` (apps) or
+      # SwiftPM's codecov bundle + default.profdata (AppzKit), plus text xccov reports.
+      - name: Collect coverage
+        run: ./scripts/coverage-all.sh ${{ matrix.module }}
+
+      - name: Upload coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.module }}-${{ github.run_attempt }}
+          path: .build/coverage/
+          if-no-files-found: warn
+          retention-days: 14

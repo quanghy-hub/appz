@@ -12,10 +12,17 @@ xcuserdata/
 *.ipa
 *.dSYM.zip
 *.dSYM
+*.xcresult
+
+# Coverage output (make coverage-all, llvm/TSan instrumentation)
+.build/coverage/
+*.profraw
+*.profdata
 
 # Swift Package Manager
 .build/
 .swiftpm
+.swiftpm/xcode/
 
 # System & OS
 .DS_Store
@@ -26,6 +33,8 @@ Icon
 # Dev tools & Caches
 .claude/
 .ruff_cache/
+.codebase-memory/
+.swiftlintcache
 
 # Orca Worktrees
 .worktrees/
