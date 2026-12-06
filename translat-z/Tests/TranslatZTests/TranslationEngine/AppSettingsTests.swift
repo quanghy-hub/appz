@@ -1,5 +1,6 @@
 import AppKit
 import AppzHotKey
+import AppzTranslation
 import XCTest
 
 final class MockLaunchAtLoginController: LaunchAtLoginControlling, @unchecked Sendable {

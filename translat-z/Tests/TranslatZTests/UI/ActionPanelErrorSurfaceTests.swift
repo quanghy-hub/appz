@@ -1,4 +1,5 @@
 import AppKit
+import AppzTranslation
 import XCTest
 
 /// The action panel must never swallow a failure: every non-cancellation error maps to

@@ -1,4 +1,5 @@
 import AppzHub
+import AppzTranslation
 import AppzUI
 import SwiftUI
 

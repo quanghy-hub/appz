@@ -47,6 +47,8 @@ targets:
         product: AppzHub
       - package: AppzKit
         product: AppzClipboard
+      - package: AppzKit
+        product: AppzTranslation
 
   TranslatZTests:
     type: bundle.unit-test
@@ -77,6 +79,8 @@ targets:
         product: AppzHub
       - package: AppzKit
         product: AppzClipboard
+      - package: AppzKit
+        product: AppzTranslation
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.best.TranslatZTests

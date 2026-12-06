@@ -1,4 +1,5 @@
 import AppKit
+import AppzTranslation
 import XCTest
 
 // MARK: - Helpers

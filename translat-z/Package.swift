@@ -22,7 +22,8 @@ let package = Package(
                 .product(name: "AppzUI", package: "AppzKit"),
                 .product(name: "AppzHotKey", package: "AppzKit"),
                 .product(name: "AppzHub", package: "AppzKit"),
-                .product(name: "AppzClipboard", package: "AppzKit")
+                .product(name: "AppzClipboard", package: "AppzKit"),
+                .product(name: "AppzTranslation", package: "AppzKit")
             ],
             exclude: [
                 "Info.plist"

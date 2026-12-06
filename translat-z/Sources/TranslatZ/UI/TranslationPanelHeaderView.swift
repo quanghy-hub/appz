@@ -1,3 +1,4 @@
+import AppzTranslation
 import SwiftUI
 
 struct TranslationPanelHeaderView: View {

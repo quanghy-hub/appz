@@ -1,3 +1,4 @@
+import AppzTranslation
 import Foundation
 
 struct TranslationManagerSettings {

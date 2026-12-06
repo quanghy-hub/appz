@@ -1,5 +1,6 @@
 import AppKit
 import AppzClipboard
+import AppzTranslation
 import XCTest
 
 // MARK: - PanelWindowManagerClipboardHistoryTests

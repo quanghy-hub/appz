@@ -1,4 +1,5 @@
 import AppzHotKey
+import AppzTranslation
 import Combine
 import Foundation
 

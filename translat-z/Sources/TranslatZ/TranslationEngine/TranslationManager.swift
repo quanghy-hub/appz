@@ -1,5 +1,6 @@
 import ApplicationServices
 import AppzPermissions
+import AppzTranslation
 import Combine
 import Foundation
 
