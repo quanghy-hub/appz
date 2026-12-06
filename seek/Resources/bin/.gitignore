@@ -1,0 +1,7 @@
+# Vendored `fd` binary (Resources/bin/fd) is fetched by scripts/vendor-fd.sh.
+#
+# The ~6 MB universal binary is intentionally not committed (manifest + licence are, and
+# the vendor script reproduces it byte-for-byte). CI runs `scripts/vendor-fd.sh 10.5.2`
+# before building; see README.md ("Bundled fd").
+*
+!.gitignore

@@ -7,6 +7,10 @@ struct FolderScanResult {
     var entries: [FolderEntry]
     var truncated: Bool
     var unreadableRoots: [URL]
+    /// Set when the scan did not complete (timeout, crash, cancellation); the UI shows it.
+    var failure: FolderScanFailure?
+    /// Bounded stderr text from the fd child, kept for diagnostics.
+    var diagnostics: String?
 }
 
 enum FolderIndexer {
@@ -23,7 +27,8 @@ enum FolderIndexer {
         maxDepth: Int = 8,
         maxEntries: Int = 60000,
         excludedNames: Set<String> = FolderIndexer.defaultExcludedNames,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        isCancelled: () -> Bool = { Task.isCancelled }
     ) -> FolderScanResult {
         var seen: Set<String> = []
         var entries: [FolderEntry] = []
@@ -54,8 +59,14 @@ enum FolderIndexer {
             return true
         }
 
+        var cancelled = false
+
         func walk(_ url: URL, depth: Int) {
-            guard depth > 0, !truncated else { return }
+            guard depth > 0, !truncated, !cancelled else { return }
+            if isCancelled() {
+                cancelled = true
+                return
+            }
             let children: [URL]
             do {
                 children = try fileManager.contentsOfDirectory(
@@ -68,7 +79,11 @@ enum FolderIndexer {
             } catch { return }
 
             for child in children {
-                guard !truncated else { return }
+                guard !truncated, !cancelled else { return }
+                if isCancelled() {
+                    cancelled = true
+                    return
+                }
                 let name = child.lastPathComponent
                 if name.hasPrefix(".") {
                     continue
@@ -89,7 +104,11 @@ enum FolderIndexer {
         }
 
         for root in roots {
-            guard !truncated else { break }
+            guard !truncated, !cancelled else { break }
+            if isCancelled() {
+                cancelled = true
+                break
+            }
             var isDirectory: ObjCBool = false
             guard fileManager.fileExists(atPath: root.path, isDirectory: &isDirectory),
                   isDirectory.boolValue else { continue }
@@ -117,6 +136,12 @@ enum FolderIndexer {
             }
             return $0.url.path < $1.url.path
         }
-        return FolderScanResult(entries: entries, truncated: truncated, unreadableRoots: unreadableRoots)
+        return FolderScanResult(
+            entries: entries,
+            truncated: truncated || cancelled,
+            unreadableRoots: unreadableRoots,
+            failure: cancelled ? .cancelled : nil,
+            diagnostics: nil
+        )
     }
 }

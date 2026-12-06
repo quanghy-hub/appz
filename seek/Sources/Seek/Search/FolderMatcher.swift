@@ -9,6 +9,18 @@ enum FolderMatcher {
     private struct Scored {
         let entry: FolderEntry
         let score: Int
+        /// Precomputed once per candidate: `entry.url.path` is read inside the comparator
+        /// (twice per comparison) and `localizedCaseInsensitiveCompare` needs the string.
+        let path: String
+        let pathLength: Int
+
+        init(entry: FolderEntry, score: Int) {
+            let path = entry.url.path
+            self.entry = entry
+            self.score = score
+            self.path = path
+            pathLength = path.count
+        }
     }
 
     /// Rank `entries` against `query`.
@@ -118,12 +130,11 @@ enum FolderMatcher {
         if lhs.entry.isDirectory != rhs.entry.isDirectory {
             return lhs.entry.isDirectory
         }
-        let lp = lhs.entry.url.path
-        let rp = rhs.entry.url.path
-        if lp.count != rp.count {
-            return lp.count < rp.count
+        if lhs.pathLength != rhs.pathLength {
+            return lhs.pathLength < rhs.pathLength
         }
-        return lp.localizedCaseInsensitiveCompare(rp) == .orderedAscending
+        guard lhs.path != rhs.path else { return false }
+        return lhs.path.localizedCaseInsensitiveCompare(rhs.path) == .orderedAscending
     }
 
     // MARK: - Private scoring (mirrors AppMatcher's tiers exactly)

@@ -94,7 +94,10 @@ struct SearchViewModelBrowsingTests {
         #expect(loaded)
 
         vm.query = "saf"
-        #expect(vm.results.map(\.name) == ["Safari"])
+        let ranked = await TestHelpers.eventually(timeout: 2.0) {
+            await MainActor.run { vm.results.map(\.name) == ["Safari"] }
+        }
+        #expect(ranked, "app ranking publishes off the main actor")
     }
 
     @Test func resetClearsQueryAndShowsRunning() throws {
@@ -141,7 +144,10 @@ struct SearchViewModelSelectionTests {
         #expect(loaded)
 
         vm.query = "s"
-        guard !vm.results.isEmpty else { return }
+        let ranked = await TestHelpers.eventually(timeout: 2.0) {
+            await MainActor.run { vm.results.count > 1 }
+        }
+        #expect(ranked)
 
         let last = vm.results.count - 1
         for _ in 0 ..< last {
@@ -171,10 +177,12 @@ struct SearchViewModelSelectionTests {
         #expect(loaded)
 
         vm.query = "s"
-        if vm.results.count > 1 {
-            vm.moveSelection(by: 1)
-            #expect(vm.selectedIndex == 1)
+        let ranked = await TestHelpers.eventually(timeout: 2.0) {
+            await MainActor.run { vm.results.count > 1 }
         }
+        #expect(ranked)
+        vm.moveSelection(by: 1)
+        #expect(vm.selectedIndex == 1)
         vm.query = "x"
         #expect(vm.selectedIndex == 0)
     }
@@ -210,7 +218,10 @@ struct SearchViewModelLaunchTests {
         #expect(loaded)
 
         vm.query = "xcode"
-        #expect(!vm.results.isEmpty)
+        let ranked = await TestHelpers.eventually(timeout: 2.0) {
+            await MainActor.run { !vm.results.isEmpty }
+        }
+        #expect(ranked)
         vm.selectedIndex = 0
         vm.launchSelected()
 

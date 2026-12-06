@@ -1,5 +1,6 @@
 import AppKit
 import AppzHotKey
+import AppzHub
 import AppzPermissions
 import AppzUI
 import SwiftUI
@@ -147,6 +148,13 @@ struct SettingsView: View {
                     }
                 }
             }
+
+            AppzAboutCard(
+                metadata: AppMetadata.current(),
+                owner: "quanghy-hub",
+                repo: "appz",
+                tagPrefix: "seek-"
+            )
         }
         .padding(20)
         .frame(width: 480)

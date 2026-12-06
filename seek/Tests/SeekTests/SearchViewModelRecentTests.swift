@@ -202,7 +202,10 @@ struct SearchViewModelRecentAppsTests {
         #expect(loaded)
 
         vm.query = "productivity"
-        #expect(vm.results.count == 20)
+        let ranked = await TestHelpers.eventually(timeout: 2.0) {
+            await MainActor.run { vm.results.count == 20 }
+        }
+        #expect(ranked)
         #expect(vm.results.count > 8)
     }
 }
@@ -372,7 +375,10 @@ struct SearchViewModelRecentFoldersTests {
         #expect(loaded)
 
         vm.query = "productivity"
-        #expect(vm.results.count == 20)
+        let ranked = await TestHelpers.eventually(timeout: 2.0) {
+            await MainActor.run { vm.results.count == 20 }
+        }
+        #expect(ranked)
         #expect(vm.results.count > 8)
     }
 

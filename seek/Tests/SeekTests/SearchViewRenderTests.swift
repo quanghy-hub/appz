@@ -1,5 +1,4 @@
 import AppKit
-@testable import Seek
 import SwiftUI
 import Testing
 import Vision
@@ -29,6 +28,26 @@ struct SearchViewRenderTests {
         request.recognitionLevel = .fast
         try VNImageRequestHandler(cgImage: image).perform([request])
         return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+    }
+
+    /// Polls the rendered text until `predicate` holds. Vision OCR of a live view is not
+    /// instant, so a fixed sleep is either too short (flaky) or needlessly slow.
+    private func waitForRenderedText(
+        of view: NSView,
+        timeout: TimeInterval = 5,
+        until predicate: ([String]) -> Bool
+    ) throws -> [String] {
+        let deadline = Date().addingTimeInterval(timeout)
+        var last: [String] = []
+        while Date() < deadline {
+            view.displayIfNeeded()
+            last = try renderedText(of: view)
+            if predicate(last) {
+                return last
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05)) // sub-allow fixed sleep: pump the run loop between UI render polls
+        }
+        return last
     }
 
     @Test func typedQueryReplacesRowWhenCountStaysTheSame() async throws {
@@ -62,16 +81,24 @@ struct SearchViewRenderTests {
         )
         viewModel.refreshIndex(force: true)
         panel.makeKeyAndOrderFront(nil)
-        try await Task.sleep(for: .milliseconds(400))
-        #expect(viewModel.results.map(\.name) == ["Finder"])
+
+        let browsing = await TestHelpers.eventually(timeout: 3.0) {
+            await MainActor.run { viewModel.results.map(\.name) == ["Finder"] }
+        }
+        #expect(browsing)
 
         let content = try #require(panel.contentView)
         let field = try #require(textView(in: content))
-        field.insertText("xcode", replacementRange: NSRange(location: NSNotFound, length: 0))
-        try await Task.sleep(for: .milliseconds(400))
-        #expect(viewModel.results.map(\.name) == ["Xcode"])
+        let focused = TestHelpers.waitUntil(timeout: 3.0) { field.window?.firstResponder === field }
+        #expect(focused, "the search text view should own the keyboard focus")
 
-        let shown = try renderedText(of: content)
+        field.insertText("xcode", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let typed = await TestHelpers.eventually(timeout: 3.0) {
+            await MainActor.run { viewModel.results.map(\.name) == ["Xcode"] }
+        }
+        #expect(typed)
+
+        let shown = try waitForRenderedText(of: content) { $0.contains("Xcode") }
         #expect(shown.contains("Xcode"), "rendered: \(shown)")
         #expect(!shown.contains("Finder"), "rendered: \(shown)")
     }

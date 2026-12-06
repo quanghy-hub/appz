@@ -51,6 +51,8 @@ final class SearchPanelController {
     func show() {
         isDismissing = false
         viewModel.reset()
+        // A panel opened after a pause must see apps installed in the meantime.
+        viewModel.invalidateAppRefreshCooldown()
         viewModel.refreshIndex()
 
         let visible = PanelFrameClamping.visibleFrame(near: NSEvent.mouseLocation)
@@ -88,8 +90,22 @@ final class SearchPanelController {
         reassertTask?.cancel()
         reassertTask = nil
         removeKeyMonitor()
+        // Stop any in-flight fd scan (and its child process) once the panel is gone.
+        viewModel.cancelScans()
         viewModel.reset()
         inputGuard.release()
+    }
+
+    /// Restores the input source and stops background work before the process exits.
+    func shutdown() {
+        reassertTask?.cancel()
+        reassertTask = nil
+        removeKeyMonitor()
+        viewModel.cancelScans()
+        inputGuard.release()
+        if panel.isVisible {
+            panel.dismiss()
+        }
     }
 
     private func scheduleInputSourceReassert() {

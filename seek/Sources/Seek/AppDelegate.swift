@@ -1,10 +1,11 @@
 import AppKit
 import AppzHotKey
+import AppzUI
 import Combine
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var statusItem: NSStatusItem?
+    private var statusItem: AppzStatusItem?
     private let settings = SeekSettings()
     private let permissionManager = PermissionManager.shared
     private lazy var smartPasteController = SmartPasteController(permissionManager: permissionManager)
@@ -17,7 +18,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settings.folderRoots.map { URL(fileURLWithPath: $0, isDirectory: true) }
         }
     )
-    private lazy var panelController = SearchPanelController(viewModel: viewModel)
+    private var panelControllerStorage: SearchPanelController?
+    private var panelController: SearchPanelController {
+        if let panelControllerStorage {
+            return panelControllerStorage
+        }
+        let controller = SearchPanelController(viewModel: viewModel)
+        panelControllerStorage = controller
+        return controller
+    }
+
     private lazy var hotKeyController = SeekHotKeyController { [weak self] in self?.panelController.toggle() }
     private lazy var settingsWindowController = SettingsWindowController(
         settings: settings,
@@ -48,12 +58,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Restores the keyboard input source and stops any fd child process when Seek quits
+    /// (menu, ⌘Q or any orderly termination), instead of leaving the user on the ABC layout.
+    func applicationWillTerminate(_: Notification) {
+        panelControllerStorage?.shutdown()
+        panelControllerStorage = nil
+    }
+
     private func setUpStatusItem() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "Seek")
-        image?.isTemplate = true
-        item.button?.image = image
-        item.menu = makeMenu()
+        let item = AppzStatusItem()
+        item.setSymbol("magnifyingglass", accessibilityDescription: "Seek")
+        item.setMenu(makeMenu())
         statusItem = item
     }
 

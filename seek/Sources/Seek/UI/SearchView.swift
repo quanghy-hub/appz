@@ -52,7 +52,7 @@ struct SearchView: View {
                                     }
                                     .onHover {
                                         if $0 {
-                                            viewModel.selectedIndex = index
+                                            viewModel.hoverSelect(index)
                                         }
                                     }
                                 }
@@ -68,7 +68,7 @@ struct SearchView: View {
                                     .onTapGesture { viewModel.launch(entry) }
                                     .onHover {
                                         if $0 {
-                                            viewModel.selectedIndex = index
+                                            viewModel.hoverSelect(index)
                                         }
                                     }
                                 }
@@ -80,6 +80,10 @@ struct SearchView: View {
                     // Rows are identified by the result's own id (ForEach). Keying them by
                     // index made SwiftUI keep the old row when the match count did not change.
                     .onChange(of: viewModel.selectedIndex) { _, newIndex in
+                        // A hover-driven selection must not scroll the list under the cursor.
+                        if viewModel.hoveredIndex == newIndex {
+                            return
+                        }
                         if let id = rowID(at: newIndex) {
                             proxy.scrollTo(id)
                         }
@@ -115,7 +119,10 @@ struct SearchView: View {
     }
 
     private var footerText: String {
-        viewModel.isFolderMode
+        if viewModel.isFolderMode, let status = viewModel.folderScanStatus {
+            return "\(status) · ⏎ mở thư mục · ⌘C chép đường dẫn"
+        }
+        return viewModel.isFolderMode
             ? "⏎ mở thư mục · ⌘C chép đường dẫn · ⌘⇧C chép lệnh cd"
             : "⏎ mở · ⌘⏎ hiện trong Finder"
     }
@@ -221,9 +228,7 @@ private struct FolderRow: View {
     }
 
     private var icon: NSImage {
-        let image = NSWorkspace.shared.icon(forFile: folder.url.path)
-        image.size = NSSize(width: 28, height: 28)
-        return image
+        FolderIconCache.icon(forPath: folder.url.path)
     }
 
     private var displayPath: String {

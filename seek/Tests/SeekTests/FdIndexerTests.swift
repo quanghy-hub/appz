@@ -33,10 +33,45 @@ struct FdIndexerTests {
             #expect(args.contains(glob))
         }
 
-        // Ends with "." followed by root paths in order
-        let expectedSuffix = ["."] + roots.map(\.path)
+        // Ends with ".", a "--" guard, then the root paths in order
+        let expectedSuffix = [".", "--"] + roots.map(\.path)
         let actualSuffix = Array(args.suffix(expectedSuffix.count))
         #expect(actualSuffix == expectedSuffix)
+    }
+
+    @Test func rootsAreDedupedThroughSymlinks() {
+        // /tmp is a symlink to /private/tmp on macOS.
+        let resolvedTmp = URL(fileURLWithPath: "/tmp").resolvingSymlinksInPath()
+        let roots = [
+            URL(fileURLWithPath: "/tmp", isDirectory: true),
+            URL(fileURLWithPath: resolvedTmp.path, isDirectory: true),
+            URL(fileURLWithPath: "/tmp", isDirectory: true)
+        ]
+        let normalized = FdIndexer.normalizedRoots(roots)
+        #expect(normalized.count == 1, "symlinked duplicates must collapse: \(normalized.map(\.path))")
+        #expect(normalized.first?.path == resolvedTmp.path)
+
+        // Distinct roots survive.
+        let two = FdIndexer.normalizedRoots([
+            URL(fileURLWithPath: "/tmp"),
+            URL(fileURLWithPath: "/Users")
+        ])
+        #expect(two.count == 2)
+    }
+
+    /// A root that starts with "-" must reach fd after the `--` separator.
+    @Test func dashRootFollowsSeparator() {
+        let args = FdIndexer.arguments(
+            roots: [URL(fileURLWithPath: "-/weird")],
+            maxDepth: 2,
+            maxResults: 5,
+            excludedNames: []
+        )
+        let separatorIndex = args.firstIndex(of: "--")
+        #expect(separatorIndex != nil)
+        if let separatorIndex {
+            #expect(args[separatorIndex + 1] == URL(fileURLWithPath: "-/weird").path)
+        }
     }
 
     @Test func parseNULSeparatedSample() throws {
@@ -128,29 +163,58 @@ struct FdIndexerTests {
         let root = URL(fileURLWithPath: NSTemporaryDirectory())
         let fakeExec = URL(fileURLWithPath: "/bin/echo")
 
-        // Returns nil when executable is nil
+        // Returns nil only when fd itself is unavailable (the caller may then use the DFS).
         let nilExecResult = FdIndexer.scan(roots: [root], executable: nil)
         #expect(nilExecResult == nil)
 
-        // Returns nil when injected run throws
+        // Any other failure is reported instead of silently falling back to the DFS.
         struct MockError: Error {}
         let throwingResult = FdIndexer.scan(
             roots: [root],
             executable: fakeExec,
-            run: { _, _ in throw MockError() }
+            run: { _, _, _ in throw MockError() }
         )
-        #expect(throwingResult == nil)
+        #expect(throwingResult != nil)
+        #expect(throwingResult?.failure != nil)
+        // Only the (existing) root entry is present: no partial records, but no silent
+        // `nil` either, so the caller will not fall back to the slow DFS.
+        #expect(throwingResult?.entries.count == 1)
+
+        // A timeout keeps the partial records that were already streamed.
+        let partial = FdIndexer.scan(
+            roots: [root],
+            executable: fakeExec,
+            run: { _, _, _ in
+                FdRunOutput(records: ["\(root.path)/partial.txt"], truncated: false, failure: .timedOut)
+            }
+        )
+        #expect(partial?.failure == .timedOut)
+        #expect(partial?.entries.contains { $0.name == "partial.txt" } == true)
 
         // Uses injected run's output otherwise
-        let sample = "\(root.path)/item.txt\0"
-        let data = Data(sample.utf8)
+        let sample = ["\(root.path)/item.txt"]
         let successResult = FdIndexer.scan(
             roots: [root],
             executable: fakeExec,
-            run: { _, _ in data }
+            run: { _, _, _ in FdRunOutput(records: sample) }
         )
         #expect(successResult != nil)
+        #expect(successResult?.failure == nil)
         #expect(successResult?.entries.contains { $0.name == "item.txt" } == true)
+    }
+
+    @Test func cappedRunMarksResultTruncated() {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory())
+        let result = FdIndexer.result(
+            records: [
+                "\(root.path)/a/", "\(root.path)/b/", "\(root.path)/c/"
+            ],
+            roots: [root],
+            maxEntries: 2,
+            truncated: false
+        )
+        #expect(result.truncated)
+        #expect(result.entries.count == 2)
     }
 
     @Test func integrationWithFdBinary() throws {

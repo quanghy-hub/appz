@@ -9,10 +9,20 @@ targets:
       - AppzApp
     type: application
     platform: macOS
-    deploymentTarget: "14.0"
+    deploymentTarget: "14.4"
     sources:
       - path: Sources/Seek
         name: Seek
+        excludes:
+          - Resources/PrivacyInfo.xcprivacy
+      - path: Sources/Seek/Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      # Only the third-party notices ship as resources: Resources/bin/fd is embedded as an
+      # auxiliary executable by the "Embed fd" step below, not copied as a resource.
+      - path: Resources/ThirdPartyNotices
+        name: ThirdPartyNotices
+        type: folder
+        buildPhase: resources
     info:
       path: Sources/Seek/Info.plist
       properties:
@@ -33,37 +43,76 @@ targets:
         product: AppzHotKey
       - package: AppzKit
         product: AppzPermissions
+      - package: AppzKit
+        product: AppzHub
     postBuildScripts:
       - name: Embed fd
+        # Always run: the earlier version of this step was skipped when an fd from a previous
+        # build was still in place, so a missing binary could slip through unnoticed.
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          # Always present (committed). Resources/bin/fd is fetched by scripts/vendor-fd.sh and is
+          # intentionally not committed: CI vendors it before building, so its absence must reach
+          # the script's own message instead of an "input file not found" error (SEEK_SKIP_FD_EMBED=1
+          # must stay usable too).
+          - $(SRCROOT)/Resources/fd-manifest.json
+          - $(SRCROOT)/scripts/vendor-fd.sh
         script: |
-          set -e
-          FD_SRC=""
-          if [ -x "/opt/homebrew/bin/fd" ]; then
-            FD_SRC="/opt/homebrew/bin/fd"
-          elif [ -x "/usr/local/bin/fd" ]; then
-            FD_SRC="/usr/local/bin/fd"
-          fi
+          set -euo pipefail
+          # fd is vendored, not installed: scripts/vendor-fd.sh writes Resources/bin/fd from the
+          # pinned upstream release and Resources/fd-manifest.json records its checksums.
+          #
+          # A build without the binary is a packaging error (Seek never falls back to a
+          # Homebrew/PATH fd at runtime), so it fails here with the exact command to run.
+          # SEEK_SKIP_FD_EMBED=1 is the explicit local-dev opt-out (folder search then uses the
+          # slow in-process scan); releases must never set it.
+          VENDOR="${SRCROOT}/scripts/vendor-fd.sh"
+          BIN="${SRCROOT}/Resources/bin/fd"
 
-          if [ -z "$FD_SRC" ]; then
-            echo "warning: fd not found at /opt/homebrew/bin/fd or /usr/local/bin/fd; skipping embed"
+          if [ "${SEEK_SKIP_FD_EMBED:-}" = "1" ]; then
+            echo "note: SEEK_SKIP_FD_EMBED=1 — skipping the fd embed step (dev build, no bundled fd)"
             exit 0
           fi
 
+          if [ ! -x "$VENDOR" ]; then
+            echo "error: packaging script missing or not executable: $VENDOR"
+            exit 1
+          fi
+
+          VERSION="$(plutil -extract version raw -o - "${SRCROOT}/Resources/fd-manifest.json" 2>/dev/null || true)"
+          if [ ! -f "$BIN" ]; then
+            echo "error: bundled fd is missing: ${BIN}"
+            echo "error: Seek ships its own fd and never falls back to a Homebrew fd."
+            echo "error: fetch the pinned release with 'scripts/vendor-fd.sh ${VERSION:-<version>}' and rebuild."
+            exit 1
+          fi
+
+          # Version + per-slice + universal SHA256 must match the manifest before it is embedded.
+          "$VENDOR" --verify
+
           DEST="${TARGET_BUILD_DIR}/${EXECUTABLE_FOLDER_PATH}/fd"
           mkdir -p "$(dirname "$DEST")"
-          cp -L "$FD_SRC" "$DEST"
-          chmod 755 "$DEST"
+          install -m 755 "$BIN" "$DEST"
 
           if [ "${CODE_SIGNING_ALLOWED}" = "YES" ]; then
-            codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$DEST"
+            # The app uses the hardened runtime, so the nested binary must be signed (with the
+            # same identity/options) before Xcode seals the bundle.
+            IDENTITY="${EXPANDED_CODE_SIGN_IDENTITY:--}"
+            if [ -n "$IDENTITY" ] && [ "$IDENTITY" != "-" ]; then
+              codesign --force --options runtime --sign "$IDENTITY" "$DEST"
+            else
+              codesign --force --sign - "$DEST"
+            fi
           fi
+
+          echo "note: embedded fd ${VERSION} ($(/usr/bin/lipo -archs "$DEST")) into $(basename "$DEST")"
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)/fd
 
   SeekTests:
     type: bundle.unit-test
     platform: macOS
-    deploymentTarget: "14.0"
+    deploymentTarget: "14.4"
     # Unhosted: the app sources are compiled into the bundle, so tests never launch (or touch the data of) the real app.
     sources:
       - path: Tests/SeekTests
@@ -73,7 +122,6 @@ targets:
         excludes:
           - Main.swift
           - Info.plist
-          - Seek.entitlements
           - Assets.xcassets
     dependencies:
       - package: AppzKit
@@ -84,6 +132,8 @@ targets:
         product: AppzHotKey
       - package: AppzKit
         product: AppzPermissions
+      - package: AppzKit
+        product: AppzHub
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.best.SeekTests
