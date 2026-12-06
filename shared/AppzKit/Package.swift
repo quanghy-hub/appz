@@ -6,7 +6,7 @@ import PackageDescription
 let package = Package(
     name: "AppzKit",
     platforms: [
-        .macOS(.v14)
+        .macOS("14.4")
     ],
     products: [
         .library(
@@ -28,6 +28,21 @@ let package = Package(
             name: "AppzHotKey",
             type: .static,
             targets: ["AppzHotKey"]
+        ),
+        .library(
+            name: "AppzHub",
+            type: .static,
+            targets: ["AppzHub"]
+        ),
+        .library(
+            name: "AppzClipboard",
+            type: .static,
+            targets: ["AppzClipboard"]
+        ),
+        .library(
+            name: "AppzPasteboard",
+            type: .static,
+            targets: ["AppzPasteboard"]
         )
     ],
     dependencies: [],
@@ -42,11 +57,23 @@ let package = Package(
         ),
         .target(
             name: "AppzUI",
-            dependencies: ["AppzFoundation"]
+            dependencies: []
         ),
         .target(
             name: "AppzHotKey",
-            dependencies: ["AppzFoundation", "AppzUI"]
+            dependencies: ["AppzUI"]
+        ),
+        .target(
+            name: "AppzHub",
+            dependencies: ["AppzUI", "AppzFoundation"]
+        ),
+        .target(
+            name: "AppzClipboard",
+            dependencies: []
+        ),
+        .target(
+            name: "AppzPasteboard",
+            dependencies: []
         ),
         .testTarget(
             name: "AppzFoundationTests",
@@ -63,6 +90,14 @@ let package = Package(
         .testTarget(
             name: "AppzHotKeyTests",
             dependencies: ["AppzHotKey", "AppzFoundation"]
+        ),
+        .testTarget(
+            name: "AppzHubTests",
+            dependencies: ["AppzHub"]
+        ),
+        .testTarget(
+            name: "AppzPasteboardTests",
+            dependencies: ["AppzPasteboard"]
         )
     ],
     swiftLanguageModes: [.v6]

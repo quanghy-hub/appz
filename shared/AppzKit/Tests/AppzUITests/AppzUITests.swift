@@ -318,3 +318,108 @@ struct AppzUITests {
         #expect(frame.height == size.height)
     }
 }
+
+// MARK: - CapsuleSlider degenerate inputs
+
+@Suite("CapsuleSlider geometry")
+struct CapsuleSliderGeometryTests {
+    @Test
+    func fillFractionHandlesCollapsedRange() {
+        // upper == lower: trước đây chia cho 0 -> NaN -> thanh trượt vô hình.
+        let collapsed = 2.0 ... 2.0
+        #expect(CapsuleSlider.fillFraction(value: 2, range: collapsed) == 0)
+        #expect(CapsuleSlider.fillFraction(value: 5, range: collapsed) == 0)
+        #expect(!CapsuleSlider.fillFraction(value: 2, range: collapsed).isNaN)
+    }
+
+    @Test
+    func fillFractionClampsAndIgnoresNaN() {
+        #expect(CapsuleSlider.fillFraction(value: 0, range: 0 ... 10) == 0)
+        #expect(CapsuleSlider.fillFraction(value: 5, range: 0 ... 10) == 0.5)
+        #expect(CapsuleSlider.fillFraction(value: 20, range: 0 ... 10) == 1)
+        #expect(CapsuleSlider.fillFraction(value: -20, range: 0 ... 10) == 0)
+        #expect(CapsuleSlider.fillFraction(value: .nan, range: 0 ... 10) == 0)
+    }
+
+    @Test
+    func dragValueReturnsNilWithoutWidth() {
+        // width == 0: không đủ hình học để quy đổi, phải giữ nguyên giá trị thay vì NaN.
+        #expect(CapsuleSlider.dragValue(atLocationX: 10, width: 0, range: 0 ... 10, step: 1) == nil)
+        #expect(CapsuleSlider.dragValue(atLocationX: .nan, width: 100, range: 0 ... 10, step: 1) == nil)
+    }
+
+    @Test
+    func dragValueSnapsAndClampsWithZeroStep() {
+        // step == 0: trước đây round(raw / 0) -> NaN/∞.
+        #expect(CapsuleSlider.dragValue(atLocationX: 50, width: 100, range: 0 ... 10, step: 0) == 5)
+        #expect(CapsuleSlider.dragValue(atLocationX: 50, width: 100, range: 0 ... 10, step: .nan) == 5)
+        // Collapsed range luôn trả về lowerBound.
+        #expect(CapsuleSlider.dragValue(atLocationX: 50, width: 100, range: 3 ... 3, step: 1) == 3)
+        // Kéo quá hai đầu vẫn nằm trong range.
+        #expect(CapsuleSlider.dragValue(atLocationX: -100, width: 100, range: 0 ... 10, step: 1) == 0)
+        #expect(CapsuleSlider.dragValue(atLocationX: 999, width: 100, range: 0 ... 10, step: 1) == 10)
+    }
+
+    @Test
+    func steppedValueHandlesZeroStep() {
+        #expect(CapsuleSlider.steppedValue(5, delta: CapsuleSlider.normalizedStep(0), range: 0 ... 10) == 5)
+        #expect(CapsuleSlider.steppedValue(5, delta: CapsuleSlider.normalizedStep(1), range: 0 ... 10) == 6)
+        // Không vượt range.
+        #expect(CapsuleSlider.steppedValue(10, delta: 5, range: 0 ... 10) == 10)
+        #expect(CapsuleSlider.steppedValue(0, delta: -5, range: 0 ... 10) == 0)
+    }
+
+    @Test
+    func clampedValueIgnoresInvalidInput() {
+        #expect(CapsuleSlider.clampedValue(.nan, in: 1 ... 5) == 1)
+        #expect(CapsuleSlider.clampedValue(.infinity, in: 1 ... 5) == 1)
+        #expect(CapsuleSlider.clampedValue(99, in: 1 ... 5) == 5)
+        #expect(CapsuleSlider.clampedValue(3, in: 1 ... 5) == 3)
+    }
+}
+
+// MARK: - AppzFloatingPanel outside-click dismiss
+
+@Suite("AppzFloatingPanel outside click dismiss")
+struct AppzFloatingPanelOutsideClickTests {
+    @Test @MainActor
+    func shouldMonitorOnlyWhenEnabledAndVisible() {
+        #expect(AppzFloatingPanel.shouldMonitorOutsideClicks(enableOutsideClickDismiss: true, isVisible: true))
+        #expect(!AppzFloatingPanel.shouldMonitorOutsideClicks(enableOutsideClickDismiss: false, isVisible: true))
+        #expect(!AppzFloatingPanel.shouldMonitorOutsideClicks(enableOutsideClickDismiss: true, isVisible: false))
+    }
+
+    @Test @MainActor
+    func flagPlumbingEnablesAndDisablesMonitor() {
+        let rect = NSRect(x: 0, y: 0, width: 200, height: 100)
+        let panel = AppzFloatingPanel(contentRect: rect, enableOutsideClickDismiss: false)
+        #expect(!panel.enableOutsideClickDismiss)
+        #expect(!panel.isOutsideClickDismissMonitorActive)
+
+        // Bật sau khi tạo panel: cờ có hiệu lực ngay (panel chưa hiện nên chưa gắn monitor).
+        panel.enableOutsideClickDismiss = true
+        #expect(panel.enableOutsideClickDismiss)
+        #expect(!panel.isOutsideClickDismissMonitorActive)
+
+        // Tắt: monitor phải được gỡ.
+        panel.enableOutsideClickDismiss = false
+        #expect(!panel.isOutsideClickDismissMonitorActive)
+
+        // Panel mặc định bật tự đóng khi click ra ngoài.
+        let defaultPanel = AppzFloatingPanel(contentRect: rect)
+        #expect(defaultPanel.enableOutsideClickDismiss)
+        #expect(!defaultPanel.isOutsideClickDismissMonitorActive)
+    }
+
+    @Test @MainActor
+    func dismissStopsMonitorAndNotifies() {
+        let panel = AppzFloatingPanel(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100))
+        var dismissed = 0
+        panel.onDismiss = { dismissed += 1 }
+
+        panel.dismiss()
+
+        #expect(dismissed == 1)
+        #expect(!panel.isOutsideClickDismissMonitorActive)
+    }
+}

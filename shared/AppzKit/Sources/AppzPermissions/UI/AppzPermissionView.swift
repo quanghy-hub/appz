@@ -1,4 +1,5 @@
 import AppKit
+import AppzUI
 import SwiftUI
 
 @MainActor
@@ -83,7 +84,8 @@ public struct AppzPermissionView: View {
             }
         }
         .padding(24)
-        .frame(width: 500)
+        // Dùng kích thước chuẩn chung (cửa sổ cấp quyền) thay vì số cứng để nội dung không bị cắt.
+        .frame(width: AppzPanelMetrics.permissionWindowWidth)
     }
 
     private func permissionCard(item: PermissionItem, isGranted: Bool) -> some View {

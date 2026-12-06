@@ -10,7 +10,8 @@ public enum AppzKeyModifier: String, CaseIterable, Codable, Hashable, Sendable {
     case shift
     case function
 
-    /// Ký hiệu chuẩn macOS (⌘, ⌥, ⌃, ⇧, 🌐)
+    /// Ký hiệu chuẩn macOS (⌘, ⌥, ⌃, ⇧, fn). CoreSymbol "🌐" không dùng vì `fn` là dạng macOS hiển thị
+    /// trên bàn phím Apple Silicon và cũng là token mà `AppzShortcut.parse` đọc lại được.
     public var symbol: String {
         switch self {
         case .command: "⌘"
@@ -30,6 +31,22 @@ public enum AppzKeyModifier: String, CaseIterable, Codable, Hashable, Sendable {
         case .shift: "Shift"
         case .function: "Function"
         }
+    }
+
+    /// Token của `symbol`/`rawValue` -> modifier. Chấp nhận cả hai dạng để chuỗi do `displayString`
+    /// ("⌘fn A") và `storageString` ("command+function+a") đều đọc lại được.
+    public init?(token rawToken: String) {
+        let token = rawToken.lowercased()
+        switch token {
+        case "fn", "🌐": self = .function; return
+        case "⌘": self = .command; return
+        case "⌥": self = .option; return
+        case "⌃": self = .control; return
+        case "⇧": self = .shift; return
+        default: break
+        }
+        guard let modifier = AppzKeyModifier(rawValue: token) else { return nil }
+        self = modifier
     }
 
     /// Carbon modifier flag tương ứng

@@ -26,7 +26,7 @@ public struct CapsuleSlider: View {
             let width = geometry.size.width
             let height = geometry.size.height
 
-            let percentage = CGFloat((value - range.lowerBound) / (range.upperBound - range.lowerBound))
+            let percentage = CGFloat(Self.fillFraction(value: value, range: range))
             let fillWidth = max(0, min(width, percentage * width))
 
             ZStack(alignment: .leading) {
@@ -44,8 +44,8 @@ public struct CapsuleSlider: View {
             .accessibilityValue("\(Int(value))")
             .accessibilityAdjustableAction { direction in
                 switch direction {
-                case .increment: value = min(range.upperBound, value + step)
-                case .decrement: value = max(range.lowerBound, value - step)
+                case .increment: value = Self.steppedValue(value, delta: Self.normalizedStep(step), range: range)
+                case .decrement: value = Self.steppedValue(value, delta: -Self.normalizedStep(step), range: range)
                 @unknown default: break
                 }
             }
@@ -58,16 +58,55 @@ public struct CapsuleSlider: View {
                 DragGesture(minimumDistance: 0)
                     .onChanged { gesture in
                         isDragging = true
-                        let locationX = gesture.location.x
-                        let ratio = Double(max(0, min(width, locationX)) / width)
-                        let rawValue = range.lowerBound + ratio * (range.upperBound - range.lowerBound)
-                        let roundedValue = round(rawValue / step) * step
-                        value = max(range.lowerBound, min(range.upperBound, roundedValue))
+                        // Không có bề rộng (chưa layout) thì giữ nguyên giá trị, tránh chia cho 0.
+                        if let newValue = Self.dragValue(atLocationX: gesture.location.x, width: width, range: range, step: step) {
+                            value = newValue
+                        }
                     }
                     .onEnded { _ in
                         isDragging = false
                     }
             )
         }
+    }
+
+    // MARK: - Pure helpers (testable without rendering)
+
+    /// Kẹp `value` vào `range`; giá trị không hợp lệ (NaN/∞) rơi về `lowerBound` thay vì lan NaN ra UI.
+    static func clampedValue(_ value: Double, in range: ClosedRange<Double>) -> Double {
+        guard value.isFinite else { return range.lowerBound }
+        return min(max(value, range.lowerBound), range.upperBound)
+    }
+
+    /// Tỷ lệ phần trăm (0...1) của thanh trượt đã được tô.
+    /// Range rỗng (`upper == lower`) trả về 0 thay vì NaN.
+    static func fillFraction(value: Double, range: ClosedRange<Double>) -> Double {
+        let span = range.upperBound - range.lowerBound
+        guard span.isFinite, span > 0 else { return 0 }
+        let ratio = (clampedValue(value, in: range) - range.lowerBound) / span
+        guard ratio.isFinite else { return 0 }
+        return min(max(ratio, 0), 1)
+    }
+
+    /// `step` hợp lệ để chia; 0/NaN/∞ thành 0 (không bước).
+    static func normalizedStep(_ step: Double) -> Double {
+        guard step.isFinite, step > 0 else { return 0 }
+        return step
+    }
+
+    /// Bước `value` thêm `delta` mà vẫn nằm trong `range`.
+    static func steppedValue(_ value: Double, delta: Double, range: ClosedRange<Double>) -> Double {
+        clampedValue(clampedValue(value, in: range) + delta, in: range)
+    }
+
+    /// Giá trị ứng với vị trí kéo `x` trên thanh rộng `width`, đã bám `step`.
+    /// Trả về nil khi `width <= 0` (không có hình học để quy đổi).
+    static func dragValue(atLocationX x: CGFloat, width: CGFloat, range: ClosedRange<Double>, step: Double) -> Double? {
+        guard width.isFinite, width > 0, x.isFinite else { return nil }
+        let clampedX = min(max(x, 0), width)
+        let ratio = Double(clampedX / width)
+        let rawValue = range.lowerBound + ratio * (range.upperBound - range.lowerBound)
+        let snapped = normalizedStep(step) > 0 ? (rawValue / normalizedStep(step)).rounded() * normalizedStep(step) : rawValue
+        return clampedValue(snapped.isFinite ? snapped : rawValue, in: range)
     }
 }

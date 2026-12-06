@@ -4,46 +4,74 @@ import Foundation
 
 /// Bộ điều khiển quá trình ghi nhận và gán phím tắt (Shortcut Recording Engine).
 /// Tích hợp `AppzHighPriorityEventTap` nhằm đảm bảo quyền ưu tiên tối thượng và ngăn mọi kích hoạt khác khi đang gán.
+///
+/// Toàn bộ API là `@MainActor` (SwiftUI/AppKit gọi từ UI). Phía dưới, event tap nhận sự kiện trên main run loop
+/// nên `handleRawEvent` chạy an toàn trên main actor; logic lọc tách riêng để test được không cần tap thật.
+///
+/// Luồng điển hình:
+/// ```swift
+/// let recorder = AppzShortcutRecorder(initialShortcut: stored)
+/// recorder.startRecording { shortcut in
+///     stored = shortcut // nil nghĩa là người dùng xoá phím tắt
+/// }
+/// ```
 @MainActor
 public final class AppzShortcutRecorder: ObservableObject {
+    /// `true` khi đang chờ người dùng bấm tổ hợp phím.
     @Published public private(set) var isRecording: Bool = false
+    /// Các modifier đang được giữ, dùng để vẽ phản hồi trực tiếp trên UI.
     @Published public private(set) var activeModifiers: [AppzKeyModifier] = []
+    /// Phím tắt mới nhất (nil khi chưa gán hoặc người dùng vừa xoá bằng Delete).
     @Published public private(set) var currentShortcut: AppzShortcut?
 
     private var eventTap: AppzHighPriorityEventTap?
-    private var pendingModifierShortcut: AppzShortcut?
+    private var pendingModifierOnly: AppzKeyModifier?
+    private let installer: any AppzEventTapInstaller
+    /// Callback phát ra khi phiên ghi kết thúc: `nil` = người dùng xoá phím tắt, `.some` = phím tắt mới.
     public var onShortcutRecorded: ((AppzShortcut?) -> Void)?
 
+    /// Khởi tạo recorder, có thể mang sẵn phím tắt đã lưu của app.
     public init(initialShortcut: AppzShortcut? = nil) {
         currentShortcut = initialShortcut
+        installer = SystemEventTapInstaller()
     }
 
-    /// Bắt đầu ghi nhận phím tắt với quyền chặn cao nhất
+    /// Khởi tạo với seam cài event tap tuỳ biến (test soak: không mở CGEvent tap thật).
+    init(initialShortcut: AppzShortcut? = nil, installer: any AppzEventTapInstaller) {
+        currentShortcut = initialShortcut
+        self.installer = installer
+    }
+
+    /// Bắt đầu ghi nhận phím tắt với quyền chặn cao nhất.
+    /// Idempotent: đang ghi rồi thì gọi lại không tạo thêm event tap.
+    /// - Parameter completion: callback nhận phím tắt mới (`nil` khi người dùng xoá).
     public func startRecording(completion: ((AppzShortcut?) -> Void)? = nil) {
         guard !isRecording else { return }
         isRecording = true
         activeModifiers = []
-        pendingModifierShortcut = nil
+        pendingModifierOnly = nil
         if let completion {
             onShortcutRecorded = completion
         }
 
-        let tap = AppzHighPriorityEventTap { [weak self] type, keyCode, flags, characters in
+        let tap = AppzHighPriorityEventTap(onEvent: { [weak self] type, keyCode, flags, characters in
             guard let self else { return false }
+            // Callback chạy trên main run loop (xem `SystemEventTapInstaller`), nên assumeIsolated là hợp lệ.
             return MainActor.assumeIsolated {
                 self.handleRawEvent(type: type, keyCode: keyCode, modifierFlags: flags, characters: characters)
             }
-        }
+        }, installer: installer)
         eventTap = tap
         tap.start()
     }
 
-    /// Hủy ghi nhận phím tắt
+    /// Hủy ghi nhận phím tắt. Idempotent: gọi nhiều lần (đóng cửa sổ + `deinit`) không gây tác dụng phụ.
+    /// - Parameter notify: `true` để phát `onShortcutRecorded` với phím tắt hiện tại.
     public func stopRecording(notify: Bool = true) {
         guard isRecording else { return }
         isRecording = false
         activeModifiers = []
-        pendingModifierShortcut = nil
+        pendingModifierOnly = nil
         eventTap?.stop()
         eventTap = nil
 
@@ -52,8 +80,9 @@ public final class AppzShortcutRecorder: ObservableObject {
         }
     }
 
-    /// Xử lý sự kiện từ Event Tap ưu tiên cao
-    private func handleRawEvent(
+    /// Xử lý sự kiện từ Event Tap ưu tiên cao. Internal để test được logic lọc mà không mở event tap thật.
+    /// - Returns: `true` khi sự kiện bị nuốt (không cho hệ thống/app khác nhận).
+    func handleRawEvent(
         type: NSEvent.EventType,
         keyCode: UInt16,
         modifierFlags: NSEvent.ModifierFlags,
@@ -75,19 +104,19 @@ public final class AppzShortcutRecorder: ObservableObject {
 
         if type == .flagsChanged {
             activeModifiers = modifierFlags.appzKeyModifiers
-            // Lưu modifier đơn lẻ làm ứng viên nếu nhả phím
-            if let mod = singleModifier(from: keyCode, flags: modifierFlags) {
-                pendingModifierShortcut = AppzShortcut(modifiers: [mod], keyCode: keyCode, keyLabel: "")
-            } else if modifierFlags.appzKeyModifiers.isEmpty, let single = pendingModifierShortcut {
-                // Nhả modifier đơn lẻ -> chấp nhận gán nếu cần
-                currentShortcut = single
-                stopRecording(notify: true)
+            if let modifier = singleModifier(from: keyCode, flags: modifierFlags) {
+                // Modifier đơn lẻ không phải global hotkey hợp lệ (không đăng ký được, parse lại ra nil)
+                pendingModifierOnly = modifier
+            } else if modifierFlags.appzKeyModifiers.isEmpty, pendingModifierOnly != nil {
+                // Nhả modifier mà không bấm phím nào -> từ chối, báo tiếng bíp và tiếp tục chờ tổ hợp khác
+                pendingModifierOnly = nil
+                NSSound.beep()
             }
             return true // Nuốt sự kiện flagsChanged
         }
 
         if type == .keyDown {
-            pendingModifierShortcut = nil
+            pendingModifierOnly = nil
             let label = AppzKeyNameResolver.label(for: keyCode, charactersIgnoringModifiers: characters)
             let shortcut = AppzShortcut(modifiers: modifierFlags.appzKeyModifiers, keyCode: keyCode, keyLabel: label)
             currentShortcut = shortcut

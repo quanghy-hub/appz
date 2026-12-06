@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import os
 import ServiceManagement
@@ -17,61 +18,142 @@ public enum LaunchAtLoginError: LocalizedError, Sendable {
     }
 }
 
+/// Dịch vụ đăng ký login item. Tách khỏi `SMAppService` để test được phần ánh xạ trạng thái.
+public protocol LaunchAtLoginService {
+    var status: SMAppService.Status { get }
+    func register() throws
+    func unregister() throws
+}
+
+/// Cài đặt mặc định: login item chính của app (`SMAppService.mainApp`).
+public struct MainAppLoginItemService: LaunchAtLoginService {
+    public init() {}
+
+    public var status: SMAppService.Status {
+        SMAppService.mainApp.status
+    }
+
+    public func register() throws {
+        try SMAppService.mainApp.register()
+    }
+
+    public func unregister() throws {
+        try SMAppService.mainApp.unregister()
+    }
+}
+
 @MainActor
 public final class LaunchAtLoginManager: ObservableObject {
     public static let shared = LaunchAtLoginManager()
     private nonisolated static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.appz.kit", category: "LaunchAtLogin")
 
-    private init() {}
+    private let service: LaunchAtLoginService
+    /// Token của observer; `nonisolated(unsafe)` để `deinit` (nonisolated) gỡ được observer.
+    private nonisolated(unsafe) var activationObserver: NSObjectProtocol?
 
-    public var isEnabled: Bool {
-        Self.isAppServiceEnabled
+    /// Trạng thái quan sát được (UI tự cập nhật khi thay đổi). Chỉ `status == .enabled` mới là "đang bật".
+    @Published public private(set) var isEnabled: Bool
+    @Published public private(set) var status: SMAppService.Status
+
+    /// `service` mặc định giữ nguyên hành vi cũ, chỉ thêm tham số để test.
+    public init(service: LaunchAtLoginService = MainAppLoginItemService()) {
+        self.service = service
+        status = service.status
+        isEnabled = service.status == .enabled
+        // User có thể đổi login item trong System Settings: đọc lại mỗi lần app được kích hoạt lại.
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.refresh()
+            }
+        }
     }
 
-    public var status: SMAppService.Status {
-        SMAppService.mainApp.status
+    deinit {
+        if let activationObserver {
+            NotificationCenter.default.removeObserver(activationObserver)
+        }
     }
+
+    /// Đọc lại trạng thái thật từ hệ thống (ví dụ sau khi user bật/tắt trong System Settings).
+    public func refresh() {
+        status = service.status
+        isEnabled = status == .enabled
+    }
+
+    public func setEnabled(_ enabled: Bool) throws {
+        try Self.apply(enabled: enabled, to: service)
+        refresh()
+    }
+
+    public var isEnabledSetter: Bool {
+        get { isEnabled }
+        set {
+            do {
+                try setEnabled(newValue)
+            } catch {
+                // Không nuốt lỗi: đã log OSStatus trong `apply`, ở đây chỉ đảm bảo state phản ánh thực tế.
+                refresh()
+            }
+        }
+    }
+
+    public func openSystemLoginItemsSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    // MARK: - Static (không cần instance, dùng cho app khác qua `LaunchAtLoginManager.isAppServiceEnabled`)
 
     public nonisolated static var isAppServiceEnabled: Bool {
         SMAppService.mainApp.status == .enabled
     }
 
     public nonisolated static func setAppServiceEnabled(_ enabled: Bool) throws {
-        let service = SMAppService.mainApp
+        try apply(enabled: enabled, to: MainAppLoginItemService())
+    }
+
+    /// Đăng ký/hủy đăng ký login item. Điều kiện chỉ còn `status != .enabled` (bỏ điều kiện chết
+    /// `status == .notFound || status == .notRegistered || status != .enabled`), không lồng `if` để SwiftFormat
+    /// `nestedIf` không báo lỗi.
+    nonisolated static func apply(enabled: Bool, to service: LaunchAtLoginService) throws {
+        let currentStatus = service.status
         do {
-            if enabled {
-                if service.status == .notFound || service.status == .notRegistered || service.status != .enabled {
-                    try service.register()
-                    logger.info("Registered mainApp for launch at login")
-                }
-            } else {
-                if service.status == .enabled {
-                    try service.unregister()
-                    logger.info("Unregistered mainApp from launch at login")
-                }
+            if enabled, currentStatus != .enabled {
+                try service.register()
+            } else if !enabled, currentStatus == .enabled || currentStatus == .requiresApproval {
+                try service.unregister()
             }
         } catch {
-            logger.warning("LaunchAtLoginManager update failed: \(error.localizedDescription)")
+            let osStatus = (error as NSError).code
+            let description = error.localizedDescription
+            let statusText = describe(currentStatus)
+            logger.error("LaunchAtLogin failed: enabled=\(enabled), status=\(statusText, privacy: .public), OSStatus=\(osStatus), error=\(description)")
+            let message = "\(description) (OSStatus \(osStatus))"
             if enabled {
-                throw LaunchAtLoginError.registrationFailed(error.localizedDescription)
-            } else {
-                throw LaunchAtLoginError.unregistrationFailed(error.localizedDescription)
+                throw LaunchAtLoginError.registrationFailed(message)
             }
+            throw LaunchAtLoginError.unregistrationFailed(message)
         }
+
+        // Log trạng thái THẬT sau khi thao tác, ví dụ `.requiresApproval` vẫn chưa phải "đã bật".
+        let finalStatus = service.status
+        let finalStatusText = describe(finalStatus)
+        logger.info("LaunchAtLogin updated: requested=\(enabled), final status=\(finalStatusText, privacy: .public)")
     }
 
-    public func setEnabled(_ enabled: Bool) throws {
-        try Self.setAppServiceEnabled(enabled)
-    }
-
-    public var isEnabledSetter: Bool {
-        get { isEnabled }
-        set { try? setEnabled(newValue) }
-    }
-
-    public func openSystemLoginItemsSettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
-            NSWorkspace.shared.open(url)
+    /// Mô tả `SMAppService.Status` để log (SMAppService.Status không in ra tên ca rõ ràng).
+    nonisolated static func describe(_ status: SMAppService.Status) -> String {
+        switch status {
+        case .enabled: "enabled"
+        case .notRegistered: "notRegistered"
+        case .notFound: "notFound"
+        case .requiresApproval: "requiresApproval"
+        @unknown default: "unknown(\(status.rawValue))"
         }
     }
 }

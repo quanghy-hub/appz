@@ -9,6 +9,22 @@ open class AppzFloatingPanel: NSPanel {
     private let outsideClickMonitor = PanelOutsideClickDismissalMonitor()
     public var onDismiss: (() -> Void)?
 
+    /// Tự đóng panel khi người dùng click ra ngoài. Đổi giá trị sau khi tạo panel cũng có hiệu lực ngay:
+    /// bật thì gắn monitor (nếu panel đang hiện), tắt thì gỡ monitor.
+    public var enableOutsideClickDismiss: Bool {
+        didSet {
+            guard oldValue != enableOutsideClickDismiss else { return }
+            if enableOutsideClickDismiss {
+                startOutsideClickMonitorIfNeeded()
+            } else {
+                stopOutsideClickMonitor()
+            }
+        }
+    }
+
+    /// `true` khi monitor click-ra-ngoài đang được gắn.
+    public private(set) var isOutsideClickDismissMonitorActive = false
+
     public init(
         contentRect: NSRect = NSRect(
             x: 0,
@@ -16,8 +32,10 @@ open class AppzFloatingPanel: NSPanel {
             width: AppzPanelMetrics.standardPopupWidth,
             height: AppzPanelMetrics.standardPopupHeight
         ),
-        enableOutsideClickDismiss _: Bool = true
+        enableOutsideClickDismiss: Bool = true
     ) {
+        self.enableOutsideClickDismiss = enableOutsideClickDismiss
+
         super.init(
             contentRect: contentRect,
             styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView],
@@ -36,10 +54,65 @@ open class AppzFloatingPanel: NSPanel {
         isOpaque = false
     }
 
+    isolated deinit {
+        outsideClickMonitor.stop()
+    }
+
+    // MARK: - Hiển thị / ẩn
+
+    override open func orderFront(_ sender: Any?) {
+        super.orderFront(sender)
+        startOutsideClickMonitorIfNeeded()
+    }
+
+    override open func orderFrontRegardless() {
+        super.orderFrontRegardless()
+        startOutsideClickMonitorIfNeeded()
+    }
+
+    override open func makeKeyAndOrderFront(_ sender: Any?) {
+        super.makeKeyAndOrderFront(sender)
+        startOutsideClickMonitorIfNeeded()
+    }
+
+    override open func orderOut(_ sender: Any?) {
+        stopOutsideClickMonitor()
+        super.orderOut(sender)
+    }
+
+    override open func close() {
+        stopOutsideClickMonitor()
+        super.close()
+    }
+
     /// Đóng panel
     open func dismiss() {
-        outsideClickMonitor.stop()
+        stopOutsideClickMonitor()
         orderOut(nil)
         onDismiss?()
+    }
+
+    // MARK: - Outside click
+
+    /// Quyết định (thuần, test được) có nên gắn monitor click-ra-ngoài hay không.
+    static func shouldMonitorOutsideClicks(enableOutsideClickDismiss: Bool, isVisible: Bool) -> Bool {
+        enableOutsideClickDismiss && isVisible
+    }
+
+    private func startOutsideClickMonitorIfNeeded() {
+        guard Self.shouldMonitorOutsideClicks(enableOutsideClickDismiss: enableOutsideClickDismiss, isVisible: isVisible) else {
+            return
+        }
+        outsideClickMonitor.start(for: self) { [weak self] in
+            self?.enableOutsideClickDismiss ?? false
+        } dismiss: { [weak self] in
+            self?.dismiss()
+        }
+        isOutsideClickDismissMonitorActive = true
+    }
+
+    private func stopOutsideClickMonitor() {
+        outsideClickMonitor.stop()
+        isOutsideClickDismissMonitorActive = false
     }
 }

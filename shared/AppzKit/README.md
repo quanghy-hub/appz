@@ -1,59 +1,85 @@
 # AppzKit
 
-Thư viện Swift Package dùng chung (`shared engine`) cho hệ sinh thái các ứng dụng macOS: **TapMouse**, **Monitor-Z**, và **Translat-Z**.
+Shared Swift package (macOS 14.4+, Swift 6 language mode, tools 6.4) for the Appz apps:
+**Monitor-Z**, **TapMouse**, **Translat-Z**, **Seek** and **Dictation-Z**.
 
-## Các Module
+## Module map
 
-### 1. `AppzHotKey` (Mới)
-Engine quản lý phím tắt toàn cục và ghi nhận tổ hợp phím với **quyền ưu tiên tối thượng (Highest Priority Event Tap)**:
-- **`AppzHighPriorityEventTap`**: Bắt chặn sự kiện phím ở mức thấp nhất hệ thống (`.cghidEventTap` tại `.headInsertEventTap`), đảm bảo **chặn hoàn toàn (swallow / return `nil`)** mọi kích hoạt phím khác (Spotlight Cmd+Space, Mission Control, phím tắt của ứng dụng khác, phím Media) khi người dùng đang trong chế độ gán phím. Hỗ trợ dự phòng thông minh qua `.cgSessionEventTap` và Local Event Monitor.
-- **`AppzShortcut`**: Cấu trúc Codable, Sendable đại diện cho phím tắt với định dạng ký hiệu chuẩn macOS (⌘, ⌥, ⌃, ⇧, fn), lưu trữ văn bản và phân giải tên phím.
-- **`AppzShortcutRecorder`**: Reactive ViewModel quản lý tiến trình gán phím, hỗ trợ phím Esc để hủy và Delete để xóa.
-- **`AppzGlobalHotKeyManager`**: Đăng ký HotKey toàn cục tiết kiệm pin dựa trên Carbon Event Manager (`RegisterEventHotKey`).
-- **`AppzShortcutRecorderField` & `AppzShortcutRecorderWindowController`**: Giao diện SwiftUI inline và modal HUD chuyên nghiệp để gán phím.
+| Module | Test target | What it gives you |
+| --- | --- | --- |
+| `AppzHotKey` | `AppzHotKeyTests` | Highest-priority key event tap, shortcut type/recording (`AppzShortcut`, `AppzShortcutMonitor`, recorder UI), Carbon global hotkeys |
+| `AppzPermissions` | `AppzPermissionsTests` | Reactive `PermissionCoordinator`, `AppzPermissionView`, warning banner, permission window controller |
+| `AppzUI` | `AppzUITests` | Panels (`AppzFloatingPanel`, `AppzPopupPanel`), settings components (`AppzSettingsCard`/`Row`), `AppzStatusItem`, `AppzSettingsWindowController`, `CustomSegmentedPicker`, `MacVisualEffectView`, `CapsuleSlider` |
+| `AppzFoundation` | `AppzFoundationTests` | `LaunchAtLoginManager`, `AppLogger`, `SystemSettingsURLs`, `AppInstanceGuard`, `AppzFileLog`, `AppzKeychain` |
+| `AppzHub` | `AppzHubTests` | About/update card, `UpdateChecker` for GitHub Releases, `AppMetadata`, `SemanticVersion`, Keychain GitHub token |
+| `AppzClipboard` | Tests stay in Translat-Z | Clipboard history storage, manifest, item factory, thumbnails |
+| `AppzPasteboard` | `AppzPasteboardTests` | Safe pasteboard snapshot/restore, marker ownership, modifier release, ⌘V posting |
 
-### 2. `AppzPermissions`
-Engine quản lý và xin cấp quyền hệ thống macOS (Accessibility, Screen Recording, Input Monitoring, Automation).
-- **`PermissionCoordinator`**: Quản lý reactive trạng thái quyền, tự động lắng nghe khi app active hoặc polling chu kỳ.
-- **`AppzPermissionView`**: Giao diện cấp quyền chuẩn macOS SwiftUI với hiệu ứng gradient bo tròn, card trạng thái và nút deep link System Settings.
-- **`AppzPermissionWarningBanner`**: Banner cảnh báo quyền chưa cấp có thể đặt ngay đầu màn hình Settings hoặc Dropdown menu.
-- **`AppzPermissionWindowController`**: Quản lý cửa sổ cấp quyền dạng floating panel singleton (`.show(coordinator:)`).
+## Usage
 
-### 3. `AppzUI`
-Thành phần giao diện và tiện ích hiển thị cửa sổ macOS:
-- **`AppzFloatingPanel`**: Lớp NSPanel chuẩn hóa cho Menu Bar Utility Apps (`.nonactivatingPanel`, không chiếm focus, bo góc liquid, tự động click-ra-ngoài để đóng và tự căn lề mép màn hình).
-- **`MacVisualEffectView`**: SwiftUI wrapper cho `NSVisualEffectView` (blur, HUD window, glass).
-- **`PanelFrameClamping`**: Căn lề vị trí cửa sổ thông minh theo con trỏ chuột hoặc màn hình chính, chống tràn viền.
-- **`PanelOutsideClickDismissalMonitor`**: Tự động lắng nghe sự kiện click ra ngoài để đóng floating panel/popover.
-- **`CustomSegmentedPicker`**: Segmented picker phong cách hiện đại với animation spring.
-- **`CapsuleSlider`**: Slider dạng capsule tương tác mượt mà, hỗ trợ accessibility và kéo trượt thời gian thực.
-- **`AppzSettingsCard` & `AppzSettingsRow`**: Bộ khung dựng UI Settings phong cách macOS Sequoia / Tahoe.
+Add the package (local path) and depend on the products you need:
 
-### 4. `AppzFoundation`
-Các tiện ích nền tảng macOS:
-- **`LaunchAtLoginManager`**: Quản lý tự khởi động cùng hệ điều hành qua `SMAppService.mainApp` (macOS 13+).
-- **`AppLogger`**: Chuẩn hóa hệ thống `Logger` (OSLog) theo category và subsystem chuẩn Apple.
-- **`SystemSettingsURLs`**: URL deep-link đến các mục Privacy & Security trong System Settings.
-
-## Hướng dẫn Tích hợp vào Dự án
-
-### SPM (`Package.swift`):
 ```swift
-dependencies: [
-    .package(path: "../shared/AppzKit")
-],
-targets: [
-    .target(
-        name: "MyApp",
-        dependencies: [
-            .product(name: "AppzHotKey", package: "AppzKit"),
-            .product(name: "AppzPermissions", package: "AppzKit"),
-            .product(name: "AppzUI", package: "AppzKit"),
-            .product(name: "AppzFoundation", package: "AppzKit"),
-        ]
-    )
-]
+dependencies: [.package(path: "../shared/AppzKit")],
+targets: [.target(name: "MyApp", dependencies: [
+    .product(name: "AppzHotKey", package: "AppzKit"),
+    .product(name: "AppzUI", package: "AppzKit")
+])]
 ```
 
-### Xcode Project (`.xcodeproj`):
-Kéo thư mục `shared/AppzKit` vào Xcode Project Navigator dưới dạng Local Package Dependency hoặc link vào target thông qua Package Dependencies.
+### Hotkeys
+
+```swift
+// Global hotkey (Carbon, no polling, no battery cost). MainActor-only API.
+let id = AppzGlobalHotKeyManager.shared.register(shortcut: AppzShortcut(modifiers: [.option], keyCode: 49, keyLabel: "Space")) {
+    showPanel()
+}
+AppzGlobalHotKeyManager.shared.unregister(id: id)   // or unregisterAll()
+```
+
+```swift
+// Stored string -> shortcut. Unknown tokens return nil instead of silently dropping a modifier/key.
+if let shortcut = AppzShortcut.parseGlobalHotKey(stored) { … }
+
+// Recording UI
+AppzShortcutRecorderField(shortcut: $shortcut)                  // inline SwiftUI field
+AppzShortcutRecorderWindowController.show { newShortcut in … }  // modal HUD (nil == cleared)
+```
+
+```swift
+// Swallow every key while recording (HID tap -> session tap -> local monitor fallback).
+let tap = AppzHighPriorityEventTap { type, keyCode, modifiers, characters in
+    // return true to consume the event system-wide
+    return keyCode == 53
+}
+tap.start()
+tap.mode      // .stopped | .hidTap | .sessionTap | .localMonitorOnly
+tap.stop()    // idempotent; also called from deinit
+```
+
+`AppzHighPriorityEventTap` is a real `Sendable` type: `start()`/`stop()`/`mode` may be called from any
+thread (state lives in an `OSAllocatedUnfairLock`). No `@unchecked Sendable` is left in the module;
+`swift test` includes property tests (all keyCodes 0...127, 1 000 seeded random cases) and soak tests
+(200 start/stop cycles over fake tap/monitor seams).
+
+## AppzHotKey public surface
+
+| Symbol | Used by apps |
+| --- | --- |
+| `AppzHighPriorityEventTap` (`init(onEvent:)`, `start`, `stop`, `mode`, `Mode.hidTap/.sessionTap`) | Seek (SmartPasteController) |
+| `AppzGlobalHotKeyManager` (`shared`, `register`, `unregister(id:)`, `unregisterAll()`) | Seek, Translat-Z |
+| `AppzShortcut` (`modifiers`, `keyCode`, `keyLabel`, `displayString`, `storageString`, `isValidGlobalHotKey`, `parseGlobalHotKey`) | Seek, Translat-Z, TapMouse |
+| `AppzShortcutRecorderField`, `AppzShortcutRecorderWindowController.show` | Seek, Translat-Z, TapMouse |
+| `AppzShortcutRecorder` (all published state + `startRecording`/`stopRecording`) | none (reached only through the two UI wrappers) |
+| `AppzShortcutRecorderWindowController.shared` / `init()` / `windowWillClose` | none |
+| `AppzShortcut.parse(_:)`, `AppzShortcut.init?(event:)`, `AppzShortcut.description`, `AppzShortcut.carbonModifiers` | none |
+| `AppzKeyNameResolver`, `AppzKeyModifier.displayName/.carbonFlag/.nsEventFlag/init?(token:)`, `NSEvent.ModifierFlags.appzKeyModifiers` | none |
+| `AppzHighPriorityEventTap.Mode.stopped/.localMonitorOnly`, `EventHandler` alias | none |
+| `AppzGlobalHotKeyManager.init()` (public convenience) | none |
+
+Kept public on purpose (testable seams / forward compatibility); no access levels were changed.
+
+## Commands
+
+- `swift test --package-path shared/AppzKit` — full package suite.
+- `swift build --package-path shared/AppzKit` — build all targets.

@@ -125,20 +125,78 @@ struct AppzPermissionsTests {
     }
 
     @Test @MainActor
-    func requestPermissionDelegatesToChecker() {
+    func requestPermissionDelegatesToCheckerAndOpensSettingsWhenMissing() {
         let mock = MockPermissionChecker()
+        mock.states[.accessibility] = false
         let items = [
             PermissionItem(type: .accessibility, title: "Accessibility", description: "Test", iconSystemName: "hand.raised")
         ]
 
+        var openedURLs: [URL] = []
         let coordinator = PermissionCoordinator(
             appIdentity: AppIdentity(name: "TestApp", iconSystemName: "app"),
             items: items,
-            checker: mock
+            checker: mock,
+            openSystemSettings: { openedURLs.append($0) }
         )
+        coordinator.stopMonitoring()
 
         coordinator.requestPermission(for: items[0])
         #expect(mock.requestedTypes.contains(.accessibility))
+        // Còn thiếu quyền: mở System Settings để người dùng bật tay.
+        #expect(openedURLs == [SystemSettingsURLs.accessibility])
+        coordinator.stopMonitoring()
+    }
+
+    /// Regression: trước đây `requestPermission` luôn mở System Settings (kể cả khi đã có quyền),
+    /// và `swift test` thực sự mở app System Settings.
+    @Test @MainActor
+    func requestPermissionDoesNotOpenSettingsWhenAlreadyGranted() {
+        let mock = MockPermissionChecker()
+        mock.states[.accessibility] = true
+        let items = [
+            PermissionItem(type: .accessibility, title: "Accessibility", description: "Test", iconSystemName: "hand.raised")
+        ]
+
+        var openedURLs: [URL] = []
+        let coordinator = PermissionCoordinator(
+            appIdentity: AppIdentity(name: "TestApp", iconSystemName: "app"),
+            items: items,
+            checker: mock,
+            openSystemSettings: { openedURLs.append($0) }
+        )
+        coordinator.stopMonitoring()
+
+        coordinator.requestPermission(for: items[0])
+        #expect(openedURLs.isEmpty)
+        coordinator.stopMonitoring()
+    }
+
+    /// Mặc định (không inject) không được mở System Settings trong tiến trình test.
+    @Test @MainActor
+    func openSettingsIsNoOpUnderTests() {
+        #expect(AppInstanceGuard.isRunningTests)
+        let coordinator = PermissionCoordinator(
+            appIdentity: AppIdentity(name: "TestApp", iconSystemName: "app"),
+            items: [PermissionItem(type: .accessibility, title: "AX", description: "Test", iconSystemName: "hand.raised")],
+            checker: MockPermissionChecker()
+        )
+        // Chỉ cần không mở app thật; hàm phải trả về ngay.
+        coordinator.openSettings(for: PermissionItem(type: .accessibility, title: "AX", description: "T", iconSystemName: "a"))
+    }
+
+    @Test @MainActor
+    func monitoringSleepClampsInvalidIntervals() {
+        // Khoảng âm từng làm `UInt64(interval * 1e9)` trap.
+        #expect(PermissionCoordinator.monitoringSleepNanoseconds(for: -1) == 0)
+        #expect(PermissionCoordinator.monitoringSleepNanoseconds(for: -0.5) == 0)
+        #expect(PermissionCoordinator.monitoringSleepNanoseconds(for: 0) == 0)
+        #expect(PermissionCoordinator.monitoringSleepNanoseconds(for: .nan) == 0)
+        #expect(PermissionCoordinator.monitoringSleepNanoseconds(for: .infinity) == 0)
+        #expect(PermissionCoordinator.monitoringSleepNanoseconds(for: 0.8) == 800_000_000)
+        #expect(PermissionCoordinator.monitoringSleepNanoseconds(for: 3600) == 3_600_000_000_000)
+        // Không tràn UInt64 với khoảng cực lớn.
+        #expect(PermissionCoordinator.monitoringSleepNanoseconds(for: 1e30) == 3_600_000_000_000)
     }
 
     // MARK: - MacPermissionType defaultSettingsURL

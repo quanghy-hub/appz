@@ -3,11 +3,21 @@ import Carbon
 import Foundation
 
 /// Cấu trúc đại diện cho một tổ hợp phím tắt (Keyboard Shortcut) hoàn chỉnh, tương thích toàn bộ hệ sinh thái Appz.
+///
+/// Hai dạng biểu diễn văn bản:
+/// - ``displayString``: hiển thị trên UI (`"⌃⌥⇧⌘fn A"`, `"⌘ Space"`).
+/// - ``storageString``: chuỗi chuẩn hoá để lưu vào UserDefaults (`"control+option+shift+command+function+a"`).
+///
+/// Cả hai đều đọc lại được bằng ``parse(_:)``; token lạ trả `nil` thay vì bị bỏ qua (tránh shortcut sai lệch).
 public struct AppzShortcut: Codable, Hashable, Sendable, CustomStringConvertible {
+    /// Modifier đã chuẩn hoá theo thứ tự Control → Option → Shift → Command → Function, không trùng lặp.
     public var modifiers: [AppzKeyModifier]
+    /// Mã phím ảo của macOS (`NSEvent.keyCode` / Carbon `virtualKey`).
     public var keyCode: UInt16
+    /// Nhãn phím hiển thị (`"A"`, `"Space"`, `"Key(200)"`).
     public var keyLabel: String
 
+    /// Chuẩn hóa thứ tự modifier: Control → Option → Shift → Command → Function, bỏ trùng lặp.
     public init(modifiers: [AppzKeyModifier], keyCode: UInt16, keyLabel: String) {
         // Chuẩn hóa thứ tự modifier: Control -> Option -> Shift -> Command -> Function
         let order: [AppzKeyModifier] = [.control, .option, .shift, .command, .function]
@@ -17,6 +27,43 @@ public struct AppzShortcut: Codable, Hashable, Sendable, CustomStringConvertible
         self.keyLabel = keyLabel
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case modifiers
+        case keyCode
+        case keyLabel
+    }
+
+    /// Decode khoan dung: modifier lạ bị bỏ riêng lẻ (không làm hỏng cả config cũ),
+    /// trường thiếu nhận giá trị mặc định, và thứ tự modifier được chuẩn hoá lại.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let tokens = (try? container.decodeIfPresent([ModifierToken].self, forKey: .modifiers)) ?? []
+        self.init(
+            modifiers: tokens.compactMap(\.value),
+            keyCode: (try? container.decodeIfPresent(UInt16.self, forKey: .keyCode)) ?? 0,
+            keyLabel: (try? container.decodeIfPresent(String.self, forKey: .keyLabel)) ?? ""
+        )
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(modifiers, forKey: .modifiers)
+        try container.encode(keyCode, forKey: .keyCode)
+        try container.encode(keyLabel, forKey: .keyLabel)
+    }
+
+    /// Một token modifier đọc được từ JSON cũ; token lạ thành `nil` thay vì ném lỗi.
+    private struct ModifierToken: Decodable {
+        let value: AppzKeyModifier?
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            let raw = (try? container.decode(String.self)) ?? ""
+            value = AppzKeyModifier(rawValue: raw)
+        }
+    }
+
+    /// Khởi tạo từ một `NSEvent` keyDown (dùng trong event tap / recorder); `nil` với loại sự kiện khác.
     public init?(event: NSEvent) {
         guard event.type == .keyDown else { return nil }
         let mods = event.modifierFlags.appzKeyModifiers
@@ -25,6 +72,7 @@ public struct AppzShortcut: Codable, Hashable, Sendable, CustomStringConvertible
         self.init(modifiers: mods, keyCode: code, keyLabel: label)
     }
 
+    /// Chuỗi hiển thị, giống ``displayString`` (để dùng `CustomStringConvertible`).
     public var description: String {
         displayString
     }
@@ -49,6 +97,7 @@ public struct AppzShortcut: Codable, Hashable, Sendable, CustomStringConvertible
     }
 
     /// Carbon modifier mask
+    /// Carbon modifier mask (bỏ qua `.function` vì Carbon không có flag tương ứng).
     public var carbonModifiers: UInt32 {
         modifiers.reduce(0) { $0 | $1.carbonFlag }
     }
@@ -64,7 +113,9 @@ public struct AppzShortcut: Codable, Hashable, Sendable, CustomStringConvertible
         parse(rawValue).flatMap { $0.isValidGlobalHotKey ? $0 : nil }
     }
 
-    /// Phân tích cú pháp chuỗi phím tắt thành `AppzShortcut`
+    /// Phân tích cú pháp chuỗi phím tắt thành `AppzShortcut`.
+    /// Chấp nhận ký hiệu (`⌘⌥⌃⇧`), tên đầy đủ (`command`), alias (`cmd`, `alt`, `ctrl`), dấu `+`/khoảng trắng và
+    /// token `Key(<n>)` do ``AppzKeyNameResolver`` sinh ra. Token lạ ⇒ `nil`.
     public static func parse(_ rawValue: String) -> AppzShortcut? {
         let cleaned = rawValue
             .lowercased()
@@ -80,17 +131,17 @@ public struct AppzShortcut: Codable, Hashable, Sendable, CustomStringConvertible
         let tokens = cleaned.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         guard let keyToken = tokens.last else { return nil }
 
+        // Token lạ KHÔNG được bỏ qua: bỏ qua sẽ tạo shortcut sai lệch (mất phím). Trả nil thay vì đoán.
         var foundModifiers: [AppzKeyModifier] = []
         for token in tokens.dropLast() {
-            if let mod = AppzKeyModifier(rawValue: token) {
-                foundModifiers.append(mod)
-            }
+            guard let modifier = AppzKeyModifier(token: token) else { return nil }
+            foundModifiers.append(modifier)
         }
 
         guard let keyCode = AppzKeyNameResolver.keyCode(for: keyToken) else {
             return nil
         }
-        let label = AppzKeyNameResolver.label(for: keyCode, charactersIgnoringModifiers: keyToken.uppercased())
+        let label = AppzKeyNameResolver.label(for: keyCode, token: keyToken)
         return AppzShortcut(modifiers: foundModifiers, keyCode: keyCode, keyLabel: label)
     }
 }
@@ -127,6 +178,8 @@ public enum AppzKeyNameResolver {
         126: "↑"
     ]
 
+    /// Nhãn phím từ keyCode và ký tự gõ ra. Dùng bảng phím đặc biệt (Return, F1, mũi tên...); nếu không có
+    /// ký tự nào thì trả `"Key(<keyCode>)"` để ``AppzShortcut/parse(_:)`` vẫn đọc lại được.
     public static func label(for keyCode: UInt16, charactersIgnoringModifiers: String?) -> String {
         if let label = specialKeyLabels[keyCode] {
             return label
@@ -134,11 +187,36 @@ public enum AppzKeyNameResolver {
         if let characters = charactersIgnoringModifiers, !characters.isEmpty {
             return characters.uppercased()
         }
-        return "Key(\(keyCode))"
+        return rawKeyLabel(for: keyCode)
+    }
+
+    /// Nhãn của một token đã parse. Giữ lại dạng `Key(<n>)` để `parse(storageString) == shortcut`.
+    static func label(for keyCode: UInt16, token: String) -> String {
+        if let label = specialKeyLabels[keyCode] {
+            return label
+        }
+        if let rawKeyCode = rawKeyCode(fromToken: token) {
+            return rawKeyLabel(for: rawKeyCode)
+        }
+        return label(for: keyCode, charactersIgnoringModifiers: token.uppercased())
+    }
+
+    /// Nhãn dự phòng khi phím không in ra ký tự và không nằm trong bảng phím đặc biệt.
+    static func rawKeyLabel(for keyCode: UInt16) -> String {
+        "Key(\(keyCode))"
+    }
+
+    /// Token dạng `Key(<n>)` (do `label(for:charactersIgnoringModifiers:)` sinh ra khi không có ký tự).
+    static func rawKeyCode(fromToken token: String) -> UInt16? {
+        let lowercased = token.lowercased()
+        guard lowercased.hasPrefix("key("), lowercased.hasSuffix(")") else { return nil }
+        return UInt16(lowercased.dropFirst(4).dropLast())
     }
 
     /// Tên phím (chữ thường) -> keyCode, gồm cả tên gọi khác ("enter", "esc", "←"...).
-    private static let keyCodesByToken: [String: UInt16] = [
+    /// Mọi nhãn trong `specialKeyLabels` phải có token tương ứng để `AppzShortcut.parse(storageString)`
+    /// đọc lại được (internal để test round-trip quét toàn bộ bảng).
+    static let keyCodesByToken: [String: UInt16] = [
         "return": 36,
         "enter": 36,
         "tab": 48,
@@ -147,6 +225,12 @@ public enum AppzKeyNameResolver {
         "backspace": 51,
         "escape": 53,
         "esc": 53,
+        "home": 115,
+        "pageup": 116,
+        "fwddelete": 117,
+        "forwarddelete": 117,
+        "end": 119,
+        "pagedown": 121,
         "left": 123,
         "←": 123,
         "right": 124,
@@ -216,8 +300,15 @@ public enum AppzKeyNameResolver {
         "`": 50
     ]
 
-    /// Tên phím -> keyCode; token là số (không có trong bảng) thì coi là keyCode thô.
+    /// Tên phím -> keyCode; chấp nhận thêm `Key(<n>)` do `label` sinh ra và token số (legacy) là keyCode thô.
     public static func keyCode(for token: String) -> UInt16? {
-        keyCodesByToken[token.lowercased()] ?? UInt16(token)
+        let lowercased = token.lowercased()
+        if let keyCode = keyCodesByToken[lowercased] {
+            return keyCode
+        }
+        if let rawKeyCode = rawKeyCode(fromToken: lowercased) {
+            return rawKeyCode
+        }
+        return UInt16(lowercased)
     }
 }

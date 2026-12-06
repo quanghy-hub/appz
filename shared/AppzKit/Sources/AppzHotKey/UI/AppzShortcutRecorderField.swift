@@ -18,9 +18,8 @@ public struct AppzShortcutRecorderField: View {
                 recorder.stopRecording(notify: false)
             } else {
                 recorder.startRecording { newShortcut in
-                    if let newShortcut {
-                        shortcut = newShortcut
-                    }
+                    // Binding là `AppzShortcut?`: forward cả nil để Delete-to-clear thực sự xóa phím tắt.
+                    shortcut = newShortcut
                 }
             }
         } label: {

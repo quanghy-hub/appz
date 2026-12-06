@@ -1,4 +1,5 @@
 import AppKit
+import AppzFoundation
 import Combine
 import Foundation
 
@@ -7,6 +8,8 @@ public final class PermissionCoordinator: ObservableObject {
     public let appIdentity: AppIdentity
     public let items: [PermissionItem]
     private let checker: any PermissionChecking
+    /// Mở System Settings; nil = dùng `NSWorkspace.shared.open`. Test inject để không mở app thật.
+    private let openSystemSettings: ((URL) -> Void)?
 
     @Published public private(set) var grantedStates: [String: Bool] = [:]
     @Published public private(set) var isMonitoring: Bool = false
@@ -38,11 +41,13 @@ public final class PermissionCoordinator: ObservableObject {
     public init(
         appIdentity: AppIdentity,
         items: [PermissionItem],
-        checker: any PermissionChecking = SystemPermissionChecker()
+        checker: any PermissionChecking = SystemPermissionChecker(),
+        openSystemSettings: ((URL) -> Void)? = nil
     ) {
         self.appIdentity = appIdentity
         self.items = items
         self.checker = checker
+        self.openSystemSettings = openSystemSettings
 
         checkPermissions(notifyIfChanged: false)
         setupLifecycleObservers()
@@ -96,12 +101,31 @@ public final class PermissionCoordinator: ObservableObject {
 
     public func requestPermission(for item: PermissionItem) {
         checker.request(for: item.type)
-        openSettings(for: item)
+        // Đã có quyền (hoặc đang chạy test) thì không mở System Settings: mở chỉ để người dùng bật tay khi còn thiếu.
+        if !checker.isGranted(for: item.type) {
+            openSettings(for: item)
+        } else {
+            checkPermissions(notifyIfChanged: true)
+        }
         startMonitoring(interval: 0.8)
     }
 
     public func openSettings(for item: PermissionItem) {
-        NSWorkspace.shared.open(item.type.defaultSettingsURL)
+        let url = item.type.defaultSettingsURL
+        if let openSystemSettings {
+            openSystemSettings(url)
+            return
+        }
+        // Không tự mở System Settings trong lúc chạy `swift test`.
+        guard !AppInstanceGuard.isRunningTests else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    /// Số nanosecond giữa hai nhịp kiểm tra quyền. Khoảng âm/không hợp lệ được kẹp về 0 thay vì trap.
+    static func monitoringSleepNanoseconds(for interval: TimeInterval) -> UInt64 {
+        guard interval.isFinite, interval > 0 else { return 0 }
+        let clamped = min(interval, 3600)
+        return UInt64(clamped * 1_000_000_000)
     }
 
     public func startMonitoring(interval: TimeInterval = 1.0) {
@@ -114,10 +138,11 @@ public final class PermissionCoordinator: ObservableObject {
         isMonitoring = true
         let monitoringID = UUID()
         self.monitoringID = monitoringID
+        let sleepNanoseconds = Self.monitoringSleepNanoseconds(for: interval)
 
         monitoringTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: sleepNanoseconds)
                 guard !Task.isCancelled, let self else { break }
                 checkPermissions(notifyIfChanged: true)
                 if allRequiredGranted {
