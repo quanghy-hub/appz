@@ -43,6 +43,11 @@ let package = Package(
             name: "AppzPasteboard",
             type: .static,
             targets: ["AppzPasteboard"]
+        ),
+        .library(
+            name: "AppzTranslation",
+            type: .static,
+            targets: ["AppzTranslation"]
         )
     ],
     dependencies: [],
@@ -75,6 +80,10 @@ let package = Package(
             name: "AppzPasteboard",
             dependencies: []
         ),
+        .target(
+            name: "AppzTranslation",
+            dependencies: ["AppzFoundation"]
+        ),
         .testTarget(
             name: "AppzFoundationTests",
             dependencies: ["AppzFoundation"]
@@ -98,6 +107,10 @@ let package = Package(
         .testTarget(
             name: "AppzPasteboardTests",
             dependencies: ["AppzPasteboard"]
+        ),
+        .testTarget(
+            name: "AppzTranslationTests",
+            dependencies: ["AppzTranslation", "AppzFoundation"]
         )
     ],
     swiftLanguageModes: [.v6]
