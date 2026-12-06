@@ -126,7 +126,7 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
             guard let self, let appzShortcut else {
                 return
             }
-            let shortcut = appzShortcut.toKeyboardShortcut
+            let shortcut = appzShortcut.arrowNormalized
             self.didFinish = true
             self.completion(.customShortcut(shortcut))
             self.closeWindow?()
@@ -354,30 +354,4 @@ func validPickerClickedRow(_ clickedRow: Int, totalRows: Int) -> Int? {
         return nil
     }
     return clickedRow
-}
-
-func tapMouseModifier(from modifier: AppzKeyModifier) -> KeyModifier {
-    switch modifier {
-    case .command:
-        .command
-    case .control:
-        .control
-    case .option:
-        .option
-    case .shift:
-        .shift
-    case .function:
-        .function
-    }
-}
-
-func tapMouseModifiers(from modifiers: [AppzKeyModifier]) -> [KeyModifier] {
-    modifiers.map(tapMouseModifier(from:))
-}
-
-private extension AppzShortcut {
-    var toKeyboardShortcut: KeyboardShortcut {
-        let mods: [KeyModifier] = tapMouseModifiers(from: modifiers)
-        return KeyboardShortcut(modifiers: mods, keyCode: keyCode, keyLabel: keyLabel)
-    }
 }

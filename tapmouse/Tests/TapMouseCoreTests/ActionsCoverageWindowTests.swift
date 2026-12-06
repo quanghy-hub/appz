@@ -1,3 +1,4 @@
+import AppzHotKey
 import TapMouseCore
 import XCTest
 
@@ -14,7 +15,7 @@ final class ActionsCoverageWindowTests: XCTestCase {
 
     func testWindowManagementActionExecutionBranches() {
         let context = RecordingActionContext()
-        let shortcut = KeyboardShortcut(modifiers: [.command], keyCode: 13, keyLabel: "W")
+        let shortcut = AppzShortcut.tapMouse(modifiers: [.command], keyCode: 13, keyLabel: "W")
 
         // 1. axButton success
         context.clickButtonResult = true

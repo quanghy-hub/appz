@@ -1,17 +1,18 @@
+import AppzHotKey
 import Foundation
 
 public struct TrackpadGestureMapping: Codable, Hashable, Identifiable, Sendable {
     public var gesture: TrackpadGestureID
     public var enabled: Bool
     public var action: UserAction?
-    public var shortcut: KeyboardShortcut?
+    public var shortcut: AppzShortcut?
     public var advanced: TrackpadGestureAdvancedSettings
 
     public init(
         gesture: TrackpadGestureID,
         enabled: Bool = false,
         action: UserAction? = nil,
-        shortcut: KeyboardShortcut? = nil,
+        shortcut: AppzShortcut? = nil,
         advanced: TrackpadGestureAdvancedSettings = TrackpadGestureAdvancedSettings()
     ) {
         self.gesture = gesture
@@ -37,7 +38,7 @@ public struct TrackpadGestureMapping: Codable, Hashable, Identifiable, Sendable 
             gesture: container.decode(TrackpadGestureID.self, forKey: .gesture),
             enabled: container.decodeLossy(Bool.self, forKey: .enabled, from: decoder, fallback: false),
             action: container.decodeLossyOptional(UserAction.self, forKey: .action, from: decoder),
-            shortcut: container.decodeLossyOptional(KeyboardShortcut.self, forKey: .shortcut, from: decoder),
+            shortcut: container.decodeLossyOptional(AppzShortcut.self, forKey: .shortcut, from: decoder)?.arrowNormalized,
             advanced: container.decodeLossy(
                 TrackpadGestureAdvancedSettings.self,
                 forKey: .advanced,
@@ -113,7 +114,7 @@ public struct TrackpadGestureAdvancedSettings: Codable, Hashable, Sendable {
     public var holdDurationMS: Int
     public var cooldownMS: Int
     public var conflictRule: TrackpadConflictRule
-    public var requiredModifiers: [KeyModifier]
+    public var requiredModifiers: [AppzKeyModifier]
 
     public init(
         sensitivity: TrackpadSensitivity = .medium,
@@ -122,7 +123,7 @@ public struct TrackpadGestureAdvancedSettings: Codable, Hashable, Sendable {
         holdDurationMS: Int = 450,
         cooldownMS: Int = 300,
         conflictRule: TrackpadConflictRule = .allowBoth,
-        requiredModifiers: [KeyModifier] = []
+        requiredModifiers: [AppzKeyModifier] = []
     ) {
         self.sensitivity = sensitivity
         self.minimumDistance = minimumDistance
@@ -163,7 +164,7 @@ public struct TrackpadGestureAdvancedSettings: Codable, Hashable, Sendable {
                 fallback: .allowBoth
             ),
             requiredModifiers: container.decodeLossyArray(
-                KeyModifier.self,
+                AppzKeyModifier.self,
                 forKey: .requiredModifiers,
                 decoder: decoder
             ) ?? []

@@ -1,10 +1,11 @@
+import AppzHotKey
 import Foundation
 
 public struct WindowManagementAction: ActionExecutable {
     public let definition: ActionDefinition
     private let arrangement: WindowArrangement?
     private let axButton: String?
-    private let fallbackShortcut: KeyboardShortcut?
+    private let fallbackShortcut: AppzShortcut?
 
     public init(
         id: String,
@@ -12,7 +13,7 @@ public struct WindowManagementAction: ActionExecutable {
         detail: String? = nil,
         arrangement: WindowArrangement? = nil,
         axButton: String? = nil,
-        fallbackShortcut: KeyboardShortcut? = nil
+        fallbackShortcut: AppzShortcut? = nil
     ) {
         definition = ActionDefinition(
             id: id,
@@ -56,34 +57,34 @@ public let defaultWindowManagementActions: [any ActionExecutable] = [
         id: "minimize_window",
         name: "Minimize Window",
         axButton: "AXMinimizeButton",
-        fallbackShortcut: KeyboardShortcut(modifiers: [.command], keyCode: 46, keyLabel: "M")
+        fallbackShortcut: AppzShortcut.tapMouse(modifiers: [.command], keyCode: 46, keyLabel: "M")
     ),
     WindowManagementAction(
         id: "toggle_full_screen",
         name: "Toggle Full Screen",
         axButton: "AXFullScreenButton",
-        fallbackShortcut: KeyboardShortcut(modifiers: [.control, .command], keyCode: 3, keyLabel: "F")
+        fallbackShortcut: AppzShortcut.tapMouse(modifiers: [.control, .command], keyCode: 3, keyLabel: "F")
     ),
     WindowManagementAction(
         id: "close_window",
         name: "Close Window",
         axButton: "AXCloseButton",
-        fallbackShortcut: KeyboardShortcut(modifiers: [.command], keyCode: 13, keyLabel: "W")
+        fallbackShortcut: AppzShortcut.tapMouse(modifiers: [.command], keyCode: 13, keyLabel: "W")
     ),
     WindowManagementAction(
         id: "hide_app",
         name: "Hide App",
-        fallbackShortcut: KeyboardShortcut(modifiers: [.command], keyCode: 4, keyLabel: "H")
+        fallbackShortcut: AppzShortcut.tapMouse(modifiers: [.command], keyCode: 4, keyLabel: "H")
     ),
     WindowManagementAction(
         id: "hide_others",
         name: "Hide Others",
-        fallbackShortcut: KeyboardShortcut(modifiers: [.command, .option], keyCode: 4, keyLabel: "H")
+        fallbackShortcut: AppzShortcut.tapMouse(modifiers: [.command, .option], keyCode: 4, keyLabel: "H")
     ),
     WindowManagementAction(
         id: "cycle_windows",
         name: "Cycle Through Windows",
-        fallbackShortcut: KeyboardShortcut(modifiers: [.command], keyCode: 50, keyLabel: "`")
+        fallbackShortcut: AppzShortcut.tapMouse(modifiers: [.command], keyCode: 50, keyLabel: "`")
     ),
     WindowManagementAction(
         id: "window_left_half",

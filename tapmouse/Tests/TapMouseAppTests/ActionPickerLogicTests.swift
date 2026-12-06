@@ -5,16 +5,15 @@ import XCTest
 
 @MainActor
 final class ActionPickerLogicTests: XCTestCase {
-    func testTapMouseModifierMapping() {
-        XCTAssertEqual(tapMouseModifier(from: .command), .command)
-        XCTAssertEqual(tapMouseModifier(from: .control), .control)
-        XCTAssertEqual(tapMouseModifier(from: .option), .option)
-        XCTAssertEqual(tapMouseModifier(from: .shift), .shift)
-        XCTAssertEqual(tapMouseModifier(from: .function), .function)
+    func testRecorderShortcutNormalizationForArrowKeys() {
+        // Bản ghi từ AppzShortcutRecorder đã cùng kiểu với TapMouseCore; chỉ cần chuẩn hoá `.function` cho mũi tên.
+        let recorded = AppzShortcut(modifiers: [.option], keyCode: 126, keyLabel: "↑").arrowNormalized
+        XCTAssertEqual(recorded.modifiers, [.option, .function])
+        XCTAssertEqual(recorded.keyCode, 126)
+        XCTAssertEqual(recorded.keyLabel, "↑")
 
-        let appzModifiers: [AppzKeyModifier] = [.control, .option, .shift, .command, .function]
-        let expected: [KeyModifier] = [.control, .option, .shift, .command, .function]
-        XCTAssertEqual(tapMouseModifiers(from: appzModifiers), expected)
+        let plain = AppzShortcut(modifiers: [.command], keyCode: 8, keyLabel: "C").arrowNormalized
+        XCTAssertEqual(plain.modifiers, [.command])
     }
 
     func testSearchFieldDebounceDelaysReload() {

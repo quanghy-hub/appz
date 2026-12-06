@@ -1,3 +1,4 @@
+import AppzHotKey
 import Foundation
 @testable import TapMouseCore
 import XCTest
@@ -11,7 +12,7 @@ final class TrackpadModelCoverageDisplayStringsTests: XCTestCase {
         for dir in ScrollDirection.allCases {
             XCTAssertFalse(TapMouseStrings.ScrollDirections.displayName(dir).isEmpty)
         }
-        for mod in KeyModifier.allCases {
+        for mod in AppzKeyModifier.allCases {
             XCTAssertFalse(TapMouseStrings.KeyModifiers.displayName(mod).isEmpty)
         }
         for trigger in ButtonTrigger.allCases {

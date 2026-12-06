@@ -1,3 +1,4 @@
+import AppzHotKey
 import Foundation
 import TapMouseCore
 
@@ -22,36 +23,36 @@ func checkDefaultButtonActionsAreAvailableButUnassigned() {
 
 func checkLookupCatalogActionIsExecutable() {
     let action = UserAction.catalogAction(actionId: "lookup")
-    expectEqual(action.shortcut()?.modifiers, [.command, .control])
+    expectEqual(action.shortcut()?.modifiers, [.control, .command])
     expectEqual(action.shortcut()?.keyCode, VirtualKeyCode.ansiD)
-    precondition(action.displayString().contains("Cmd + Ctrl + D"))
+    precondition(action.displayString().contains("⌃⌘ D"))
 }
 
 func checkSystemRescueShortcutsAreAvailable() {
     let forceQuit = UserAction.catalogAction(actionId: "force_quit_apps")
-    expectEqual(forceQuit.shortcut()?.modifiers, [.command, .option])
+    expectEqual(forceQuit.shortcut()?.modifiers, [.option, .command])
     expectEqual(forceQuit.shortcut()?.keyCode, VirtualKeyCode.escape)
-    precondition(forceQuit.displayString().contains("Cmd + Option + Esc"))
+    precondition(forceQuit.displayString().contains("⌥⌘ Esc"))
 
     let screenshots = UserAction.catalogAction(actionId: "screenshot_options")
-    expectEqual(screenshots.shortcut()?.modifiers, [.command, .shift])
+    expectEqual(screenshots.shortcut()?.modifiers, [.shift, .command])
     expectEqual(screenshots.shortcut()?.keyCode, VirtualKeyCode.ansi5)
-    precondition(screenshots.displayString().contains("Cmd + Shift + 5"))
+    precondition(screenshots.displayString().contains("⇧⌘ 5"))
 
     let accessibility = UserAction.catalogAction(actionId: "accessibility_shortcuts")
-    expectEqual(accessibility.shortcut()?.modifiers, [.command, .option])
+    expectEqual(accessibility.shortcut()?.modifiers, [.option, .command])
     expectEqual(accessibility.shortcut()?.keyCode, VirtualKeyCode.f5)
-    precondition(accessibility.displayString().contains("Cmd + Option + F5"))
+    precondition(accessibility.displayString().contains("⌥⌘ F5"))
 }
 
 func checkArrowNavigationShortcutsIncludeFunction() throws {
     let arrowActionIDs = [
-        "mission_control": "Ctrl + Fn + Up",
-        "app_expose": "Ctrl + Fn + Down",
-        "switch_space_left": "Ctrl + Fn + Left",
-        "switch_space_right": "Ctrl + Fn + Right",
-        "scroll_top": "Cmd + Fn + Up",
-        "scroll_bottom": "Cmd + Fn + Down"
+        "mission_control": "⌃fn Up",
+        "app_expose": "⌃fn Down",
+        "switch_space_left": "⌃fn Left",
+        "switch_space_right": "⌃fn Right",
+        "scroll_top": "⌘fn Up",
+        "scroll_bottom": "⌘fn Down"
     ]
 
     for (actionID, displayString) in arrowActionIDs {
@@ -67,13 +68,13 @@ func checkArrowNavigationShortcutsIncludeFunction() throws {
       "keyLabel": "Up"
     }
     """.utf8)
-    let legacyShortcut = try JSONDecoder().decode(KeyboardShortcut.self, from: legacyData)
-    expectEqual(legacyShortcut.modifiers, [.control, .function])
-    expectEqual(legacyShortcut.displayString, "Ctrl + Fn + Up")
+    let legacyShortcut = try JSONDecoder().decode(AppzShortcut.self, from: legacyData)
+    expectEqual(legacyShortcut.arrowNormalized.modifiers, [.control, .function])
+    expectEqual(legacyShortcut.arrowNormalized.displayString, "⌃fn Up")
 
-    let recordedShortcut = KeyboardShortcut(modifiers: [.control], keyCode: VirtualKeyCode.leftArrow, keyLabel: "Left")
+    let recordedShortcut = AppzShortcut.tapMouse(modifiers: [.control], keyCode: VirtualKeyCode.leftArrow, keyLabel: "Left")
     expectEqual(recordedShortcut.modifiers, [.control, .function])
-    expectEqual(recordedShortcut.displayString, "Ctrl + Fn + Left")
+    expectEqual(recordedShortcut.displayString, "⌃fn Left")
 }
 
 func checkWindowArrangeAndResizeActionsAreAvailable() {

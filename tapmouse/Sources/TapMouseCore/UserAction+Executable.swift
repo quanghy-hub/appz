@@ -1,3 +1,4 @@
+import AppzHotKey
 import Foundation
 
 public extension UserAction {
@@ -21,9 +22,9 @@ public extension UserAction {
 
 public struct CustomShortcutAction: ActionExecutable {
     public let definition: ActionDefinition
-    public let shortcut: KeyboardShortcut
+    public let shortcut: AppzShortcut
 
-    public init(shortcut: KeyboardShortcut) {
+    public init(shortcut: AppzShortcut) {
         self.shortcut = shortcut
         definition = ActionDefinition(
             id: "custom_shortcut_\(shortcut.keyCode)",

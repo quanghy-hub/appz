@@ -1,4 +1,5 @@
 import AppKit
+import AppzHub
 import AppzUI
 import SwiftUI
 
@@ -64,7 +65,8 @@ struct SettingsView: View {
                         .init(tag: .mouse, title: "Mouse", icon: "computermouse.fill"),
                         .init(tag: .trackpad, title: "Trackpad", icon: "hand.point.up.left.fill"),
                         .init(tag: .edge, title: "Edge Zones", icon: "square.split.diagonal.2x2"),
-                        .init(tag: .tuning, title: "Tuning", icon: "slider.horizontal.3")
+                        .init(tag: .tuning, title: "Tuning", icon: "slider.horizontal.3"),
+                        .init(tag: .about, title: "About", icon: "info.circle")
                     ]
                 )
                 .accessibilityLabel("Settings section")
@@ -87,6 +89,16 @@ struct SettingsView: View {
                     SettingsEdgeView(viewModel: viewModel)
                 case .tuning:
                     SettingsTuningView(viewModel: viewModel)
+                case .about:
+                    ScrollView {
+                        AppzAboutCard(
+                            metadata: AppMetadata.current(),
+                            owner: "quanghy-hub",
+                            repo: "appz",
+                            tagPrefix: "tapmouse-"
+                        )
+                        .padding(16)
+                    }
                 }
             }
             .background(Color(NSColor.windowBackgroundColor))

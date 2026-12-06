@@ -1,16 +1,17 @@
+import AppzHotKey
 import Foundation
 
 public struct SecondaryMapping: Codable, Hashable, Identifiable, Sendable {
     public var secondary: SecondaryInput
     public var enabled: Bool
     public var action: UserAction?
-    public var shortcut: KeyboardShortcut?
+    public var shortcut: AppzShortcut?
 
     public init(
         secondary: SecondaryInput,
         enabled: Bool = false,
         action: UserAction? = nil,
-        shortcut: KeyboardShortcut? = nil
+        shortcut: AppzShortcut? = nil
     ) {
         self.secondary = secondary
         self.enabled = enabled
@@ -43,7 +44,7 @@ public struct SecondaryMapping: Codable, Hashable, Identifiable, Sendable {
             secondary: container.decode(SecondaryInput.self, forKey: .secondary),
             enabled: container.decodeLossy(Bool.self, forKey: .enabled, from: decoder, fallback: false),
             action: container.decodeLossyOptional(UserAction.self, forKey: .action, from: decoder),
-            shortcut: container.decodeLossyOptional(KeyboardShortcut.self, forKey: .shortcut, from: decoder)
+            shortcut: container.decodeLossyOptional(AppzShortcut.self, forKey: .shortcut, from: decoder)?.arrowNormalized
         )
     }
 }
@@ -273,7 +274,7 @@ public struct HoldComboSettings: Codable, Hashable, Sendable {
         primaryButton: MouseButton,
         secondary: SecondaryInput,
         enabled: Bool,
-        shortcut: KeyboardShortcut?
+        shortcut: AppzShortcut?
     ) {
         upsertMapping(
             primaryButton: primaryButton,

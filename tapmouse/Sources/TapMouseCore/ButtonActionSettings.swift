@@ -1,3 +1,4 @@
+import AppzHotKey
 import Foundation
 
 public enum ButtonTrigger: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
@@ -18,13 +19,13 @@ public struct ButtonActionMapping: Codable, Hashable, Identifiable, Sendable {
     public var trigger: ButtonTrigger
     public var enabled: Bool
     public var action: UserAction?
-    public var shortcut: KeyboardShortcut?
+    public var shortcut: AppzShortcut?
 
     public init(
         trigger: ButtonTrigger,
         enabled: Bool = false,
         action: UserAction? = nil,
-        shortcut: KeyboardShortcut? = nil
+        shortcut: AppzShortcut? = nil
     ) {
         self.trigger = trigger
         self.enabled = enabled
@@ -57,7 +58,8 @@ public struct ButtonActionMapping: Codable, Hashable, Identifiable, Sendable {
             trigger: container.decode(ButtonTrigger.self, forKey: .trigger),
             enabled: container.decodeLossy(Bool.self, forKey: .enabled, from: decoder, fallback: false),
             action: container.decodeLossyOptional(UserAction.self, forKey: .action, from: decoder),
-            shortcut: container.decodeLossyOptional(KeyboardShortcut.self, forKey: .shortcut, from: decoder)
+            // `arrowNormalized`: config cũ không lưu `.function` cho phím mũi tên, decode xong phải thêm lại.
+            shortcut: container.decodeLossyOptional(AppzShortcut.self, forKey: .shortcut, from: decoder)?.arrowNormalized
         )
     }
 }
@@ -191,7 +193,7 @@ public struct ButtonActionSettings: Codable, Hashable, Sendable {
         button: MouseButton,
         trigger: ButtonTrigger,
         enabled: Bool,
-        shortcut: KeyboardShortcut?
+        shortcut: AppzShortcut?
     ) {
         upsertMapping(
             button: button,

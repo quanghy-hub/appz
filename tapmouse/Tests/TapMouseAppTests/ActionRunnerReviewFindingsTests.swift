@@ -1,4 +1,5 @@
 import AppKit
+import AppzHotKey
 import CoreGraphics
 import QuartzCore
 import TapMouseCore
@@ -132,7 +133,7 @@ final class ActionRunnerReviewFindingsTests: XCTestCase {
             isAccessibilityTrusted: { true }
         )
 
-        let shortcut = KeyboardShortcut(modifiers: [.function], keyCode: 0, keyLabel: "")
+        let shortcut = AppzShortcut.tapMouse(modifiers: [.function], keyCode: 0, keyLabel: "")
         runner.run(shortcut)
 
         XCTAssertFalse(captured.isEmpty)

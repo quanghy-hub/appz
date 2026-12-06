@@ -1,4 +1,5 @@
 import AppKit
+import AppzHotKey
 import CoreGraphics
 import QuartzCore
 import TapMouseCore
@@ -24,7 +25,7 @@ final class ActionRunnerKeyboardTests: XCTestCase {
             isAccessibilityTrusted: { true }
         )
 
-        let shortcut = KeyboardShortcut(modifiers: [.command], keyCode: 9, keyLabel: "v")
+        let shortcut = AppzShortcut.tapMouse(modifiers: [.command], keyCode: 9, keyLabel: "v")
 
         let startTime = CACurrentMediaTime()
         runner.run(shortcut)
@@ -71,7 +72,7 @@ final class ActionRunnerKeyboardTests: XCTestCase {
         )
 
         // Command modifier-only shortcut with arbitrary 0 keyCode
-        let shortcut = KeyboardShortcut(modifiers: [.command], keyCode: 0, keyLabel: "")
+        let shortcut = AppzShortcut.tapMouse(modifiers: [.command], keyCode: 0, keyLabel: "")
 
         let startTime = CACurrentMediaTime()
         runner.run(shortcut)
@@ -117,6 +118,32 @@ final class ActionRunnerKeyboardTests: XCTestCase {
         XCTAssertEqual(scheduler.pendingCount, 0)
     }
 
+    /// Modifier-only nhiều phím: `AppzShortcut` xếp Control → Option → Shift → Command, nhưng phím vật lý
+    /// được post phải ưu tiên Command như hành vi trước khi dùng kiểu dùng chung.
+    func testModifierOnlyPrefersCommandPhysicalKey() {
+        let scheduler = ManualScheduler()
+        var captured: [CapturedEvent] = []
+
+        let runner = ActionRunner(
+            scheduler: scheduler,
+            eventPoster: { event, target in
+                captured.append(CapturedEvent(event: event, target: target, time: scheduler.now))
+            },
+            isAccessibilityTrusted: { true }
+        )
+
+        let shortcut = AppzShortcut.tapMouse(modifiers: [.command, .option], keyCode: 0, keyLabel: "")
+        XCTAssertTrue(shortcut.isModifierOnly)
+
+        runner.run(shortcut)
+        XCTAssertEqual(captured.count, 1)
+
+        let downKeyCode = captured[0].event.getIntegerValueField(.keyboardEventKeycode)
+        XCTAssertEqual(downKeyCode, 55, "Modifier-only ⌘⌥ must post the Command key (55)")
+        XCTAssertTrue(captured[0].event.flags.contains(.maskCommand))
+        XCTAssertTrue(captured[0].event.flags.contains(.maskAlternate))
+    }
+
     func testPrivilegedFallbacksSkippedWhenAccessibilityNotTrusted() {
         let scheduler = ManualScheduler()
         var captured: [CapturedEvent] = []
@@ -129,7 +156,7 @@ final class ActionRunnerKeyboardTests: XCTestCase {
             isAccessibilityTrusted: { false }
         )
 
-        let shortcut = KeyboardShortcut(modifiers: [.command], keyCode: 9, keyLabel: "v")
+        let shortcut = AppzShortcut.tapMouse(modifiers: [.command], keyCode: 9, keyLabel: "v")
         runner.run(shortcut)
 
         // Advance well beyond all potential fallback delays

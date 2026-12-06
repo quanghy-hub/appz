@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import AppzHotKey
 import AppzPermissions
 import TapMouseCore
 
@@ -12,7 +13,7 @@ extension ActionRunner {
         AXUIElementSetMessagingTimeout(element, timeout)
     }
 
-    func runShortcut(_ shortcut: KeyboardShortcut) {
+    func runShortcut(_ shortcut: AppzShortcut) {
         if shortcut.isModifierOnly {
             runModifierOnly(shortcut)
             return
@@ -81,8 +82,10 @@ extension ActionRunner {
         }
     }
 
-    private func runModifierOnly(_ shortcut: KeyboardShortcut) {
-        let primaryModifier = shortcut.modifiers.first ?? .command
+    private func runModifierOnly(_ shortcut: AppzShortcut) {
+        // `AppzShortcut` sắp modifier theo Control → Option → Shift → Command, khác thứ tự cũ (Command đầu).
+        // Ưu tiên Command để giữ nguyên phím vật lý được post như trước khi chuyển sang kiểu dùng chung.
+        let primaryModifier = shortcut.modifiers.first { $0 == .command } ?? shortcut.modifiers.first ?? .command
         let keyCode = primaryModifier.resolvedVirtualKeyCode(explicitKeyCode: shortcut.keyCode)
         let source = CGEventSource(stateID: .hidSystemState)
 
@@ -152,7 +155,7 @@ extension ActionRunner {
     }
 }
 
-private extension KeyModifier {
+private extension AppzKeyModifier {
     func resolvedVirtualKeyCode(explicitKeyCode: UInt16) -> CGKeyCode {
         switch self {
         case .command:
@@ -169,7 +172,7 @@ private extension KeyModifier {
     }
 }
 
-private extension KeyboardShortcut {
+private extension AppzShortcut {
     var cgEventFlags: CGEventFlags {
         modifiers.reduce(CGEventFlags()) { flags, modifier in
             var flags = flags

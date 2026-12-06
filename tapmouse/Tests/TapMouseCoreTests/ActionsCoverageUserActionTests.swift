@@ -1,9 +1,10 @@
+import AppzHotKey
 import TapMouseCore
 import XCTest
 
 final class RecordingActionContext: ActionContext {
     var logs: [String] = []
-    var shortcuts: [KeyboardShortcut] = []
+    var shortcuts: [AppzShortcut] = []
     var clickedButtons: [String] = []
     var clickButtonResult: Bool = true
     var windowArrangements: [WindowArrangement] = []
@@ -20,7 +21,7 @@ final class RecordingActionContext: ActionContext {
         logs.append(message)
     }
 
-    func runShortcut(_ shortcut: KeyboardShortcut) {
+    func runShortcut(_ shortcut: AppzShortcut) {
         shortcuts.append(shortcut)
     }
 
@@ -71,7 +72,7 @@ final class ActionsCoverageUserActionTests: XCTestCase {
         let context = RecordingActionContext()
 
         // Custom shortcut
-        let shortcut = KeyboardShortcut(modifiers: [.command, .shift], keyCode: 9, keyLabel: "V")
+        let shortcut = AppzShortcut.tapMouse(modifiers: [.command, .shift], keyCode: 9, keyLabel: "V")
         guard let customExec = UserAction.customShortcut(shortcut).executable() else {
             XCTFail("Should resolve customShortcut executable")
             return

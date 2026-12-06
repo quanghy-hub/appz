@@ -1,3 +1,4 @@
+import AppzHotKey
 import Foundation
 @testable import TapMouseCore
 import XCTest
@@ -19,7 +20,7 @@ final class TrackpadModelCoverageSettingsTests: XCTestCase {
         XCTAssertFalse(mapping.usesSystemDefault)
         XCTAssertTrue(mapping.suppressesNativeDefault)
 
-        let shortcut = KeyboardShortcut(modifiers: [.command], keyCode: 8, keyLabel: "C")
+        let shortcut = AppzShortcut.tapMouse(modifiers: [.command], keyCode: 8, keyLabel: "C")
         let shortcutMapping = TrackpadGestureMapping(
             gesture: nativeGesture,
             enabled: true,

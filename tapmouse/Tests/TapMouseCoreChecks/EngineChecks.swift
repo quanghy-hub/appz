@@ -1,3 +1,4 @@
+import AppzHotKey
 import Foundation
 import TapMouseCore
 
@@ -14,7 +15,7 @@ func checkDisabledPrimaryPassesThrough() {
 
 func checkDisabledSecondaryMappingPassesThrough() {
     var settings = HoldComboSettings.default
-    let shortcut = KeyboardShortcut(modifiers: [.command], keyCode: VirtualKeyCode.ansiW, keyLabel: "W")
+    let shortcut = AppzShortcut.tapMouse(modifiers: [.command], keyCode: VirtualKeyCode.ansiW, keyLabel: "W")
     settings.upsertMapping(primaryButton: .button3, secondary: .button(.button4), enabled: false, shortcut: shortcut)
 
     let engine = MappingEngine()
@@ -25,7 +26,7 @@ func checkDisabledSecondaryMappingPassesThrough() {
 
 func checkActiveComboExecutesShortcutAndBlocksOriginalInput() {
     var settings = HoldComboSettings.default
-    let shortcut = KeyboardShortcut(modifiers: [.command], keyCode: VirtualKeyCode.ansiW, keyLabel: "W")
+    let shortcut = AppzShortcut.tapMouse(modifiers: [.command], keyCode: VirtualKeyCode.ansiW, keyLabel: "W")
     settings.upsertMapping(primaryButton: .button3, secondary: .button(.button4), enabled: true, shortcut: shortcut)
 
     let engine = MappingEngine()
@@ -40,7 +41,7 @@ func checkActiveComboExecutesShortcutAndBlocksOriginalInput() {
 
 func checkComboCanRepeatWhilePrimaryIsHeld() {
     var settings = HoldComboSettings.default
-    let shortcut = KeyboardShortcut(modifiers: [.command], keyCode: VirtualKeyCode.ansiW, keyLabel: "W")
+    let shortcut = AppzShortcut.tapMouse(modifiers: [.command], keyCode: VirtualKeyCode.ansiW, keyLabel: "W")
     settings.upsertMapping(primaryButton: .button3, secondary: .button(.button4), enabled: true, shortcut: shortcut)
 
     let engine = MappingEngine()
@@ -64,8 +65,8 @@ func checkComboCanRepeatWhilePrimaryIsHeld() {
 
 func checkSecondaryComboDoesNotEndHeldComboLayer() {
     var settings = HoldComboSettings.default
-    let shortcut = KeyboardShortcut(modifiers: [.command], keyCode: VirtualKeyCode.ansiW, keyLabel: "W")
-    let spotlight = KeyboardShortcut(modifiers: [.command], keyCode: VirtualKeyCode.space, keyLabel: "Space")
+    let shortcut = AppzShortcut.tapMouse(modifiers: [.command], keyCode: VirtualKeyCode.ansiW, keyLabel: "W")
+    let spotlight = AppzShortcut.tapMouse(modifiers: [.command], keyCode: VirtualKeyCode.space, keyLabel: "Space")
     settings.upsertMapping(primaryButton: .button3, secondary: .button(.button4), enabled: true, shortcut: shortcut)
     settings.upsertMapping(primaryButton: .button3, secondary: .button(.middle), enabled: true, shortcut: spotlight)
 
@@ -89,7 +90,7 @@ func checkSecondaryComboDoesNotEndHeldComboLayer() {
 
 func checkUnmappedSecondaryKeepsHeldComboLayerActive() {
     var settings = HoldComboSettings.default
-    let shortcut = KeyboardShortcut(modifiers: [.command], keyCode: VirtualKeyCode.ansiW, keyLabel: "W")
+    let shortcut = AppzShortcut.tapMouse(modifiers: [.command], keyCode: VirtualKeyCode.ansiW, keyLabel: "W")
     settings.upsertMapping(primaryButton: .button3, secondary: .button(.button4), enabled: true, shortcut: shortcut)
 
     let engine = MappingEngine()
@@ -106,7 +107,7 @@ func checkUnmappedSecondaryKeepsHeldComboLayerActive() {
 func checkBlockOriginalCanBeDisabled() {
     var settings = HoldComboSettings.default
     settings.blockOriginalSecondaryInput = false
-    let shortcut = KeyboardShortcut(modifiers: [.control], keyCode: VirtualKeyCode.tab, keyLabel: "Tab")
+    let shortcut = AppzShortcut.tapMouse(modifiers: [.control], keyCode: VirtualKeyCode.tab, keyLabel: "Tab")
     settings.upsertMapping(primaryButton: .button3, secondary: .scroll(.up), enabled: true, shortcut: shortcut)
 
     let engine = MappingEngine()
@@ -121,7 +122,7 @@ func checkBlockOriginalCanBeDisabled() {
 func checkUnblockedButtonComboStillConsumesButtonAction() {
     var settings = HoldComboSettings.default
     settings.blockOriginalSecondaryInput = false
-    let shortcut = KeyboardShortcut(modifiers: [.command], keyCode: VirtualKeyCode.ansiW, keyLabel: "W")
+    let shortcut = AppzShortcut.tapMouse(modifiers: [.command], keyCode: VirtualKeyCode.ansiW, keyLabel: "W")
     settings.upsertMapping(primaryButton: .button3, secondary: .button(.button4), enabled: true, shortcut: shortcut)
 
     let engine = MappingEngine()
@@ -154,7 +155,7 @@ func checkCatalogActionCanDriveCombo() {
     )
     expectEqual(
         ActionLibrary.definition(id: "previous_tab")?.defaultShortcut?.displayString,
-        "Ctrl + Shift + Tab"
+        "⌃⇧ Tab"
     )
 }
 

@@ -1,3 +1,4 @@
+import AppzHotKey
 import Foundation
 
 public enum TapMouseStrings {
@@ -33,7 +34,7 @@ public enum TapMouseStrings {
     }
 
     public enum KeyModifiers {
-        public static func displayName(_ modifier: KeyModifier) -> String {
+        public static func displayName(_ modifier: AppzKeyModifier) -> String {
             switch modifier {
             case .command: "Cmd"
             case .control: "Ctrl"

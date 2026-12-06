@@ -1,3 +1,4 @@
+import AppzHotKey
 import Foundation
 @testable import TapMouseCore
 import XCTest
@@ -15,7 +16,7 @@ final class SettingsCoverageButtonActionTests: XCTestCase {
         XCTAssertNil(mapping.effectiveAction)
         XCTAssertFalse(mapping.isActive)
 
-        let shortcut = KeyboardShortcut(modifiers: [.command], keyCode: 8, keyLabel: "C")
+        let shortcut = AppzShortcut.tapMouse(modifiers: [.command], keyCode: 8, keyLabel: "C")
         mapping.shortcut = shortcut
         XCTAssertEqual(mapping.effectiveAction, .customShortcut(shortcut))
         XCTAssertTrue(mapping.isActive)
@@ -38,7 +39,7 @@ final class SettingsCoverageButtonActionTests: XCTestCase {
         settings.clearShortcut(button: .middle, trigger: .doubleClick)
 
         // Upsert shortcut on existing profile
-        let shortcut = KeyboardShortcut(modifiers: [.command], keyCode: 9, keyLabel: "V")
+        let shortcut = AppzShortcut.tapMouse(modifiers: [.command], keyCode: 9, keyLabel: "V")
         settings.upsertMapping(button: .middle, trigger: .doubleClick, enabled: true, shortcut: shortcut)
         let mapping = settings.mapping(button: .middle, trigger: .doubleClick)
         XCTAssertEqual(mapping?.effectiveAction, .customShortcut(shortcut))

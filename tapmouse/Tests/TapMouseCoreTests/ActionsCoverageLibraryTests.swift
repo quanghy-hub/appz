@@ -1,3 +1,4 @@
+import AppzHotKey
 import TapMouseCore
 import XCTest
 
@@ -15,7 +16,7 @@ final class ActionsCoverageLibraryTests: XCTestCase {
         )
         XCTAssertEqual(defWithoutShortcut.displayString, "Simple Action")
 
-        let sc = KeyboardShortcut(modifiers: [.command], keyCode: 8, keyLabel: "C")
+        let sc = AppzShortcut.tapMouse(modifiers: [.command], keyCode: 8, keyLabel: "C")
         let defWithShortcut = ActionDefinition(
             id: "test_sc",
             name: "Copy Action",
@@ -26,7 +27,7 @@ final class ActionsCoverageLibraryTests: XCTestCase {
     }
 
     func testUserActionCodable() throws {
-        let sc = KeyboardShortcut(modifiers: [.command, .shift], keyCode: 17, keyLabel: "T")
+        let sc = AppzShortcut.tapMouse(modifiers: [.command, .shift], keyCode: 17, keyLabel: "T")
         let actions: [UserAction] = [
             .catalogAction(actionId: "copy"),
             .customShortcut(sc),
@@ -47,7 +48,7 @@ final class ActionsCoverageLibraryTests: XCTestCase {
     }
 
     func testUserActionExecutablePropertiesAndDisplay() {
-        let sc = KeyboardShortcut(modifiers: [.command], keyCode: 9, keyLabel: "V")
+        let sc = AppzShortcut.tapMouse(modifiers: [.command], keyCode: 9, keyLabel: "V")
 
         // isExecutable
         XCTAssertTrue(UserAction.catalogAction(actionId: "copy").isExecutable)

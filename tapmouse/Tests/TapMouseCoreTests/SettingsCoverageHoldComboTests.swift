@@ -1,10 +1,11 @@
+import AppzHotKey
 import Foundation
 @testable import TapMouseCore
 import XCTest
 
 final class SettingsCoverageHoldComboTests: XCTestCase {
     func testSecondaryMappingProperties() {
-        let shortcut = KeyboardShortcut(modifiers: [.command], keyCode: 6, keyLabel: "Z")
+        let shortcut = AppzShortcut.tapMouse(modifiers: [.command], keyCode: 6, keyLabel: "Z")
         var mapping = SecondaryMapping(secondary: .button(.middle), enabled: true, shortcut: shortcut)
         XCTAssertEqual(mapping.id, SecondaryInput.button(.middle).id)
         XCTAssertEqual(mapping.effectiveAction, UserAction.customShortcut(shortcut))
@@ -50,7 +51,7 @@ final class SettingsCoverageHoldComboTests: XCTestCase {
     func testUpsertAndClearMappings() {
         var settings = HoldComboSettings()
         let secondary = SecondaryInput.scroll(.up)
-        let shortcut = KeyboardShortcut(modifiers: [.option], keyCode: 126, keyLabel: "↑")
+        let shortcut = AppzShortcut.tapMouse(modifiers: [.option], keyCode: 126, keyLabel: "↑")
 
         settings.upsertMapping(primaryButton: .button3, secondary: secondary, enabled: true, shortcut: shortcut)
         let retrieved = settings.mapping(primaryButton: .button3, secondary: secondary)

@@ -1,5 +1,6 @@
 import AppKit
 import AppzFoundation
+import AppzHotKey
 import AppzPermissions
 import Foundation
 import TapMouseCore
@@ -159,7 +160,7 @@ class ActionRunner: ActionContext {
         log("ActionRunner skipped action without executor or shortcut: \(action.displayString())")
     }
 
-    func run(_ shortcut: KeyboardShortcut) {
+    func run(_ shortcut: AppzShortcut) {
         runShortcut(shortcut)
     }
 

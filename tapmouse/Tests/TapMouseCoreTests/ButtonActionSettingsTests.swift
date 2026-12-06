@@ -1,3 +1,4 @@
+import AppzHotKey
 @testable import TapMouseCore
 import XCTest
 
@@ -16,7 +17,7 @@ final class ButtonActionSettingsTests: XCTestCase {
     }
 
     func testEffectiveActionPrefersActionOverShortcut() {
-        let shortcut = KeyboardShortcut(modifiers: [.command], keyCode: 0, keyLabel: "A")
+        let shortcut = AppzShortcut.tapMouse(modifiers: [.command], keyCode: 0, keyLabel: "A")
         let action = UserAction.catalogAction(actionId: "copy")
         let mapping = ButtonActionMapping(trigger: .singleClick, enabled: true, action: action, shortcut: shortcut)
         XCTAssertEqual(mapping.effectiveAction, action)
@@ -42,7 +43,7 @@ final class ButtonActionSettingsTests: XCTestCase {
     func testClearShortcutDisablesAndClears() {
         var settings = ButtonActionSettings()
         settings.upsertMapping(button: .left, trigger: .singleClick, enabled: true, action: .catalogAction(actionId: "copy"))
-        let shortcut = KeyboardShortcut(modifiers: [.command], keyCode: 0, keyLabel: "A")
+        let shortcut = AppzShortcut.tapMouse(modifiers: [.command], keyCode: 0, keyLabel: "A")
         settings.upsertMapping(button: .left, trigger: .singleClick, enabled: true, shortcut: shortcut)
         settings.clearShortcut(button: .left, trigger: .singleClick)
         let mapping = settings.mapping(button: .left, trigger: .singleClick)
@@ -86,5 +87,20 @@ final class ButtonActionSettingsTests: XCTestCase {
         let decoded = try JSONDecoder().decode(ButtonActionSettings.self, from: Data(json.utf8))
         XCTAssertFalse(decoded.profiles.isEmpty)
         XCTAssertEqual(decoded.timing.doubleClickWindowMS, 320)
+    }
+
+    /// Config cũ lưu shortcut dạng `{modifiers, keyCode, keyLabel}` và không có `.function` cho phím mũi tên:
+    /// decode phải giữ nguyên phím và thêm lại `.function` như lúc ghi.
+    func testLegacyShortcutJSONDecodesWithArrowFunction() throws {
+        let json = """
+        {"profiles":[{"button":0,"mappings":[{"trigger":"singleClick","enabled":true,
+        "shortcut":{"modifiers":["command","option"],"keyCode":126,"keyLabel":"Up"}}]}]}
+        """
+        let decoded = try JSONDecoder().decode(ButtonActionSettings.self, from: Data(json.utf8))
+        let shortcut = decoded.mapping(button: .left, trigger: .singleClick)?.shortcut
+        XCTAssertEqual(shortcut?.modifiers, [.option, .command, .function])
+        XCTAssertEqual(shortcut?.keyCode, 126)
+        XCTAssertEqual(shortcut?.keyLabel, "Up")
+        XCTAssertEqual(shortcut?.isModifierOnly, false)
     }
 }

@@ -1,3 +1,4 @@
+import AppzHotKey
 import Foundation
 
 public enum ActionCategory: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
@@ -30,7 +31,7 @@ public struct ActionDefinition: Codable, Hashable, Identifiable, Sendable {
     public var name: String
     public var category: ActionCategory
     public var kind: ActionKind
-    public var defaultShortcut: KeyboardShortcut?
+    public var defaultShortcut: AppzShortcut?
     public var detail: String?
     public var requiresAccessibility: Bool
 
@@ -39,7 +40,7 @@ public struct ActionDefinition: Codable, Hashable, Identifiable, Sendable {
         name: String,
         category: ActionCategory,
         kind: ActionKind = .shortcut,
-        defaultShortcut: KeyboardShortcut? = nil,
+        defaultShortcut: AppzShortcut? = nil,
         detail: String? = nil,
         requiresAccessibility: Bool = true
     ) {
@@ -62,7 +63,7 @@ public struct ActionDefinition: Codable, Hashable, Identifiable, Sendable {
 
 public enum UserAction: Codable, Hashable, Sendable {
     case catalogAction(actionId: String)
-    case customShortcut(KeyboardShortcut)
+    case customShortcut(AppzShortcut)
     case openApp(bundleIdentifier: String, displayName: String)
     case openURL(String)
     case shellCommand(String)
@@ -94,7 +95,7 @@ public enum UserAction: Codable, Hashable, Sendable {
         case .catalogAction:
             self = try .catalogAction(actionId: container.decode(String.self, forKey: .actionId))
         case .customShortcut:
-            self = try .customShortcut(container.decode(KeyboardShortcut.self, forKey: .shortcut))
+            self = try .customShortcut(container.decode(AppzShortcut.self, forKey: .shortcut).arrowNormalized)
         case .openApp:
             self = try .openApp(
                 bundleIdentifier: container.decode(String.self, forKey: .bundleIdentifier),
@@ -161,7 +162,7 @@ public enum UserAction: Codable, Hashable, Sendable {
         }
     }
 
-    public func shortcut(catalog _: [ActionDefinition]? = nil) -> KeyboardShortcut? {
+    public func shortcut(catalog _: [ActionDefinition]? = nil) -> AppzShortcut? {
         switch self {
         case let .catalogAction(actionId):
             ActionLibrary.shared.definition(for: actionId)?.defaultShortcut

@@ -1,9 +1,10 @@
 import AppKit
+import AppzUI
 
 @MainActor
 final class MenuBarItemManager {
     private weak var target: AppDelegate?
-    var statusItem: NSStatusItem?
+    var statusItem: AppzStatusItem?
     private var permissionMenuItem: NSMenuItem?
 
     init(target: AppDelegate) {
@@ -14,11 +15,10 @@ final class MenuBarItemManager {
         guard let target else { return [] }
         var pauseMenuItems: [NSMenuItem] = []
 
-        let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let statusItem = AppzStatusItem()
         if let button = statusItem.button {
             button.title = ""
             button.image = Self.menuBarMouseIcon()
-            button.imagePosition = .imageOnly
             button.toolTip = "TapMouse"
         }
 
@@ -38,7 +38,7 @@ final class MenuBarItemManager {
         menu.addItem(pauseItem)
         menu.addItem(.separator())
         menu.addItem(configuredMenuItem(title: "Quit TapMouse", action: #selector(AppDelegate.quit), keyEquivalent: "q", target: target))
-        statusItem.menu = menu
+        statusItem.setMenu(menu)
         pauseMenuItems.append(pauseItem)
         self.statusItem = statusItem
 
@@ -47,8 +47,8 @@ final class MenuBarItemManager {
 
     func updatePausedState(isPaused: Bool, pauseMenuItems: [NSMenuItem]) {
         pauseMenuItems.forEach { $0.title = isPaused ? "Resume" : "Pause" }
-        statusItem?.button?.toolTip = isPaused ? "TapMouse Paused" : "TapMouse"
-        statusItem?.button?.appearsDisabled = isPaused
+        statusItem?.setToolTip(isPaused ? "TapMouse Paused" : "TapMouse")
+        statusItem?.setAppearsDisabled(isPaused)
     }
 
     func updatePermissionState(isGranted: Bool) {

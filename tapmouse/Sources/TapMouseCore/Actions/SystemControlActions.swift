@@ -1,3 +1,4 @@
+import AppzHotKey
 import Foundation
 
 public struct AppleScriptAction: ActionExecutable {
@@ -9,13 +10,13 @@ public struct AppleScriptAction: ActionExecutable {
         id: String,
         name: String,
         category: ActionCategory,
-        defaultShortcut: KeyboardShortcut? = nil,
+        defaultShortcut: AppzShortcut? = nil,
         detail: String? = nil,
         script: String? = nil,
         systemKeystroke: (keyCode: Int, modifiers: [String])? = nil
     ) {
-        let computedShortcut = defaultShortcut ?? systemKeystroke.map { stroke -> KeyboardShortcut in
-            var mods: [KeyModifier] = []
+        let computedShortcut = defaultShortcut ?? systemKeystroke.map { stroke -> AppzShortcut in
+            var mods: [AppzKeyModifier] = []
             for m in stroke.modifiers {
                 if m.contains("command") {
                     mods.append(.command)
@@ -34,7 +35,7 @@ public struct AppleScriptAction: ActionExecutable {
             case 53: "Esc"
             default: "\(stroke.keyCode)"
             }
-            return KeyboardShortcut(modifiers: mods, keyCode: UInt16(stroke.keyCode), keyLabel: label)
+            return AppzShortcut.tapMouse(modifiers: mods, keyCode: UInt16(stroke.keyCode), keyLabel: label)
         }
         definition = ActionDefinition(
             id: id,
@@ -70,7 +71,7 @@ public struct OpenSystemAppAction: ActionExecutable {
         name: String,
         category: ActionCategory,
         detail: String? = nil,
-        defaultShortcut: KeyboardShortcut? = nil,
+        defaultShortcut: AppzShortcut? = nil,
         appPath: String
     ) {
         definition = ActionDefinition(
@@ -206,7 +207,7 @@ public let defaultSystemControlActions: [any ActionExecutable] = [
         id: "screenshot_options",
         name: "Screenshot Options",
         category: .system,
-        defaultShortcut: KeyboardShortcut(modifiers: [.shift, .command], keyCode: 23, keyLabel: "5"),
+        defaultShortcut: AppzShortcut.tapMouse(modifiers: [.shift, .command], keyCode: 23, keyLabel: "5"),
         appPath: "/System/Applications/Utilities/Screenshot.app"
     ),
     OpenSystemAppAction(id: "launchpad", name: "Launchpad", category: .macOSGestures, appPath: "/System/Applications/Launchpad.app"),

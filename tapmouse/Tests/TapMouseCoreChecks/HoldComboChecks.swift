@@ -1,3 +1,4 @@
+import AppzHotKey
 import Foundation
 import TapMouseCore
 
@@ -47,8 +48,8 @@ func checkSecondaryCatalogHidesPrimaryButton() {
 
 func checkMappingLookupFindsButtonAndScrollMappings() {
     var settings = HoldComboSettings.default
-    let close = KeyboardShortcut(modifiers: [.command], keyCode: VirtualKeyCode.ansiW, keyLabel: "W")
-    let nextTab = KeyboardShortcut(modifiers: [.control], keyCode: VirtualKeyCode.tab, keyLabel: "Tab")
+    let close = AppzShortcut.tapMouse(modifiers: [.command], keyCode: VirtualKeyCode.ansiW, keyLabel: "W")
+    let nextTab = AppzShortcut.tapMouse(modifiers: [.control], keyCode: VirtualKeyCode.tab, keyLabel: "Tab")
 
     settings.upsertMapping(primaryButton: .button3, secondary: .button(.button4), enabled: true, shortcut: close)
     settings.upsertMapping(primaryButton: .button3, secondary: .scroll(.up), enabled: true, shortcut: nextTab)

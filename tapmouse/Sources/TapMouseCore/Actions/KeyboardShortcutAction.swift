@@ -1,20 +1,21 @@
+import AppzHotKey
 import Foundation
 
 public struct PredefinedShortcutAction: ActionExecutable {
     public let definition: ActionDefinition
-    private let shortcut: KeyboardShortcut
+    private let shortcut: AppzShortcut
 
     public init(
         id: String,
         name: String,
         category: ActionCategory,
-        modifiers: [KeyModifier],
+        modifiers: [AppzKeyModifier],
         keyCode: UInt16,
         keyLabel: String,
         detail: String? = nil,
         kind: ActionKind = .shortcut
     ) {
-        let sc = KeyboardShortcut(modifiers: modifiers, keyCode: keyCode, keyLabel: keyLabel)
+        let sc = AppzShortcut.tapMouse(modifiers: modifiers, keyCode: keyCode, keyLabel: keyLabel)
         definition = ActionDefinition(
             id: id,
             name: name,

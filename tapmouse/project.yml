@@ -37,6 +37,8 @@ targets:
         product: AppzUI
       - package: AppzKit
         product: AppzHotKey
+      - package: AppzKit
+        product: AppzHub
 
   TapMouseCore:
     type: library.static
@@ -45,6 +47,12 @@ targets:
     sources:
       - path: Sources/TapMouseCore
         name: TapMouseCore
+    dependencies:
+      - package: AppzKit
+        product: AppzFoundation
+      # AppzShortcut/AppzKeyModifier: kiểu phím tắt dùng chung (thay cho KeyboardShortcut nội bộ).
+      - package: AppzKit
+        product: AppzHotKey
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tapmouse.TapMouseCore
@@ -58,6 +66,10 @@ targets:
         name: TapMouseCoreChecks
     dependencies:
       - target: TapMouseCore
+      - package: AppzKit
+        product: AppzFoundation
+      - package: AppzKit
+        product: AppzHotKey
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tapmouse.TapMouseCoreChecks
@@ -71,6 +83,10 @@ targets:
         name: TapMouseCoreTests
     dependencies:
       - target: TapMouseCore
+      - package: AppzKit
+        product: AppzFoundation
+      - package: AppzKit
+        product: AppzHotKey
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tapmouse.TapMouseCoreTests
@@ -100,7 +116,41 @@ targets:
         product: AppzUI
       - package: AppzKit
         product: AppzHotKey
+      - package: AppzKit
+        product: AppzHub
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tapmouse.TapMouseAppTests
         GENERATE_INFOPLIST_FILE: "YES"
+
+# Gate của repo chạy `xcodebuild -scheme TapMouse ... test`, nên scheme app phải khai báo test action
+# (Xcode không tự thêm test bundle vào scheme do XcodeGen sinh).
+schemes:
+  TapMouse:
+    build:
+      targets:
+        TapMouse: all
+    test:
+      gatherCoverageData: true
+      targets:
+        - TapMouseCoreTests
+        - TapMouseAppTests
+  # Các scheme dưới đây phục vụ `make test|test-fast|coverage` (XcodeGen không tự sinh scheme cho test bundle).
+  TapMouseCoreTests:
+    build:
+      targets:
+        TapMouseCoreTests: all
+    test:
+      targets:
+        - TapMouseCoreTests
+  TapMouseAppTests:
+    build:
+      targets:
+        TapMouseAppTests: all
+    test:
+      targets:
+        - TapMouseAppTests
+  TapMouseCoreChecks:
+    build:
+      targets:
+        TapMouseCoreChecks: all

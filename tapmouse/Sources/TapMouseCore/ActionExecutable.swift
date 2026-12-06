@@ -1,3 +1,4 @@
+import AppzHotKey
 import Foundation
 
 public enum WindowArrangement: String, Sendable {
@@ -13,7 +14,7 @@ public enum WindowArrangement: String, Sendable {
 
 public protocol ActionContext: AnyObject {
     func log(_ message: String)
-    func runShortcut(_ shortcut: KeyboardShortcut)
+    func runShortcut(_ shortcut: AppzShortcut)
     func clickFrontmostWindowButton(_ attribute: String) -> Bool
     func arrangeFrontWindow(_ arrangement: WindowArrangement)
     func postHorizontalScroll(direction: Int32, label: String)
