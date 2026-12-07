@@ -19,7 +19,7 @@ struct LanguageControlsView: View {
                         onLanguageChange()
                     } label: {
                         HStack {
-                            Text(language.name)
+                            Text(language.localizedName)
                             if currentSourceLanguage == language {
                                 Image(systemName: "checkmark")
                             }
@@ -27,7 +27,7 @@ struct LanguageControlsView: View {
                     }
                 }
             } label: {
-                Text(manager.autoDetectLanguage ? L10n.string("language.auto") : currentSourceLanguage.name)
+                Text(manager.autoDetectLanguage ? L10n.string("language.auto") : currentSourceLanguage.localizedName)
                     .font(.system(size: 10, weight: .bold))
                     .lineLimit(1)
             }
@@ -52,7 +52,7 @@ struct LanguageControlsView: View {
                         onLanguageChange()
                     } label: {
                         HStack {
-                            Text(language.name)
+                            Text(language.localizedName)
                             if currentTargetLanguage == language {
                                 Image(systemName: "checkmark")
                             }
@@ -60,7 +60,7 @@ struct LanguageControlsView: View {
                     }
                 }
             } label: {
-                Text(currentTargetLanguage.name)
+                Text(currentTargetLanguage.localizedName)
                     .font(.system(size: 10, weight: .bold))
                     .lineLimit(1)
             }

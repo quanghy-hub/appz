@@ -897,6 +897,70 @@
         }
       }
     },
+    "error.engineUnavailable %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected engine '%@' isn't available."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Công cụ dịch '%@' không khả dụng."
+          }
+        }
+      }
+    },
+    "error.languageUndetected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The language of the selected text couldn't be detected."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không nhận diện được ngôn ngữ của văn bản đã chọn."
+          }
+        }
+      }
+    },
+    "error.languageUnsupported %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The detected language '%@' isn't supported yet."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ngôn ngữ nhận diện '%@' chưa được hỗ trợ."
+          }
+        }
+      }
+    },
+    "error.youdaoUnavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Youdao engine isn't available."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Công cụ dịch Youdao không khả dụng."
+          }
+        }
+      }
+    },
     "language.auto": {
       "localizations": {
         "en": {
@@ -925,6 +989,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tự nhận diện"
+          }
+        }
+      }
+    },
+    "language.name.chinese": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chinese"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiếng Trung"
+          }
+        }
+      }
+    },
+    "language.name.english": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiếng Anh"
+          }
+        }
+      }
+    },
+    "language.name.vietnamese": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vietnamese"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiếng Việt"
           }
         }
       }

@@ -135,7 +135,7 @@ struct TranslatZSettingsTab: View {
         HStack(spacing: 8) {
             Picker("", selection: $manager.sourceLanguage) {
                 ForEach(Language.allCases, id: \.self) { lang in
-                    Text(lang.name).tag(lang)
+                    Text(lang.localizedName).tag(lang)
                 }
             }
             .labelsHidden()
@@ -148,7 +148,7 @@ struct TranslatZSettingsTab: View {
 
             Picker("", selection: $manager.targetLanguage) {
                 ForEach(Language.allCases, id: \.self) { lang in
-                    Text(lang.name).tag(lang)
+                    Text(lang.localizedName).tag(lang)
                 }
             }
             .labelsHidden()

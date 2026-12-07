@@ -139,7 +139,7 @@ public class TranslationManager: ObservableObject {
             throw TranslationEngineError.makeConfiguration(
                 engine: "Youdao Translate",
                 domain: Self.failureDomain,
-                detail: "The Youdao engine isn't available.",
+                detail: L10n.string("error.youdaoUnavailable"),
                 code: 404
             ).enrichedForDisplay()
         }
@@ -158,7 +158,7 @@ public class TranslationManager: ObservableObject {
             throw TranslationEngineError.makeConfiguration(
                 engine: activeEngineName,
                 domain: Self.failureDomain,
-                detail: "The selected engine '\(activeEngineName)' isn't available.",
+                detail: L10n.format("error.engineUnavailable %@", activeEngineName),
                 code: 404
             ).enrichedForDisplay()
         }
@@ -210,7 +210,7 @@ public class TranslationManager: ObservableObject {
         throw TranslationEngineError.makeConfiguration(
             engine: activeEngineName,
             domain: Self.failureDomain,
-            detail: "The selected engine '\(activeEngineName)' isn't available.",
+            detail: L10n.format("error.engineUnavailable %@", activeEngineName),
             code: 404
         )
     }
@@ -253,9 +253,9 @@ public class TranslationManager: ObservableObject {
         guard let detected = languageDetector.detectLanguage(of: text) else {
             let detectedCode = languageDetector.detectLanguageCode(of: text)
             let detail = if let detectedCode {
-                "The detected language '\(detectedCode)' isn't supported yet."
+                L10n.format("error.languageUnsupported %@", detectedCode)
             } else {
-                "The language of the selected text couldn't be detected."
+                L10n.string("error.languageUndetected")
             }
             throw TranslationEngineError.makeUnsupportedLanguage(
                 engine: activeEngineName,
