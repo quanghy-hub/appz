@@ -1,3 +1,4 @@
+import AppzUI
 import SwiftUI
 import TapMouseCore
 
@@ -38,7 +39,7 @@ struct TrackpadCaptureModePresentation: Equatable {
     }
 
     var readOnlyLabel: String {
-        "Gesture capture mode: \(selectedMode.displayName)"
+        "Chế độ bắt cử chỉ: \(selectedMode.displayName)"
     }
 
     var accessibilityIdentifier: String {
@@ -58,7 +59,7 @@ struct TrackpadCaptureModePicker: View {
 
     var body: some View {
         if presentation.showsPicker {
-            Picker("Gesture capture mode", selection: Binding(
+            Picker("Chế độ bắt cử chỉ", selection: Binding(
                 get: { viewModel.config.trackpad.captureMode },
                 set: { viewModel.setCaptureMode($0) }
             )) {
@@ -68,19 +69,19 @@ struct TrackpadCaptureModePicker: View {
             }
             .pickerStyle(.menu)
             .fixedSize()
-            .accessibilityLabel("Gesture capture mode")
+            .accessibilityLabel("Chế độ bắt cử chỉ")
             .accessibilityValue(presentation.selectedMode.displayName)
             .accessibilityIdentifier(presentation.accessibilityIdentifier)
         } else {
-            HStack(spacing: 6) {
-                Text("Gesture capture mode")
-                    .font(.system(size: 12))
+            HStack(spacing: AppzSettingsMetrics.rowSpacing) {
+                Text("Chế độ bắt cử chỉ")
+                    .font(AppzSettingsMetrics.subtitleFont)
                     .foregroundColor(.secondary)
                 Text(presentation.readOnlyValue)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(AppzSettingsMetrics.subtitleFont.weight(.semibold))
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Gesture capture mode")
+            .accessibilityLabel("Chế độ bắt cử chỉ")
             .accessibilityValue(presentation.readOnlyValue)
             .accessibilityIdentifier(presentation.accessibilityIdentifier)
         }

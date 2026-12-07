@@ -41,7 +41,7 @@ final class SettingsWindowController: AppzSettingsWindowController {
         }
         self.viewModel = viewModel
         super.init(
-            title: "TapMouse Settings",
+            title: "Cài đặt TapMouse",
             sizing: .fixed(NSSize(
                 width: AppzPanelMetrics.standardSettingsWidth,
                 height: AppzPanelMetrics.standardSettingsHeight

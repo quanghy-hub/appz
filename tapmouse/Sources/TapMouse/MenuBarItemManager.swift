@@ -24,21 +24,21 @@ final class MenuBarItemManager {
         }
 
         let menu = NSMenu()
-        menu.addItem(configuredMenuItem(title: "Settings...", action: #selector(AppDelegate.showSettings), keyEquivalent: ",", target: target))
+        menu.addItem(configuredMenuItem(title: "Cài đặt...", action: #selector(AppDelegate.showSettings), keyEquivalent: ",", target: target))
         let permissionItem = configuredMenuItem(
-            title: "Permissions Setup...",
+            title: "Thiết lập quyền...",
             action: #selector(AppDelegate.showPermissionsWindow),
             keyEquivalent: "",
             target: target
         )
         menu.addItem(permissionItem)
         self.permissionMenuItem = permissionItem
-        let pauseItem = NSMenuItem(title: "Pause", action: #selector(AppDelegate.togglePause), keyEquivalent: "p")
+        let pauseItem = NSMenuItem(title: "Tạm dừng", action: #selector(AppDelegate.togglePause), keyEquivalent: "p")
         pauseItem.target = target
         pauseItem.keyEquivalentModifierMask = [.command, .shift]
         menu.addItem(pauseItem)
         menu.addItem(.separator())
-        menu.addItem(configuredMenuItem(title: "Quit TapMouse", action: #selector(AppDelegate.quit), keyEquivalent: "q", target: target))
+        menu.addItem(configuredMenuItem(title: "Thoát TapMouse", action: #selector(AppDelegate.quit), keyEquivalent: "q", target: target))
         statusItem.setMenu(menu)
         pauseMenuItems.append(pauseItem)
         self.statusItem = statusItem
@@ -47,14 +47,14 @@ final class MenuBarItemManager {
     }
 
     func updatePausedState(isPaused: Bool, pauseMenuItems: [NSMenuItem]) {
-        pauseMenuItems.forEach { $0.title = isPaused ? "Resume" : "Pause" }
-        statusItem?.setToolTip(isPaused ? "TapMouse Paused" : "TapMouse")
-        statusItem?.button?.setAccessibilityLabel(isPaused ? "TapMouse, paused" : "TapMouse")
+        pauseMenuItems.forEach { $0.title = isPaused ? "Tiếp tục" : "Tạm dừng" }
+        statusItem?.setToolTip(isPaused ? "TapMouse đang tạm dừng" : "TapMouse")
+        statusItem?.button?.setAccessibilityLabel(isPaused ? "TapMouse, đã tạm dừng" : "TapMouse")
         statusItem?.setAppearsDisabled(isPaused)
     }
 
     func updatePermissionState(isGranted: Bool) {
-        permissionMenuItem?.title = isGranted ? "Permissions: Granted ✓" : "⚠️ Grant Permissions..."
+        permissionMenuItem?.title = isGranted ? "Quyền: Đã cấp ✓" : "⚠️ Cấp quyền..."
     }
 
     private func configuredMenuItem(

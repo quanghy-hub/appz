@@ -1,5 +1,6 @@
 import AppKit
 import AppzFoundation
+import AppzUI
 import SwiftUI
 import TapMouseCore
 
@@ -9,8 +10,8 @@ extension SettingsTuningView {
     // MARK: General
 
     var generalSettings: some View {
-        Section(header: Text("Startup")) {
-            Toggle("Launch TapMouse at login", isOn: Binding(
+        Section(header: Text("Khởi động")) {
+            Toggle("Mở TapMouse cùng macOS", isOn: Binding(
                 get: { viewModel.config.general.launchAtLogin },
                 set: { newValue in
                     viewModel.mutateConfig { config in
@@ -19,7 +20,7 @@ extension SettingsTuningView {
                             config: &config,
                             controller: LaunchAtLoginManager.shared,
                             onError: { error in
-                                viewModel.showInlineError("Could not update launch at login setting: \(error.localizedDescription)")
+                                viewModel.showInlineError("Không thể cập nhật cài đặt mở cùng macOS: \(error.localizedDescription)")
                             }
                         )
                     }
@@ -27,15 +28,15 @@ extension SettingsTuningView {
             ))
 
             if LaunchAtLoginManager.shared.status == .requiresApproval {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("TapMouse requires approval in System Settings > General > Login Items to launch at login.")
-                        .font(.system(size: 11))
+                VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
+                    Text("TapMouse cần được chấp thuận trong Cài đặt hệ thống > Chung > Mục đăng nhập để mở cùng macOS.")
+                        .font(AppzSettingsMetrics.captionFont)
                         .foregroundColor(.secondary)
-                    Button("Open System Settings...") {
+                    Button("Mở Cài đặt hệ thống...") {
                         LaunchAtLoginManager.shared.openSystemLoginItemsSettings()
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, AppzSettingsMetrics.rowSpacing)
             }
         }
     }
@@ -44,9 +45,9 @@ extension SettingsTuningView {
 
     @ViewBuilder
     var mouseSettings: some View {
-        Section(header: Text("Button Timing")) {
+        Section(header: Text("Thời gian nút")) {
             DebouncedIntField(
-                title: "Hold decision delay (t1)",
+                title: "Độ trễ quyết định giữ (t1)",
                 value: Binding(
                     get: { viewModel.config.holdCombo.timing.tapActionDelayMS },
                     set: { newValue in
@@ -59,14 +60,14 @@ extension SettingsTuningView {
             )
 
             Text(
-                "Duration of press before deciding between short click and hold/combo "
+                "Thời gian nhấn trước khi quyết định giữa bấm ngắn và giữ/tổ hợp "
                     + "(\(TuningRange.tapActionDelayMS.lowerBound)–\(TuningRange.tapActionDelayMS.upperBound) ms)."
             )
-            .font(.system(size: 11))
+            .font(AppzSettingsMetrics.captionFont)
             .foregroundColor(.secondary)
 
             DebouncedIntField(
-                title: "Double-click window (t2)",
+                title: "Khoảng thời gian bấm đúp (t2)",
                 value: Binding(
                     get: { viewModel.config.buttonActions.timing.doubleClickWindowMS },
                     set: { newValue in
@@ -79,14 +80,14 @@ extension SettingsTuningView {
             )
 
             Text(
-                "Increase this if you need more time between the two clicks "
+                "Tăng giá trị này nếu bạn cần nhiều thời gian hơn giữa hai lần bấm "
                     + "(\(TuningRange.doubleClickWindowMS.lowerBound)–\(TuningRange.doubleClickWindowMS.upperBound) ms)."
             )
-            .font(.system(size: 11))
+            .font(AppzSettingsMetrics.captionFont)
             .foregroundColor(.secondary)
 
             DebouncedIntField(
-                title: "Ignore repeat clicks within",
+                title: "Bỏ qua lần bấm lặp trong khoảng",
                 value: Binding(
                     get: { viewModel.config.buttonActions.timing.minimumDoubleClickIntervalMS },
                     set: { newValue in
@@ -100,20 +101,20 @@ extension SettingsTuningView {
                 suffix: "ms"
             )
 
-            Text("Increase this if one physical click is occasionally recognized as a double-click. 0 disables the filter.")
-                .font(.system(size: 11))
+            Text("Tăng giá trị này nếu một lần bấm vật lý đôi khi bị nhận thành bấm đúp. 0 sẽ tắt bộ lọc.")
+                .font(AppzSettingsMetrics.captionFont)
                 .foregroundColor(.secondary)
         }
 
-        Section(header: Text("Mouse Wheel")) {
-            Toggle("Invert wheel direction", isOn: Binding(
+        Section(header: Text("Con lăn chuột")) {
+            Toggle("Đảo chiều con lăn", isOn: Binding(
                 get: { viewModel.config.mouseScroll.invertWheelDirection },
                 set: { newValue in
                     viewModel.mutateConfig { $0.mouseScroll.invertWheelDirection = newValue }
                 }
             ))
 
-            Picker("Vertical scroll translates to", selection: Binding(
+            Picker("Cuộn dọc chuyển thành", selection: Binding(
                 get: { viewModel.config.mouseScroll.verticalScrollMode },
                 set: { newValue in
                     viewModel.mutateConfig { $0.mouseScroll.verticalScrollMode = newValue }
@@ -124,11 +125,11 @@ extension SettingsTuningView {
                 }
             }
             .pickerStyle(.menu)
-            .accessibilityLabel("Vertical scroll translates to")
+            .accessibilityLabel("Cuộn dọc chuyển thành")
 
             if viewModel.config.mouseScroll.verticalScrollMode == .lineSteps {
                 DebouncedIntField(
-                    title: "Lines per action",
+                    title: "Số dòng mỗi hành động",
                     value: Binding(
                         get: { viewModel.config.mouseScroll.verticalScrollLines },
                         set: { newValue in
@@ -141,7 +142,7 @@ extension SettingsTuningView {
             }
             if viewModel.config.mouseScroll.verticalScrollMode == .pixelSteps {
                 DebouncedIntField(
-                    title: "Pixels per action",
+                    title: "Số điểm ảnh mỗi hành động",
                     value: Binding(
                         get: { viewModel.config.mouseScroll.verticalScrollPixels },
                         set: { newValue in
@@ -154,7 +155,7 @@ extension SettingsTuningView {
                 )
             }
 
-            Picker("Horizontal scroll translates to", selection: Binding(
+            Picker("Cuộn ngang chuyển thành", selection: Binding(
                 get: { viewModel.config.mouseScroll.horizontalScrollMode },
                 set: { newValue in
                     viewModel.mutateConfig { $0.mouseScroll.horizontalScrollMode = newValue }
@@ -164,10 +165,10 @@ extension SettingsTuningView {
                 Text(MouseScrollActionMode.pixelSteps.displayName).tag(MouseScrollActionMode.pixelSteps)
             }
             .pickerStyle(.menu)
-            .accessibilityLabel("Horizontal scroll translates to")
+            .accessibilityLabel("Cuộn ngang chuyển thành")
 
             DebouncedIntField(
-                title: "Amount per action",
+                title: "Số lượng mỗi hành động",
                 value: Binding(
                     get: { viewModel.config.mouseScroll.horizontalActionPixels },
                     set: { newValue in
@@ -184,9 +185,9 @@ extension SettingsTuningView {
     // MARK: Trackpad
 
     var trackpadSettings: some View {
-        Section(header: Text("Swipe Recognition")) {
+        Section(header: Text("Nhận diện vuốt")) {
             DebouncedIntField(
-                title: "Swipe threshold (raw coordinate points)",
+                title: "Ngưỡng vuốt (điểm toạ độ thô)",
                 value: Binding(
                     get: { viewModel.config.trackpad.tuning.rawSwipeDistancePermille },
                     set: { newValue in
@@ -196,7 +197,7 @@ extension SettingsTuningView {
                 range: TuningRange.rawSwipeDistancePermille
             )
             DebouncedIntField(
-                title: "Time allowed for swipe (ms)",
+                title: "Thời gian cho phép vuốt (ms)",
                 value: Binding(
                     get: { viewModel.config.trackpad.tuning.rawSwipeOneShotWindowMS },
                     set: { newValue in
@@ -207,7 +208,7 @@ extension SettingsTuningView {
                 suffix: "ms"
             )
             DebouncedIntField(
-                title: "Touch end debounce (ms)",
+                title: "Chống dội khi kết thúc chạm (ms)",
                 value: Binding(
                     get: { viewModel.config.trackpad.tuning.touchEndDebounceMS },
                     set: { newValue in
@@ -218,7 +219,7 @@ extension SettingsTuningView {
                 suffix: "ms"
             )
             DebouncedIntField(
-                title: "Max stationary movement for tap",
+                title: "Chuyển động tĩnh tối đa cho chạm",
                 value: Binding(
                     get: { viewModel.config.trackpad.tuning.tapMovementThresholdPermille },
                     set: { newValue in
@@ -253,28 +254,28 @@ private struct BackupRestoreBanner: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .top, spacing: AppzSettingsMetrics.rowSpacing) {
             Image(systemName: feedback.isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
                 .foregroundColor(tint)
                 .accessibilityHidden(true)
 
             Text(feedback.message)
-                .font(.system(size: 11))
+                .font(AppzSettingsMetrics.captionFont)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: AppzSettingsMetrics.rowSpacing)
 
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(AppzSettingsMetrics.captionFont.weight(.semibold))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss message")
+            .accessibilityLabel("Bỏ qua thông báo")
         }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 6).fill(tint.opacity(0.12)))
+        .padding(AppzSettingsMetrics.rowSpacing)
+        .background(RoundedRectangle(cornerRadius: AppzSettingsMetrics.cardCornerRadius).fill(tint.opacity(0.12)))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(feedback.isError ? "Error: \(feedback.message)" : "Success: \(feedback.message)")
+        .accessibilityLabel(feedback.isError ? "Lỗi: \(feedback.message)" : "Thành công: \(feedback.message)")
     }
 }
 
@@ -283,11 +284,11 @@ private struct BackupRestoreSettingsSection: View {
     @State private var feedback: BackupRestoreFeedback?
 
     var body: some View {
-        Section(header: Text("Configuration File")) {
-            Button("Backup Config...") {
+        Section(header: Text("Tệp cấu hình")) {
+            Button("Sao lưu cấu hình...") {
                 backupConfig()
             }
-            Button("Restore Config...") {
+            Button("Khôi phục cấu hình...") {
                 restoreConfig()
             }
 
@@ -308,10 +309,10 @@ private struct BackupRestoreSettingsSection: View {
 
             do {
                 try SettingsConfigArchive.encode(viewModel.config).write(to: url, options: [.atomic])
-                feedback = BackupRestoreFeedback(message: "Backup saved to \(url.lastPathComponent).", isError: false)
+                feedback = BackupRestoreFeedback(message: "Đã lưu bản sao lưu vào \(url.lastPathComponent).", isError: false)
             } catch {
                 feedback = BackupRestoreFeedback(
-                    message: "Could not backup config: \(error.localizedDescription)",
+                    message: "Không thể sao lưu cấu hình: \(error.localizedDescription)",
                     isError: true
                 )
             }
@@ -333,12 +334,12 @@ private struct BackupRestoreSettingsSection: View {
 
                 viewModel.config = loadedConfig
                 feedback = BackupRestoreFeedback(
-                    message: "Configuration restored from \(url.lastPathComponent).",
+                    message: "Đã khôi phục cấu hình từ \(url.lastPathComponent).",
                     isError: false
                 )
             } catch {
                 feedback = BackupRestoreFeedback(
-                    message: "Could not restore config: \(error.localizedDescription)",
+                    message: "Không thể khôi phục cấu hình: \(error.localizedDescription)",
                     isError: true
                 )
             }
@@ -347,11 +348,11 @@ private struct BackupRestoreSettingsSection: View {
 
     private func confirmRestore(_ config: AppConfig, fileName: String) -> Bool {
         let alert = NSAlert()
-        alert.messageText = "Restore Configuration?"
+        alert.messageText = "Khôi phục cấu hình?"
         alert.informativeText = restoreSummary(for: config, fileName: fileName)
         alert.alertStyle = SettingsConfigArchive.shellCommands(in: config).isEmpty ? .informational : .warning
-        alert.addButton(withTitle: "Restore")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Khôi phục")
+        alert.addButton(withTitle: "Huỷ")
         return alert.runModal() == .alertFirstButtonReturn
     }
 
@@ -362,23 +363,23 @@ private struct BackupRestoreSettingsSection: View {
         let commands = SettingsConfigArchive.shellCommands(in: config)
 
         var lines = [
-            "Restoring \(fileName) replaces all current TapMouse settings.",
+            "Khôi phục \(fileName) sẽ thay thế toàn bộ cài đặt TapMouse hiện tại.",
             "",
-            "This backup contains:",
-            "• \(trackpadCount) active trackpad gesture\(trackpadCount == 1 ? "" : "s")",
-            "• \(buttonCount) button action\(buttonCount == 1 ? "" : "s")",
-            "• \(holdCount) hold-modifier mapping\(holdCount == 1 ? "" : "s")",
-            "• \(commands.count) shell script\(commands.count == 1 ? "" : "s")"
+            "Bản sao lưu này chứa:",
+            "• \(trackpadCount) cử chỉ bàn di chuột đang hoạt động",
+            "• \(buttonCount) hành động nút",
+            "• \(holdCount) ánh xạ phím bổ trợ giữ",
+            "• \(commands.count) tập lệnh shell"
         ]
 
         if !commands.isEmpty {
             let preview = commands.prefix(3).map { "• \($0)" }.joined(separator: "\n")
             let remainingCount = commands.count - min(commands.count, 3)
-            let remainder = remainingCount > 0 ? "\n… and \(remainingCount) more." : ""
+            let remainder = remainingCount > 0 ? "\n… và \(remainingCount) mục khác." : ""
             lines.append("")
-            lines.append("These scripts run with your user account when their mapping is triggered:")
+            lines.append("Các tập lệnh này chạy dưới tài khoản người dùng của bạn khi ánh xạ của chúng được kích hoạt:")
             lines.append(preview + remainder)
-            lines.append("Restore only if you trust this file.")
+            lines.append("Chỉ khôi phục nếu bạn tin tưởng tệp này.")
         }
 
         return lines.joined(separator: "\n")

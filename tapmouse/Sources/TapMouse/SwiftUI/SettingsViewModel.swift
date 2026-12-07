@@ -121,11 +121,11 @@ final class SettingsViewModel: ObservableObject {
             return riskyPrimaryButtonConfirmer(button)
         }
         let alert = NSAlert()
-        alert.messageText = "Enable \(button.displayName) as a hold modifier?"
-        alert.informativeText = "\(button.displayName) is used frequently. Enabling it as a hold modifier may interfere with normal clicking."
+        alert.messageText = "Bật \(button.displayName) làm phím bổ trợ giữ?"
+        alert.informativeText = "\(button.displayName) được dùng thường xuyên. Bật nó làm phím bổ trợ giữ có thể ảnh hưởng đến thao tác bấm thông thường."
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "Enable anyway")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Vẫn bật")
+        alert.addButton(withTitle: "Huỷ")
         return alert.runModal() == .alertFirstButtonReturn
     }
 

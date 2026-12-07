@@ -78,9 +78,9 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
 
         let text: String = switch identifier {
         case "category":
-            definition.category.rawValue
+            categoryDisplayName(definition.category)
         case "shortcut":
-            definition.defaultShortcut?.displayString ?? "System"
+            definition.defaultShortcut?.displayString ?? "Hệ thống"
         default:
             definition.name
         }
@@ -91,6 +91,20 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
 
     func tableViewSelectionDidChange(_: Notification) {
         updateChooseButtonState()
+    }
+
+    private func categoryDisplayName(_ category: ActionCategory) -> String {
+        switch category {
+        case .common: "Phổ biến"
+        case .tabs: "Trình duyệt / Tab"
+        case .macOSGestures: "Cử chỉ macOS"
+        case .windowControl: "Điều khiển cửa sổ"
+        case .system: "Hệ thống"
+        case .media: "Đa phương tiện"
+        case .app: "Ứng dụng"
+        case .script: "Tập lệnh"
+        case .navigation: "Điều hướng"
+        }
     }
 
     func controlTextDidChange(_: Notification) {
@@ -166,7 +180,7 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
     }
 
     @objc private func openURLAction() {
-        promptString(title: "Open URL", placeholder: "https://example.com") { [weak self] value in
+        promptString(title: "Mở URL", placeholder: "https://example.com") { [weak self] value in
             guard let self, let value else {
                 return
             }
@@ -177,7 +191,7 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
     }
 
     @objc private func shellCommandAction() {
-        promptString(title: "Run Script", placeholder: "say hello") { [weak self] value in
+        promptString(title: "Chạy tập lệnh", placeholder: "say hello") { [weak self] value in
             guard let self, let value else {
                 return
             }
@@ -201,7 +215,7 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
     }
 
     private lazy var chooseButton: NSButton = {
-        let button = NSButton(title: "Choose", target: self, action: #selector(chooseSelectedAction))
+        let button = NSButton(title: "Chọn", target: self, action: #selector(chooseSelectedAction))
         button.bezelStyle = .rounded
         button.isEnabled = false
         return button
@@ -209,13 +223,13 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
 
     private func configureTableView() {
         let nameColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name"))
-        nameColumn.title = "Action"
+        nameColumn.title = "Hành động"
         nameColumn.width = 180
         let categoryColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("category"))
-        categoryColumn.title = "Category"
+        categoryColumn.title = "Danh mục"
         categoryColumn.width = 110
         let shortcutColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("shortcut"))
-        shortcutColumn.title = "Default"
+        shortcutColumn.title = "Mặc định"
         shortcutColumn.width = 110
 
         tableView.addTableColumn(nameColumn)
@@ -234,19 +248,19 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
     }
 
     private func build() {
-        let title = NSTextField(labelWithString: "Choose Action")
+        let title = NSTextField(labelWithString: "Chọn hành động")
         title.font = .boldSystemFont(ofSize: 20)
 
-        searchField.placeholderString = "Search action..."
+        searchField.placeholderString = "Tìm kiếm hành động..."
         searchField.delegate = self
 
         configureTableView()
 
-        let customButton = NSButton(title: "Record Shortcut...", target: self, action: #selector(recordCustomShortcut))
-        let appButton = NSButton(title: "Open App...", target: self, action: #selector(openAppAction))
-        let urlButton = NSButton(title: "Open URL...", target: self, action: #selector(openURLAction))
-        let scriptButton = NSButton(title: "Run Script...", target: self, action: #selector(shellCommandAction))
-        let cancelButton = NSButton(title: "Cancel", target: self, action: #selector(cancel))
+        let customButton = NSButton(title: "Ghi phím tắt...", target: self, action: #selector(recordCustomShortcut))
+        let appButton = NSButton(title: "Mở ứng dụng...", target: self, action: #selector(openAppAction))
+        let urlButton = NSButton(title: "Mở URL...", target: self, action: #selector(openURLAction))
+        let scriptButton = NSButton(title: "Chạy tập lệnh...", target: self, action: #selector(shellCommandAction))
+        let cancelButton = NSButton(title: "Huỷ", target: self, action: #selector(cancel))
         cancelButton.keyEquivalent = "\u{1b}"
 
         let spacer1 = NSView()
@@ -315,9 +329,9 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
     ) {
         let alert = NSAlert()
         alert.messageText = title
-        alert.informativeText = "Enter a value for this action."
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
+        alert.informativeText = "Nhập giá trị cho hành động này."
+        alert.addButton(withTitle: "Lưu")
+        alert.addButton(withTitle: "Huỷ")
 
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 24))
         field.placeholderString = placeholder

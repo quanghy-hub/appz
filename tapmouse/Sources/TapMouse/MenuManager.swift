@@ -27,15 +27,15 @@ final class MenuManager {
 
     private func makeAppMenu(target: AppDelegate) -> (menu: NSMenu, pauseItem: NSMenuItem) {
         let menu = NSMenu(title: "TapMouse")
-        menu.addItem(configuredMenuItem(title: "Settings...", action: #selector(AppDelegate.showSettings), keyEquivalent: ",", target: target))
+        menu.addItem(configuredMenuItem(title: "Cài đặt...", action: #selector(AppDelegate.showSettings), keyEquivalent: ",", target: target))
         menu.addItem(configuredMenuItem(
-            title: "Permissions Setup...",
+            title: "Thiết lập quyền...",
             action: #selector(AppDelegate.showPermissionsWindow),
             keyEquivalent: "",
             target: target
         ))
         let pauseItem = configuredMenuItem(
-            title: "Pause",
+            title: "Tạm dừng",
             action: #selector(AppDelegate.togglePause),
             keyEquivalent: "p",
             modifiers: [.command, .shift],
@@ -43,28 +43,28 @@ final class MenuManager {
         )
         menu.addItem(pauseItem)
         menu.addItem(.separator())
-        menu.addItem(configuredMenuItem(title: "Quit TapMouse", action: #selector(AppDelegate.quit), keyEquivalent: "q", target: target))
+        menu.addItem(configuredMenuItem(title: "Thoát TapMouse", action: #selector(AppDelegate.quit), keyEquivalent: "q", target: target))
         return (menu, pauseItem)
     }
 
     private func makeWindowMenu(target: AppDelegate) -> NSMenu {
-        let menu = NSMenu(title: "Window")
-        menu.addItem(configuredMenuItem(title: "Show Settings", action: #selector(AppDelegate.showSettings), keyEquivalent: "0", target: target))
+        let menu = NSMenu(title: "Cửa sổ")
+        menu.addItem(configuredMenuItem(title: "Hiện Cài đặt", action: #selector(AppDelegate.showSettings), keyEquivalent: "0", target: target))
         menu.addItem(.separator())
         menu.addItem(configuredMenuItem(
-            title: "Close Settings",
+            title: "Đóng Cài đặt",
             action: #selector(AppDelegate.closeSettingsWindow),
             keyEquivalent: "w",
             target: target
         ))
         menu.addItem(configuredMenuItem(
-            title: "Minimize Settings",
+            title: "Thu nhỏ Cài đặt",
             action: #selector(AppDelegate.minimizeSettingsWindow),
             keyEquivalent: "m",
             target: target
         ))
         menu.addItem(configuredMenuItem(
-            title: "Zoom Settings",
+            title: "Phóng to Cài đặt",
             action: #selector(AppDelegate.zoomSettingsWindow),
             keyEquivalent: "f",
             modifiers: [.control, .command],
@@ -80,29 +80,29 @@ final class MenuManager {
         }
         let arrangements = [
             Arrangement(
-                title: "Move Settings Left",
+                title: "Di chuyển Cài đặt sang trái",
                 action: #selector(AppDelegate.arrangeSettingsLeft),
                 keyEquivalent: Self.functionKey(NSLeftArrowFunctionKey)
             ),
             Arrangement(
-                title: "Move Settings Right",
+                title: "Di chuyển Cài đặt sang phải",
                 action: #selector(AppDelegate.arrangeSettingsRight),
                 keyEquivalent: Self.functionKey(NSRightArrowFunctionKey)
             ),
             Arrangement(
-                title: "Move Settings Top",
+                title: "Di chuyển Cài đặt lên trên",
                 action: #selector(AppDelegate.arrangeSettingsTop),
                 keyEquivalent: Self.functionKey(NSUpArrowFunctionKey)
             ),
             Arrangement(
-                title: "Move Settings Bottom",
+                title: "Di chuyển Cài đặt xuống dưới",
                 action: #selector(AppDelegate.arrangeSettingsBottom),
                 keyEquivalent: Self.functionKey(NSDownArrowFunctionKey)
             ),
-            Arrangement(title: "Maximize Settings", action: #selector(AppDelegate.arrangeSettingsMaximize), keyEquivalent: "\r"),
-            Arrangement(title: "Center Settings", action: #selector(AppDelegate.arrangeSettingsCenter), keyEquivalent: "c"),
-            Arrangement(title: "Make Settings Larger", action: #selector(AppDelegate.arrangeSettingsLarger), keyEquivalent: "="),
-            Arrangement(title: "Make Settings Smaller", action: #selector(AppDelegate.arrangeSettingsSmaller), keyEquivalent: "-")
+            Arrangement(title: "Tối đa hoá Cài đặt", action: #selector(AppDelegate.arrangeSettingsMaximize), keyEquivalent: "\r"),
+            Arrangement(title: "Căn giữa Cài đặt", action: #selector(AppDelegate.arrangeSettingsCenter), keyEquivalent: "c"),
+            Arrangement(title: "Phóng lớn Cài đặt", action: #selector(AppDelegate.arrangeSettingsLarger), keyEquivalent: "="),
+            Arrangement(title: "Thu nhỏ Cài đặt", action: #selector(AppDelegate.arrangeSettingsSmaller), keyEquivalent: "-")
         ]
         for arrangement in arrangements {
             menu.addItem(configuredMenuItem(

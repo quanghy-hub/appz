@@ -23,7 +23,7 @@ func applyGestureToggle(
 
     if shouldEnable, !canRun {
         viewModel.objectWillChange.send()
-        viewModel.showInlineError("\(gesture.displayName) is saved in the profile, but the selected capture mode cannot run it yet.")
+        viewModel.showInlineError("\(gesture.displayName) đã được lưu trong hồ sơ, nhưng chế độ bắt đã chọn chưa thể chạy nó.")
         return
     }
 

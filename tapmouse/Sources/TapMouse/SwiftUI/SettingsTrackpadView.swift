@@ -27,7 +27,7 @@ func handleTrackpadGestureToggle(
 final class TrackpadRuntimeStatusViewModel: ObservableObject {
     @Published private(set) var statusText: String
 
-    init(statusText: String = "Trackpad runtime not started") {
+    init(statusText: String = "Bàn di chuột chưa khởi động") {
         self.statusText = statusText
     }
 
@@ -50,7 +50,7 @@ struct SettingsTrackpadView: View {
 
                 AppzSettingsSidebarRow(
                     title: fingerCount.displayName,
-                    subtitle: activeCount > 0 ? "\(activeCount) active" : "None active",
+                    subtitle: activeCount > 0 ? "\(activeCount) đang hoạt động" : "Không hoạt động",
                     icon: "hand.point.up.left",
                     badge: activeCount
                 )
@@ -64,7 +64,33 @@ struct SettingsTrackpadView: View {
     }
 
     private func refreshRuntimeStatus() {
-        runtimeStatus.update(viewModel.trackpadGestureController?.runtimeStatusText() ?? "Trackpad runtime not started")
+        runtimeStatus.update(localizedRuntimeStatus(viewModel.trackpadGestureController?.runtimeStatusText()))
+    }
+
+    /// The controller keeps its diagnostic status in English for logs and tests; the settings
+    /// window shows the Vietnamese wording instead.
+    private func localizedRuntimeStatus(_ text: String?) -> String {
+        guard let text else { return "Bàn di chuột chưa khởi động" }
+        switch text {
+        case "Trackpad runtime not started":
+            return "Bàn di chuột chưa khởi động"
+        case "Private raw touch: stopped":
+            return "Private raw touch: đã dừng"
+        case "Private raw touch: running":
+            return "Private raw touch: đang chạy"
+        case "Public listener: system swipe events only":
+            return "Bộ lắng nghe công khai: chỉ sự kiện vuốt hệ thống"
+        case "Private raw touch unavailable: required private multitouch symbols are missing":
+            return "Private raw touch không khả dụng: thiếu ký hiệu multitouch riêng tư cần thiết"
+        case "Private raw touch unavailable: no multitouch trackpad devices were found":
+            return "Private raw touch không khả dụng: không tìm thấy thiết bị bàn di chuột multitouch"
+        default:
+            let unavailablePrefix = "Private raw touch unavailable: "
+            if text.hasPrefix(unavailablePrefix) {
+                return "Private raw touch không khả dụng: " + text.dropFirst(unavailablePrefix.count)
+            }
+            return text
+        }
     }
 
     private var sidebarSelection: Binding<TrackpadFingerCount?> {
@@ -79,15 +105,15 @@ struct SettingsTrackpadView: View {
     }
 
     private var detailHeader: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: AppzSettingsMetrics.sectionSpacing) {
             AppzSettingsDetailHeader(
-                title: "\(viewModel.selectedFingerCount.displayName) Gestures",
-                subtitle: "Profile: \(viewModel.config.trackpad.profileName)",
+                title: "Cử chỉ \(viewModel.selectedFingerCount.displayName)",
+                subtitle: "Hồ sơ: \(viewModel.config.trackpad.profileName)",
                 info: infoText
             )
 
-            HStack(spacing: 12) {
-                Toggle("Trackpad gestures", isOn: Binding(
+            HStack(spacing: AppzSettingsMetrics.rowSpacing) {
+                Toggle("Cử chỉ bàn di chuột", isOn: Binding(
                     get: { viewModel.config.trackpad.runtimeEnabled },
                     set: { newValue in
                         viewModel.mutateConfig { $0.trackpad.setRuntimeEnabled(newValue) }
@@ -104,7 +130,7 @@ struct SettingsTrackpadView: View {
     }
 
     private var infoText: String {
-        "\(runtimeStatus.statusText). Private raw touch handles taps, swipes, and edge gestures."
+        "\(runtimeStatus.statusText). Private raw touch xử lý chạm, vuốt và cử chỉ vùng cạnh."
     }
 
     @ViewBuilder
@@ -119,36 +145,36 @@ struct SettingsTrackpadView: View {
             if category != .edge {
                 let categoryDefinitions = definitions.filter { $0.gesture.kind.category == category }
                 if !categoryDefinitions.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
                         AppzSettingsSectionLabel(title: category.displayName)
 
                         ForEach(categoryDefinitions, id: \.gesture) { definition in
                             trackpadGestureRow(for: definition)
                         }
                     }
-                    .padding(.top, 4)
+                    .padding(.top, AppzSettingsMetrics.rowSpacing)
                 }
             }
         }
     }
 
     private var runtimeOffBanner: some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .top, spacing: AppzSettingsMetrics.rowSpacing) {
             Image(systemName: "pause.circle.fill")
                 .foregroundColor(.orange)
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Trackpad gestures are off")
+                Text("Cử chỉ bàn di chuột đang tắt")
                     .font(AppzSettingsMetrics.rowTitleFont)
 
-                Text("Rows stay editable, but nothing runs until you turn Trackpad gestures back on.")
+                Text("Các dòng vẫn chỉnh được, nhưng sẽ không chạy cho đến khi bật lại Cử chỉ bàn di chuột.")
                     .font(AppzSettingsMetrics.captionFont)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(10)
+        .padding(AppzSettingsMetrics.rowSpacing)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: AppzSettingsMetrics.cardCornerRadius)

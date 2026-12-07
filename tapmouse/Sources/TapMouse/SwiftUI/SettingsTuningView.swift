@@ -63,10 +63,10 @@ struct SettingsTuningView: View {
 
     private func title(for group: SettingsDetailGroup) -> String {
         switch group {
-        case .general: "General"
-        case .mouse: "Mouse"
-        case .trackpad: "Trackpad"
-        case .backupRestore: "Backup & Restore"
+        case .general: "Chung"
+        case .mouse: "Chuột"
+        case .trackpad: "Bàn di chuột"
+        case .backupRestore: "Sao lưu & Khôi phục"
         }
     }
 
@@ -82,13 +82,13 @@ struct SettingsTuningView: View {
     private func value(for group: SettingsDetailGroup) -> String {
         switch group {
         case .general:
-            viewModel.config.general.launchAtLogin ? "Launch at login: On" : "Launch at login: Off"
+            viewModel.config.general.launchAtLogin ? "Mở cùng macOS: Bật" : "Mở cùng macOS: Tắt"
         case .mouse:
             viewModel.config.mouseScroll.verticalScrollMode.displayName
         case .trackpad:
-            "Swipe \(viewModel.config.trackpad.tuning.rawSwipeDistancePermille) / Tap \(viewModel.config.trackpad.tuning.tapMovementThresholdPermille)"
+            "Vuốt \(viewModel.config.trackpad.tuning.rawSwipeDistancePermille) / Chạm \(viewModel.config.trackpad.tuning.tapMovementThresholdPermille)"
         case .backupRestore:
-            "JSON settings"
+            "Cài đặt JSON"
         }
     }
 
@@ -98,17 +98,17 @@ struct SettingsTuningView: View {
 
         switch viewModel.selectedSettingsDetailGroup {
         case .general:
-            titleText = "General Settings"
-            subtitleText = "Configure app startup and system integration behavior."
+            titleText = "Cài đặt chung"
+            subtitleText = "Cấu hình khởi động ứng dụng và hành vi tích hợp hệ thống."
         case .mouse:
-            titleText = "Mouse Settings"
-            subtitleText = "Adjust button timing and mouse wheel behavior."
+            titleText = "Cài đặt chuột"
+            subtitleText = "Điều chỉnh thời gian nút và hành vi con lăn chuột."
         case .trackpad:
-            titleText = "Trackpad Settings"
-            subtitleText = "Adjust tap, hold, swipe, and special zone behavior."
+            titleText = "Cài đặt bàn di chuột"
+            subtitleText = "Điều chỉnh hành vi chạm, giữ, vuốt và vùng đặc biệt."
         case .backupRestore:
-            titleText = "Backup & Restore"
-            subtitleText = "Back up the full app configuration or restore it from a JSON file."
+            titleText = "Sao lưu & Khôi phục"
+            subtitleText = "Sao lưu toàn bộ cấu hình ứng dụng hoặc khôi phục từ tệp JSON."
         }
 
         return AppzSettingsDetailHeader(title: titleText, subtitle: subtitleText)
@@ -134,16 +134,16 @@ struct SettingsTuningView: View {
     /// Global hold-modifier option, moved out of the per-button Mouse tab so it is not mistaken
     /// for a setting of the selected button.
     private var holdModifierSettings: some View {
-        Section(header: Text("Hold Modifier")) {
-            Toggle("All buttons: block original input while holding", isOn: Binding(
+        Section(header: Text("Phím bổ trợ giữ")) {
+            Toggle("Tất cả nút: chặn đầu vào gốc khi giữ", isOn: Binding(
                 get: { viewModel.config.holdCombo.blockOriginalSecondaryInput },
                 set: { newValue in
                     viewModel.mutateConfig { $0.holdCombo.blockOriginalSecondaryInput = newValue }
                 }
             ))
 
-            Text("Global option: stops the original click or scroll from reaching the app while any hold modifier is active.")
-                .font(.system(size: 11))
+            Text("Tuỳ chọn toàn cục: ngăn thao tác bấm hoặc cuộn gốc đến ứng dụng khi có phím bổ trợ giữ đang hoạt động.")
+                .font(AppzSettingsMetrics.captionFont)
                 .foregroundColor(.secondary)
         }
     }

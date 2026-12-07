@@ -168,58 +168,58 @@ struct DebouncedIntField: View {
     @State private var debounceWorkItem: DispatchWorkItem?
 
     var body: some View {
-        HStack(alignment: .center, spacing: 6) {
-            Text(title)
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                TextField("", text: $text)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 58)
-                    .multilineTextAlignment(.trailing)
-                    .focused($isFocused)
-                    .accessibilityLabel(Text(title))
-                    .accessibilityValue(Text("\(value)"))
-                    .onSubmit {
-                        commitValue(rewriteText: false)
-                    }
-                    .onChange(of: isFocused) { _, focused in
-                        if focused {
-                            scheduleDebouncedCommit()
-                        } else {
-                            commitValue(rewriteText: true)
+        AppzSettingsRow(title: title) {
+            HStack(alignment: .center, spacing: AppzSettingsMetrics.rowSpacing) {
+                VStack(alignment: .trailing, spacing: AppzSettingsMetrics.rowSpacing) {
+                    TextField("", text: $text)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 58)
+                        .multilineTextAlignment(.trailing)
+                        .focused($isFocused)
+                        .accessibilityLabel(Text(title))
+                        .accessibilityValue(Text("\(value)"))
+                        .onSubmit {
+                            commitValue(rewriteText: false)
                         }
-                    }
-                    .onChange(of: text) {
-                        guard isFocused else { return }
-                        showsValidationHint = false
-                        scheduleDebouncedCommit()
-                    }
+                        .onChange(of: isFocused) { _, focused in
+                            if focused {
+                                scheduleDebouncedCommit()
+                            } else {
+                                commitValue(rewriteText: true)
+                            }
+                        }
+                        .onChange(of: text) {
+                            guard isFocused else { return }
+                            showsValidationHint = false
+                            scheduleDebouncedCommit()
+                        }
 
-                if showsValidationHint {
-                    Text("Enter a whole number")
+                    if showsValidationHint {
+                        Text("Nhập số nguyên")
+                            .font(AppzSettingsMetrics.captionFont)
+                            .foregroundColor(.orange)
+                            .accessibilityLabel(Text("Số không hợp lệ: nhập số nguyên"))
+                    }
+                }
+                if let suffix {
+                    Text(suffix)
                         .font(AppzSettingsMetrics.captionFont)
-                        .foregroundColor(.orange)
-                        .accessibilityLabel(Text("Invalid number: enter a whole number"))
+                        .foregroundColor(.secondary)
+                        .frame(width: 20, alignment: .leading)
                 }
+                Stepper("", value: Binding(
+                    get: { value },
+                    set: { newVal in
+                        debounceWorkItem?.cancel()
+                        debounceWorkItem = nil
+                        showsValidationHint = false
+                        value = newVal
+                        text = "\(newVal)"
+                    }
+                ), in: range, step: step)
+                    .labelsHidden()
+                    .accessibilityLabel(Text("Bộ tăng giảm \(title)"))
             }
-            if let suffix {
-                Text(suffix)
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
-                    .frame(width: 20, alignment: .leading)
-            }
-            Stepper("", value: Binding(
-                get: { value },
-                set: { newVal in
-                    debounceWorkItem?.cancel()
-                    debounceWorkItem = nil
-                    showsValidationHint = false
-                    value = newVal
-                    text = "\(newVal)"
-                }
-            ), in: range, step: step)
-                .labelsHidden()
-                .accessibilityLabel(Text("\(title) stepper"))
         }
         .onAppear {
             text = "\(value)"

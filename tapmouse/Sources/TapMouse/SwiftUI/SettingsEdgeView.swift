@@ -35,7 +35,7 @@ struct SettingsEdgeView: View {
 
                 AppzSettingsSidebarRow(
                     title: zoneShortTitle(for: position),
-                    subtitle: activeCount > 0 ? "\(activeCount) active" : "None active",
+                    subtitle: activeCount > 0 ? "\(activeCount) đang hoạt động" : "Không hoạt động",
                     leading: AnyView(MiniTrackpadView(position: position)),
                     badge: activeCount
                 )
@@ -60,7 +60,7 @@ struct SettingsEdgeView: View {
     private var detailHeader: some View {
         AppzSettingsDetailHeader(
             title: zoneTitle(for: viewModel.selectedSpecialPosition),
-            subtitle: "Swipe gestures and two-finger hold from this starting position."
+            subtitle: "Cử chỉ vuốt và giữ hai ngón từ vị trí bắt đầu này."
         )
     }
 
@@ -69,10 +69,10 @@ struct SettingsEdgeView: View {
         let position = viewModel.selectedSpecialPosition
 
         let swipes: [(finger: TrackpadFingerCount, swipeKind: TrackpadGestureKind, detail: String)] = [
-            (.one, .edgeSwipeRight, "One-finger swipe from this position toward the right."),
-            (.one, .edgeSwipeLeft, "One-finger swipe from this position toward the left."),
-            (.one, .edgeSwipeDown, "One-finger swipe from this position downward."),
-            (.one, .edgeSwipeUp, "One-finger swipe from this position upward.")
+            (.one, .edgeSwipeRight, "Vuốt một ngón từ vị trí này sang phải."),
+            (.one, .edgeSwipeLeft, "Vuốt một ngón từ vị trí này sang trái."),
+            (.one, .edgeSwipeDown, "Vuốt một ngón từ vị trí này xuống dưới."),
+            (.one, .edgeSwipeUp, "Vuốt một ngón từ vị trí này lên trên.")
         ]
 
         let swipeDefs = swipes.map { swipe in
@@ -85,26 +85,26 @@ struct SettingsEdgeView: View {
         let holdDefs = [
             TrackpadGestureDefinition(
                 gesture: TrackpadGestureID(fingerCount: .two, kind: position, edgeScope: .longPress),
-                detail: "Two-finger hold in this position."
+                detail: "Giữ hai ngón tại vị trí này."
             )
         ]
 
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 10) {
-                AppzSettingsSectionLabel(title: "Swipes")
+        VStack(alignment: .leading, spacing: AppzSettingsMetrics.sectionSpacing) {
+            VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
+                AppzSettingsSectionLabel(title: "Vuốt")
                 ForEach(swipeDefs, id: \.gesture) { definition in
                     trackpadGestureRow(for: definition)
                 }
             }
 
-            VStack(alignment: .leading, spacing: 10) {
-                AppzSettingsSectionLabel(title: "Two-finger Hold")
+            VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
+                AppzSettingsSectionLabel(title: "Giữ hai ngón")
                 ForEach(holdDefs, id: \.gesture) { definition in
                     trackpadGestureRow(for: definition)
                 }
             }
         }
-        .padding(.top, 4)
+        .padding(.top, AppzSettingsMetrics.rowSpacing)
     }
 
     private func trackpadGestureRow(for definition: TrackpadGestureDefinition) -> some View {
@@ -138,7 +138,7 @@ struct SettingsEdgeView: View {
                     if !canRun {
                         viewModel
                             .showInlineError(
-                                "\(gesture.displayName) now shows the selected action, but it stays disabled because the selected capture mode cannot run it yet."
+                                "\(gesture.displayName) đã hiển thị hành động đã chọn, nhưng vẫn bị tắt vì chế độ bắt đã chọn chưa thể chạy nó."
                             )
                     }
                 }
@@ -158,14 +158,14 @@ struct SettingsEdgeView: View {
     /// Compact sidebar name; the mini trackpad already shows which edge it is.
     private func zoneShortTitle(for kind: TrackpadGestureKind) -> String {
         switch kind {
-        case .leftEdgeForceTop: "Left · top"
-        case .leftEdgeForceBottom: "Left · bottom"
-        case .topEdgeForceLeft: "Top · left"
-        case .topEdgeForceCenterLeft: "Top · center"
-        case .topEdgeForceRight: "Top · right"
-        case .bottomEdgeForceLeft: "Bottom · left"
-        case .bottomEdgeForceCenterLeft: "Bottom · center"
-        case .bottomEdgeForceRight: "Bottom · right"
+        case .leftEdgeForceTop: "Trái · trên"
+        case .leftEdgeForceBottom: "Trái · dưới"
+        case .topEdgeForceLeft: "Trên · trái"
+        case .topEdgeForceCenterLeft: "Trên · giữa"
+        case .topEdgeForceRight: "Trên · phải"
+        case .bottomEdgeForceLeft: "Dưới · trái"
+        case .bottomEdgeForceCenterLeft: "Dưới · giữa"
+        case .bottomEdgeForceRight: "Dưới · phải"
         default: kind.displayName
         }
     }
@@ -173,14 +173,14 @@ struct SettingsEdgeView: View {
     /// Full, readable zone name for the detail header: position on the edge first, direction second.
     private func zoneTitle(for kind: TrackpadGestureKind) -> String {
         switch kind {
-        case .leftEdgeForceTop: "Left edge · top"
-        case .leftEdgeForceBottom: "Left edge · bottom"
-        case .topEdgeForceLeft: "Top edge · left"
-        case .topEdgeForceCenterLeft: "Top edge · center-left"
-        case .topEdgeForceRight: "Top edge · right"
-        case .bottomEdgeForceLeft: "Bottom edge · left"
-        case .bottomEdgeForceCenterLeft: "Bottom edge · center-left"
-        case .bottomEdgeForceRight: "Bottom edge · right"
+        case .leftEdgeForceTop: "Cạnh trái · trên"
+        case .leftEdgeForceBottom: "Cạnh trái · dưới"
+        case .topEdgeForceLeft: "Cạnh trên · trái"
+        case .topEdgeForceCenterLeft: "Cạnh trên · giữa-trái"
+        case .topEdgeForceRight: "Cạnh trên · phải"
+        case .bottomEdgeForceLeft: "Cạnh dưới · trái"
+        case .bottomEdgeForceCenterLeft: "Cạnh dưới · giữa-trái"
+        case .bottomEdgeForceRight: "Cạnh dưới · phải"
         default: kind.displayName
         }
     }

@@ -54,7 +54,7 @@ struct RowActionSlotView: View {
         if let defaultText {
             return defaultText
         }
-        return isEnabled ? placeholder : "Off"
+        return isEnabled ? placeholder : "Tắt"
     }
 
     private var displayedIcon: String {
@@ -68,14 +68,14 @@ struct RowActionSlotView: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: AppzSettingsMetrics.rowSpacing) {
             Button(action: onRecord) {
-                HStack(spacing: 6) {
+                HStack(spacing: AppzSettingsMetrics.rowSpacing) {
                     Image(systemName: displayedIcon)
                         .font(AppzSettingsMetrics.captionFont)
 
                     Text(displayedText)
-                        .font(.system(size: 12, weight: actionText != nil ? .medium : .regular))
+                        .font(AppzSettingsMetrics.subtitleFont.weight(actionText != nil ? .medium : .regular))
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -90,15 +90,15 @@ struct RowActionSlotView: View {
             if actionText != nil, let onClear {
                 slotAffordance(
                     icon: "xmark.circle.fill",
-                    help: "Clear Shortcut",
-                    accessibilityLabel: "Clear Shortcut",
+                    help: "Xoá phím tắt",
+                    accessibilityLabel: "Xoá phím tắt",
                     action: onClear
                 )
             } else if defaultText != nil, let onReset {
                 slotAffordance(
                     icon: "arrow.counterclockwise",
-                    help: "Reset to Default",
-                    accessibilityLabel: "Reset to Default",
+                    help: "Đặt lại mặc định",
+                    accessibilityLabel: "Đặt lại mặc định",
                     action: onReset
                 )
             }
@@ -155,12 +155,12 @@ struct RowActionSlotView: View {
 
     private var accessibilityLabel: String {
         if let actionText {
-            return "Shortcut: \(actionText)"
+            return "Phím tắt: \(actionText)"
         }
         if let defaultText {
             return defaultText
         }
-        return isEnabled ? placeholder : "Off"
+        return isEnabled ? placeholder : "Tắt"
     }
 }
 
@@ -191,12 +191,12 @@ struct ShortcutMappingRowView: View {
             }
             .toggleStyle(.checkbox)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: AppzSettingsMetrics.rowSpacing)
 
             RowActionSlotView(
                 isEnabled: isEnabled,
                 actionText: actionText,
-                placeholder: "Add Shortcut",
+                placeholder: "Thêm phím tắt",
                 onRecord: recordAction,
                 onClear: actionText != nil ? clearAction : nil
             )
@@ -241,30 +241,30 @@ struct TrackpadGestureRowView: View {
             }
             .toggleStyle(.checkbox)
             .accessibilityLabel(Text(accessibilityText))
-            .accessibilityValue(mapping.enabled ? "On" : "Off")
+            .accessibilityValue(mapping.enabled ? "Bật" : "Tắt")
             .help(definition.detail.isEmpty ? definition.gesture.displayName : definition.detail)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: AppzSettingsMetrics.rowSpacing)
 
             if mapping.enabled, !canRun {
-                Label("Can't run", systemImage: "exclamationmark.triangle.fill")
+                Label("Không chạy được", systemImage: "exclamationmark.triangle.fill")
                     .font(AppzSettingsMetrics.captionFont)
                     .foregroundColor(.orange)
-                    .help("This gesture needs Private Raw Touch capture to run.")
-                    .accessibilityLabel(Text("Can't run: needs Private Raw Touch capture"))
+                    .help("Cử chỉ này cần chế độ bắt Private Raw Touch để chạy.")
+                    .accessibilityLabel(Text("Không chạy được: cần chế độ bắt Private Raw Touch"))
             }
 
             let explicitAction = mapping.effectiveAction
             let catalogDefault = explicitAction == nil
                 ? TrackpadGestureCatalog.defaultAction(for: definition.gesture)
                 : nil
-            let defaultText = catalogDefault.map { "Default: \($0.displayString())" }
+            let defaultText = catalogDefault.map { "Mặc định: \($0.displayString())" }
 
             RowActionSlotView(
                 isEnabled: mapping.enabled,
                 actionText: explicitAction?.displayString(),
                 defaultText: defaultText,
-                placeholder: "Add Shortcut",
+                placeholder: "Thêm phím tắt",
                 onRecord: recordAction,
                 onClear: explicitAction != nil ? clearAction : nil,
                 onReset: defaultText != nil ? clearAction : nil

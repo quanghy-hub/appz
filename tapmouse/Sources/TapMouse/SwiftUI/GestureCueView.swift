@@ -1,3 +1,4 @@
+import AppzUI
 import SwiftUI
 import TapMouseCore
 
@@ -21,7 +22,7 @@ struct GestureCueView: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: AppzSettingsMetrics.rowSpacing) {
             GestureFingerBadge(fingerCount: fingerCount)
 
             HStack(spacing: 1) {
@@ -29,7 +30,7 @@ struct GestureCueView: View {
                     .font(.system(size: 15, weight: .semibold))
                 if motionKind == .doubleTap {
                     Text("2")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(AppzSettingsMetrics.captionFont.weight(.bold))
                         .baselineOffset(5)
                 }
             }

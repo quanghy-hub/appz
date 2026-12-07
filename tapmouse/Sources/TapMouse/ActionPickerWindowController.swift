@@ -27,7 +27,7 @@ final class ActionPickerWindowController: NSWindowController, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "Choose Action"
+        window.title = "Chọn hành động"
         window.contentViewController = contentController
         window.isReleasedWhenClosed = false
         super.init(window: window)

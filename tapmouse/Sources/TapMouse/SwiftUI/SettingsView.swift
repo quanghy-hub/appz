@@ -66,7 +66,7 @@ struct SettingsView: View {
 
             HStack {
                 Spacer()
-                Picker("Settings section", selection: $viewModel.selectedSection) {
+                Picker("Phần cài đặt", selection: $viewModel.selectedSection) {
                     ForEach(SettingsSection.allCases, id: \.self) { section in
                         Label(section.title, systemImage: section.icon)
                             .tag(section)
@@ -75,11 +75,11 @@ struct SettingsView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
-                .accessibilityLabel("Settings section")
+                .accessibilityLabel("Phần cài đặt")
                 .accessibilityIdentifier("settings-section-picker")
                 Spacer()
             }
-            .padding(.vertical, 10)
+            .padding(.vertical, AppzSettingsMetrics.rowSpacing)
             .padding(.leading, SettingsWindowLayout.headerLeadingInset)
             .background(Color(NSColor.windowBackgroundColor))
 
@@ -126,7 +126,7 @@ struct SettingsView: View {
 }
 
 private enum SettingsAboutItem: String, CaseIterable, Hashable {
-    case about = "About TapMouse"
+    case about = "Giới thiệu TapMouse"
 }
 
 /// About tab, using the same split scaffold as the other four settings tabs.
@@ -138,14 +138,14 @@ private struct SettingsAboutView: View {
             AppzSettingsSidebarList(items: SettingsAboutItem.allCases, selection: $selection) { item in
                 AppzSettingsSidebarRow(
                     title: item.rawValue,
-                    subtitle: "Version \(AppMetadata.current().versionLine)",
+                    subtitle: "Phiên bản \(AppMetadata.current().versionLine)",
                     icon: "info.circle"
                 )
             }
         } detail: {
             AppzSettingsDetailHeader(
-                title: "About TapMouse",
-                subtitle: "Version information, update check, and project links."
+                title: "Giới thiệu TapMouse",
+                subtitle: "Thông tin phiên bản, kiểm tra cập nhật và liên kết dự án."
             )
 
             AppzAboutCard(
@@ -171,44 +171,44 @@ private struct PermissionWarningBanner: View {
 
     private var title: String {
         if !isAccessibilityGranted {
-            return "Accessibility permission required"
+            return "Cần quyền Trợ năng"
         }
-        return "Input Monitoring permission recommended"
+        return "Nên cấp quyền Giám sát đầu vào"
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: AppzSettingsMetrics.rowSpacing) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundColor(.orange)
                 .font(.system(size: 16))
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
                 Text(title)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(AppzSettingsMetrics.sectionFont)
                     .foregroundColor(.primary)
 
-                Text("TapMouse needs these permissions to recognize mouse buttons and trackpad gestures.")
-                    .font(.system(size: 11))
+                Text("TapMouse cần các quyền này để nhận diện nút chuột và cử chỉ bàn di chuột.")
+                    .font(AppzSettingsMetrics.captionFont)
                     .foregroundColor(.secondary)
 
-                HStack(spacing: 14) {
-                    PermissionStatusLabel(title: "Accessibility", granted: isAccessibilityGranted, isRequired: true)
-                    PermissionStatusLabel(title: "Input Monitoring", granted: isInputMonitoringGranted, isRequired: false)
+                HStack(spacing: AppzSettingsMetrics.rowSpacing) {
+                    PermissionStatusLabel(title: "Trợ năng", granted: isAccessibilityGranted, isRequired: true)
+                    PermissionStatusLabel(title: "Giám sát đầu vào", granted: isInputMonitoringGranted, isRequired: false)
                 }
             }
 
             Spacer()
 
-            Button("Permissions Setup…") {
+            Button("Thiết lập quyền…") {
                 AppzPermissionWindowController.show(coordinator: permissionManager.coordinator)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.small)
-            .accessibilityLabel("Open Permissions Setup")
+            .accessibilityLabel("Mở thiết lập quyền")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.horizontal, AppzSettingsMetrics.detailPadding)
+        .padding(.vertical, AppzSettingsMetrics.rowSpacing)
         .background(Color.orange.opacity(0.12))
         .overlay(
             Rectangle()
@@ -227,9 +227,9 @@ private struct PermissionStatusLabel: View {
 
     private var statusText: String {
         if granted {
-            return "Granted"
+            return "Đã cấp"
         }
-        return isRequired ? "Missing" : "Not granted"
+        return isRequired ? "Thiếu" : "Chưa cấp"
     }
 
     private var statusIcon: String {
@@ -240,12 +240,12 @@ private struct PermissionStatusLabel: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: AppzSettingsMetrics.rowSpacing) {
             Image(systemName: statusIcon)
                 .foregroundColor(granted ? .green : .orange)
             Text("\(title): \(statusText)")
         }
-        .font(.system(size: 11))
+        .font(AppzSettingsMetrics.captionFont)
         .foregroundColor(.secondary)
     }
 }
@@ -255,27 +255,27 @@ private struct InlineErrorBanner: View {
     let onDismiss: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: AppzSettingsMetrics.rowSpacing) {
             Image(systemName: "exclamationmark.circle.fill")
                 .foregroundColor(.orange)
                 .accessibilityHidden(true)
 
             Text(message)
-                .font(.system(size: 12))
+                .font(AppzSettingsMetrics.subtitleFont)
                 .foregroundColor(.primary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: AppzSettingsMetrics.rowSpacing)
 
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(AppzSettingsMetrics.captionFont.weight(.semibold))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss error")
+            .accessibilityLabel("Bỏ qua lỗi")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.horizontal, AppzSettingsMetrics.detailPadding)
+        .padding(.vertical, AppzSettingsMetrics.rowSpacing)
         .background(Color.orange.opacity(0.12))
         .overlay(
             Rectangle()
@@ -284,18 +284,18 @@ private struct InlineErrorBanner: View {
             alignment: .bottom
         )
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Error: \(message)")
+        .accessibilityLabel("Lỗi: \(message)")
     }
 }
 
 extension SettingsSection {
     var title: String {
         switch self {
-        case .mouse: "Mouse"
-        case .trackpad: "Trackpad"
-        case .edge: "Edge Zones"
-        case .tuning: "Tuning"
-        case .about: "About"
+        case .mouse: "Chuột"
+        case .trackpad: "Bàn di chuột"
+        case .edge: "Vùng cạnh"
+        case .tuning: "Tinh chỉnh"
+        case .about: "Giới thiệu"
         }
     }
 

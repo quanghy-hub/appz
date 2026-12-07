@@ -28,7 +28,7 @@ public final class PermissionManager: ObservableObject {
         id: "inputMonitoring",
         type: .inputMonitoring,
         title: "Giám sát đầu vào (Input Monitoring)",
-        description: "Khuyến nghị bổ trợ giúp nhận diện tổ hợp phím phụ và phản hồi cử chỉ Trackpad tức thì.",
+        description: "Khuyến nghị bổ trợ giúp nhận diện tổ hợp phím phụ và phản hồi cử chỉ bàn di chuột tức thì.",
         iconSystemName: "keyboard.fill",
         isRequired: false
     )
@@ -62,7 +62,7 @@ public final class PermissionManager: ObservableObject {
     public init() {
         let appIdentity = AppIdentity(
             name: "TapMouse",
-            subtitle: "Để nhận diện nút chuột và cử chỉ Trackpad mượt mà, vui lòng cấp quyền cho TapMouse.",
+            subtitle: "Để nhận diện nút chuột và cử chỉ bàn di chuột mượt mà, vui lòng cấp quyền cho TapMouse.",
             iconSystemName: "magicmouse.fill",
             gradientColors: [Color.blue.opacity(0.8), Color.purple.opacity(0.8)]
         )

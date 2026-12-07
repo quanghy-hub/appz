@@ -40,14 +40,14 @@ struct SettingsMouseView: View {
         let button = viewModel.selectedPrimaryButton
         let layer = viewModel.config.holdCombo.layer(for: button) ?? HoldLayer(primaryButton: button, enabled: false)
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: AppzSettingsMetrics.sectionSpacing) {
             AppzSettingsDetailHeader(
                 title: button.displayName,
-                subtitle: "Click actions and hold-modifier shortcuts for this button."
+                subtitle: "Hành động bấm và phím tắt giữ bổ trợ cho nút này."
             )
 
-            VStack(alignment: .leading, spacing: 8) {
-                Toggle("Use as hold modifier", isOn: Binding(
+            VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
+                Toggle("Dùng làm phím bổ trợ giữ", isOn: Binding(
                     get: { layer.enabled },
                     set: { newValue in
                         _ = viewModel.togglePrimaryModifier(button: button, enabled: newValue)
@@ -63,8 +63,8 @@ struct SettingsMouseView: View {
     private var detailContent: some View {
         let button = viewModel.selectedPrimaryButton
 
-        VStack(alignment: .leading, spacing: 16) {
-            AppzSettingsCard(title: "Button Click Actions", icon: "cursorarrow.click.2") {
+        VStack(alignment: .leading, spacing: AppzSettingsMetrics.sectionSpacing) {
+            AppzSettingsCard(title: "Hành động bấm nút", icon: "cursorarrow.click.2") {
                 VStack(spacing: AppzSettingsMetrics.rowSpacing) {
                     ForEach(ButtonTrigger.allCases, id: \.self) { trigger in
                         let mapping = viewModel.config.buttonActions
@@ -103,25 +103,25 @@ struct SettingsMouseView: View {
                         )
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, AppzSettingsMetrics.rowSpacing)
             }
 
-            AppzSettingsCard(title: "Buttons", icon: "computermouse") {
+            AppzSettingsCard(title: "Nút", icon: "computermouse") {
                 VStack(spacing: AppzSettingsMetrics.rowSpacing) {
                     ForEach(SecondaryInputCatalog.buttonInputs(excluding: button), id: \.self) { input in
                         secondaryRow(for: input, primaryButton: button)
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, AppzSettingsMetrics.rowSpacing)
             }
 
-            AppzSettingsCard(title: "Scroll", icon: "arrow.up.and.down") {
+            AppzSettingsCard(title: "Cuộn", icon: "arrow.up.and.down") {
                 VStack(spacing: AppzSettingsMetrics.rowSpacing) {
                     ForEach(SecondaryInputCatalog.scrollInputs, id: \.self) { input in
                         secondaryRow(for: input, primaryButton: button)
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, AppzSettingsMetrics.rowSpacing)
             }
         }
     }
@@ -160,16 +160,16 @@ struct SettingsMouseView: View {
     private func summary(layer: HoldLayer, profile: ButtonActionProfile) -> String {
         var parts: [String] = []
         if layer.enabled {
-            parts.append("Hold modifier")
+            parts.append("Phím bổ trợ giữ")
         }
         let holdCount = layer.activeMappings.count
         if holdCount > 0 {
-            parts.append("\(holdCount) hold \(holdCount == 1 ? "shortcut" : "shortcuts")")
+            parts.append("\(holdCount) phím tắt giữ")
         }
         let actionCount = profile.activeMappings.count
         if actionCount > 0 {
-            parts.append("\(actionCount) click \(actionCount == 1 ? "action" : "actions")")
+            parts.append("\(actionCount) hành động bấm")
         }
-        return parts.isEmpty ? "No actions" : parts.joined(separator: " · ")
+        return parts.isEmpty ? "Chưa có hành động" : parts.joined(separator: " · ")
     }
 }
