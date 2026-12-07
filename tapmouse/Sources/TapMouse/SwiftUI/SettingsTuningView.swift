@@ -1,4 +1,5 @@
 import AppzFoundation
+import AppzUI
 import SwiftUI
 import TapMouseCore
 
@@ -35,9 +36,9 @@ struct SettingsTuningView: View {
     private let groups: [SettingsDetailGroup] = [.general, .mouse, .trackpad, .backupRestore]
 
     var body: some View {
-        SettingsSplitLayout {
-            SettingsSidebarList(items: groups, selection: sidebarSelection) { group in
-                SettingsSidebarRow(
+        AppzSettingsSplitLayout {
+            AppzSettingsSidebarList(items: groups, selection: sidebarSelection) { group in
+                AppzSettingsSidebarRow(
                     title: title(for: group),
                     subtitle: value(for: group),
                     icon: icon(for: group)
@@ -110,7 +111,7 @@ struct SettingsTuningView: View {
             subtitleText = "Back up the full app configuration or restore it from a JSON file."
         }
 
-        return SettingsDetailHeader(title: titleText, subtitle: subtitleText)
+        return AppzSettingsDetailHeader(title: titleText, subtitle: subtitleText)
     }
 
     private var detailContent: some View {

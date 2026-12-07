@@ -6,12 +6,12 @@ struct SettingsMouseView: View {
     @ObservedObject var viewModel: SettingsViewModel
 
     var body: some View {
-        SettingsSplitLayout {
-            SettingsSidebarList(items: ActionCatalog.primaryButtons, selection: sidebarSelection) { button in
+        AppzSettingsSplitLayout {
+            AppzSettingsSidebarList(items: ActionCatalog.primaryButtons, selection: sidebarSelection) { button in
                 let layer = viewModel.config.holdCombo.layer(for: button) ?? HoldLayer(primaryButton: button, enabled: false)
                 let profile = viewModel.config.buttonActions.profile(for: button) ?? ButtonActionProfile(button: button)
 
-                SettingsSidebarRow(
+                AppzSettingsSidebarRow(
                     title: button.displayName,
                     subtitle: summary(layer: layer, profile: profile),
                     icon: "computermouse",
@@ -41,7 +41,7 @@ struct SettingsMouseView: View {
         let layer = viewModel.config.holdCombo.layer(for: button) ?? HoldLayer(primaryButton: button, enabled: false)
 
         VStack(alignment: .leading, spacing: 12) {
-            SettingsDetailHeader(
+            AppzSettingsDetailHeader(
                 title: button.displayName,
                 subtitle: "Click actions and hold-modifier shortcuts for this button."
             )
@@ -64,7 +64,7 @@ struct SettingsMouseView: View {
                 .toggleStyle(.switch)
                 .help("Stops the original click or scroll from reaching the app while the hold combo is active.")
             }
-            .font(SettingsMetrics.subtitleFont)
+            .font(AppzSettingsMetrics.subtitleFont)
         }
     }
 
@@ -74,7 +74,7 @@ struct SettingsMouseView: View {
 
         VStack(alignment: .leading, spacing: 16) {
             AppzSettingsCard(title: "Button Click Actions", icon: "cursorarrow.click.2") {
-                VStack(spacing: SettingsMetrics.rowSpacing) {
+                VStack(spacing: AppzSettingsMetrics.rowSpacing) {
                     ForEach(ButtonTrigger.allCases, id: \.self) { trigger in
                         let mapping = viewModel.config.buttonActions
                             .mapping(button: button, trigger: trigger) ?? ButtonActionMapping(trigger: trigger)
@@ -116,7 +116,7 @@ struct SettingsMouseView: View {
             }
 
             AppzSettingsCard(title: "Buttons", icon: "computermouse") {
-                VStack(spacing: SettingsMetrics.rowSpacing) {
+                VStack(spacing: AppzSettingsMetrics.rowSpacing) {
                     ForEach(SecondaryInputCatalog.buttonInputs(excluding: button), id: \.self) { input in
                         secondaryRow(for: input, primaryButton: button)
                     }
@@ -125,7 +125,7 @@ struct SettingsMouseView: View {
             }
 
             AppzSettingsCard(title: "Scroll", icon: "arrow.up.and.down") {
-                VStack(spacing: SettingsMetrics.rowSpacing) {
+                VStack(spacing: AppzSettingsMetrics.rowSpacing) {
                     ForEach(SecondaryInputCatalog.scrollInputs, id: \.self) { input in
                         secondaryRow(for: input, primaryButton: button)
                     }

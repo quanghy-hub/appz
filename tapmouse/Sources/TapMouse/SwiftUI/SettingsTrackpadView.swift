@@ -1,3 +1,4 @@
+import AppzUI
 import SwiftUI
 import TapMouseCore
 
@@ -21,11 +22,11 @@ struct SettingsTrackpadView: View {
     @ObservedObject var viewModel: SettingsViewModel
 
     var body: some View {
-        SettingsSplitLayout {
-            SettingsSidebarList(items: TrackpadFingerCount.allCases, selection: sidebarSelection) { fingerCount in
+        AppzSettingsSplitLayout {
+            AppzSettingsSidebarList(items: TrackpadFingerCount.allCases, selection: sidebarSelection) { fingerCount in
                 let activeCount = activeBasicTrackpadGestureCount(for: fingerCount)
 
-                SettingsSidebarRow(
+                AppzSettingsSidebarRow(
                     title: fingerCount.displayName,
                     subtitle: activeCount > 0 ? "\(activeCount) active" : "None active",
                     icon: "hand.point.up.left",
@@ -51,7 +52,7 @@ struct SettingsTrackpadView: View {
 
     private var detailHeader: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SettingsDetailHeader(
+            AppzSettingsDetailHeader(
                 title: "\(viewModel.selectedFingerCount.displayName) Gestures",
                 subtitle: "Profile: \(viewModel.config.trackpad.profileName)",
                 info: infoText
@@ -70,7 +71,7 @@ struct SettingsTrackpadView: View {
 
                 TrackpadCaptureModePicker(viewModel: viewModel)
             }
-            .font(SettingsMetrics.subtitleFont)
+            .font(AppzSettingsMetrics.subtitleFont)
         }
     }
 
@@ -88,7 +89,7 @@ struct SettingsTrackpadView: View {
                 let categoryDefinitions = definitions.filter { $0.gesture.kind.category == category }
                 if !categoryDefinitions.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        SettingsSectionLabel(title: category.displayName)
+                        AppzSettingsSectionLabel(title: category.displayName)
 
                         ForEach(categoryDefinitions, id: \.gesture) { definition in
                             trackpadGestureRow(for: definition)

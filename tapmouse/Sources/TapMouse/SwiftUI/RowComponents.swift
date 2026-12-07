@@ -14,7 +14,7 @@ struct RowContainer<Content: View>: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
         .background(
-            RoundedRectangle(cornerRadius: SettingsMetrics.cardCornerRadius)
+            RoundedRectangle(cornerRadius: AppzSettingsMetrics.cardCornerRadius)
                 .fill(Color(nsColor: .controlBackgroundColor).opacity(0.35))
         )
     }
@@ -116,9 +116,9 @@ struct ShortcutMappingRowView: View {
                 set: toggleAction
             )) {
                 Text(title)
-                    .font(SettingsMetrics.subtitleFont)
+                    .font(AppzSettingsMetrics.subtitleFont)
                     .lineLimit(1)
-                    .frame(width: SettingsMetrics.rowLabelWidth, alignment: .leading)
+                    .frame(width: AppzSettingsMetrics.rowLabelWidth, alignment: .leading)
             }
             .toggleStyle(.checkbox)
 
@@ -154,7 +154,7 @@ struct TrackpadGestureRowView: View {
                     kind: definition.gesture.kind,
                     edgeScope: definition.gesture.edgeScope
                 )
-                .frame(width: SettingsMetrics.rowLabelWidth, alignment: .leading)
+                .frame(width: AppzSettingsMetrics.rowLabelWidth, alignment: .leading)
             }
             .toggleStyle(.checkbox)
             .accessibilityLabel(Text(accessibilityText))
@@ -165,7 +165,7 @@ struct TrackpadGestureRowView: View {
 
             if mapping.enabled, !canRun {
                 Label("Can't run", systemImage: "exclamationmark.triangle.fill")
-                    .font(SettingsMetrics.captionFont)
+                    .font(AppzSettingsMetrics.captionFont)
                     .foregroundColor(.orange)
                     .help("This gesture needs Private Raw Touch capture to run.")
                     .accessibilityLabel(Text("Can't run: needs Private Raw Touch capture"))

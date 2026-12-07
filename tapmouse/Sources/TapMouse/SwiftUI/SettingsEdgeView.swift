@@ -1,3 +1,4 @@
+import AppzUI
 import SwiftUI
 import TapMouseCore
 
@@ -28,14 +29,14 @@ struct SettingsEdgeView: View {
     ]
 
     var body: some View {
-        SettingsSplitLayout {
-            SettingsSidebarList(items: specialPositions, selection: sidebarSelection) { position in
+        AppzSettingsSplitLayout {
+            AppzSettingsSidebarList(items: specialPositions, selection: sidebarSelection) { position in
                 let activeCount = activeScopedSpecialPositionCount(for: position)
 
-                SettingsSidebarRow(
+                AppzSettingsSidebarRow(
                     title: zoneShortTitle(for: position),
                     subtitle: activeCount > 0 ? "\(activeCount) active" : "None active",
-                    miniTrackpad: position,
+                    leading: AnyView(MiniTrackpadView(position: position)),
                     badge: activeCount
                 )
             }
@@ -57,7 +58,7 @@ struct SettingsEdgeView: View {
     }
 
     private var detailHeader: some View {
-        SettingsDetailHeader(
+        AppzSettingsDetailHeader(
             title: zoneTitle(for: viewModel.selectedSpecialPosition),
             subtitle: "Swipe gestures and two-finger hold from this starting position."
         )
@@ -90,14 +91,14 @@ struct SettingsEdgeView: View {
 
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 10) {
-                SettingsSectionLabel(title: "Swipes")
+                AppzSettingsSectionLabel(title: "Swipes")
                 ForEach(swipeDefs, id: \.gesture) { definition in
                     trackpadGestureRow(for: definition)
                 }
             }
 
             VStack(alignment: .leading, spacing: 10) {
-                SettingsSectionLabel(title: "Two-finger Hold")
+                AppzSettingsSectionLabel(title: "Two-finger Hold")
                 ForEach(holdDefs, id: \.gesture) { definition in
                     trackpadGestureRow(for: definition)
                 }
