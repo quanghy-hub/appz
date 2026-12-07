@@ -45,7 +45,7 @@ public enum OCRManager {
         languages: [String]? = defaultRecognitionLanguages
     ) async throws -> String {
         guard let cgImage = preparedCGImage(from: image, maxPixelDimension: maximumTextRecognitionDimension) else {
-            throw NSError(domain: "OCRManager", code: 400, userInfo: [NSLocalizedDescriptionKey: "Unable to read image data"])
+            throw NSError(domain: "OCRManager", code: 400, userInfo: [NSLocalizedDescriptionKey: L10n.string("capture.ocr.imageUnreadable")])
         }
 
         return try await recognizeText(
@@ -116,7 +116,7 @@ public enum OCRManager {
 
     public static func recognizeQRCode(in image: NSImage) async throws -> String? {
         guard let cgImage = preparedCGImage(from: image, maxPixelDimension: 1600) else {
-            throw NSError(domain: "OCRManager", code: 400, userInfo: [NSLocalizedDescriptionKey: "Unable to read image data"])
+            throw NSError(domain: "OCRManager", code: 400, userInfo: [NSLocalizedDescriptionKey: L10n.string("capture.ocr.imageUnreadable")])
         }
 
         let box = ContinuationBox<String?>()

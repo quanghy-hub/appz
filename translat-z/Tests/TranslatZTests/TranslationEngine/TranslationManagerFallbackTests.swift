@@ -124,8 +124,8 @@ final class TranslationManagerFallbackTests: XCTestCase {
         XCTAssertEqual(youdao.translateCallCount, 1, "Auth failures are not retried")
         XCTAssertEqual(google.translateCallCount, 1)
         let notice = try XCTUnwrap(result.fallbackNotice)
-        XCTAssertTrue(notice.contains("Youdao Translate failed"), notice)
-        XCTAssertTrue(notice.contains("Google Translate"), notice)
+        let expectedNotice = L10n.format("engine.fallbackNotice %@ %@ %@", "Youdao Translate", " (Youdao API error 108: invalid App ID.)", "Google Translate")
+        XCTAssertEqual(notice, expectedNotice)
     }
 
     func testAuthFailureWithoutUsableFallbackSurfacesTypedError() async {

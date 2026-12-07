@@ -81,13 +81,13 @@ public final class ScreenRecordingService {
 
         guard status != -1 else {
             removeRecordingFile(at: outputURL)
-            return .failed("Process failed to start or was terminated")
+            return .failed(L10n.string("capture.recording.processFailed"))
         }
 
         if status == 0 {
             guard fileIsNonEmpty(outputURL) else {
                 removeRecordingFile(at: outputURL)
-                return .failed("Output file is missing or empty")
+                return .failed(L10n.string("capture.recording.outputMissing"))
             }
             return .saved(outputURL)
         } else {

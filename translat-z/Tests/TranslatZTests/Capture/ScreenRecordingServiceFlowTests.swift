@@ -93,10 +93,10 @@ final class ScreenRecordingServiceFlowTests: XCTestCase {
         )
 
         let r1 = await service.startRecording(settings: settings)
-        XCTAssertEqual(r1, .failed("Process failed to start or was terminated"))
+        XCTAssertEqual(r1, .failed(L10n.string("capture.recording.processFailed")))
 
         let r2 = await service.startRecording(settings: settings)
-        XCTAssertEqual(r2, .failed("Process failed to start or was terminated"))
+        XCTAssertEqual(r2, .failed(L10n.string("capture.recording.processFailed")))
     }
 
     // MARK: - invalidOutputDirectory
@@ -135,7 +135,7 @@ final class ScreenRecordingServiceFlowTests: XCTestCase {
         )
 
         let result = await service.startRecording(settings: settings)
-        XCTAssertEqual(result, .failed("Process failed to start or was terminated"))
+        XCTAssertEqual(result, .failed(L10n.string("capture.recording.processFailed")))
     }
 
     @MainActor
@@ -172,7 +172,7 @@ final class ScreenRecordingServiceFlowTests: XCTestCase {
         )
 
         let result = await service.startRecording(settings: settings)
-        XCTAssertEqual(result, .failed("Output file is missing or empty"))
+        XCTAssertEqual(result, .failed(L10n.string("capture.recording.outputMissing")))
     }
 
     // MARK: - unique file naming collision

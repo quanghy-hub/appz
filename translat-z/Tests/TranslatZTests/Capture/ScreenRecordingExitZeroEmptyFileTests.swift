@@ -20,7 +20,7 @@ final class ScreenRecordingExitZeroEmptyFileTests: XCTestCase {
         )
 
         let result = await service.startRecording(settings: settings)
-        XCTAssertEqual(result, .failed("Output file is missing or empty"))
+        XCTAssertEqual(result, .failed(L10n.string("capture.recording.outputMissing")))
     }
 
     private func isolatedDefaults() -> UserDefaults {

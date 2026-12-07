@@ -296,7 +296,12 @@ private extension TranslationResult {
         }
         var result = self
         let detail = reason.map { " (\($0))" } ?? ""
-        result.fallbackNotice = "\(failedEngine) failed\(detail) Using \(usedEngine) instead."
+        result.fallbackNotice = L10n.format(
+            "engine.fallbackNotice %@ %@ %@",
+            failedEngine,
+            detail,
+            usedEngine
+        )
         return result
     }
 }

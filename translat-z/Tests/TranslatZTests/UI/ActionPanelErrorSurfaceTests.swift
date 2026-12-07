@@ -30,7 +30,7 @@ final class ActionPanelErrorSurfaceTests: XCTestCase {
     }
 
     func testOCRFailureIsActionableAndRetryable() throws {
-        let error = NSError(domain: "OCRManager", code: 400, userInfo: [NSLocalizedDescriptionKey: "Unable to read image data"])
+        let error = NSError(domain: "OCRManager", code: 400, userInfo: [NSLocalizedDescriptionKey: L10n.string("capture.ocr.imageUnreadable")])
         let presentation = try XCTUnwrap(ActionPanelErrorPresenter.presentation(for: error))
         XCTAssertTrue(presentation.canRetry)
         XCTAssertTrue(presentation.text.contains("screenshot"))

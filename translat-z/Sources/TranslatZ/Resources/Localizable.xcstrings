@@ -337,6 +337,54 @@
         }
       }
     },
+    "capture.ocr.imageUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to read image data"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không đọc được dữ liệu hình ảnh."
+          }
+        }
+      }
+    },
+    "capture.recording.outputMissing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Output file is missing or empty"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp đầu ra bị thiếu hoặc rỗng."
+          }
+        }
+      }
+    },
+    "capture.recording.processFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Process failed to start or was terminated"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không khởi chạy được tiến trình hoặc tiến trình đã bị dừng."
+          }
+        }
+      }
+    },
     "clipz.empty.clearFilters": {
       "localizations": {
         "en": {
@@ -893,6 +941,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chụp cửa sổ ứng dụng"
+          }
+        }
+      }
+    },
+    "engine.fallbackNotice %@ %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ failed%@ Using %@ instead."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ đã thất bại%@. Dùng %@ thay thế."
           }
         }
       }
