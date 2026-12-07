@@ -21,6 +21,7 @@ struct FlatPanelView: View {
     @MacroFreeState private var fallbackNotice: String?
     @MacroFreeState private var isLoading: Bool = false
     @MacroFreeState private var errorMessage: String?
+    @MacroFreeState private var canRetryError: Bool = false
     @MacroFreeState private var isCopied: Bool = false
     @MacroFreeState private var displayedSourceLanguage: Language?
     @MacroFreeState private var displayedTargetLanguage: Language?
@@ -133,8 +134,10 @@ struct FlatPanelView: View {
                     fallbackNotice: fallbackNotice,
                     isLoading: isLoading,
                     errorMessage: errorMessage,
+                    canRetryError: canRetryError,
                     isCopied: isCopied,
-                    onCopy: copyTranslation
+                    onCopy: copyTranslation,
+                    onRetry: triggerTranslation
                 )
                 .frame(minHeight: 72, maxHeight: .infinity)
             }
@@ -193,6 +196,7 @@ struct FlatPanelView: View {
         translatedText = ""
         fallbackNotice = nil
         errorMessage = nil
+        canRetryError = false
         displayedSourceLanguage = nil
         displayedTargetLanguage = nil
     }
@@ -212,6 +216,7 @@ struct FlatPanelView: View {
 
         isLoading = true
         errorMessage = nil
+        canRetryError = false
 
         activeTranslationTask = Task {
             do {
@@ -223,13 +228,20 @@ struct FlatPanelView: View {
                     displayedSourceLanguage = result.sourceLanguage
                     displayedTargetLanguage = result.targetLanguage
                     isLoading = false
+                    canRetryError = false
                     activeTranslationTask = nil
                     schedulePanelFit()
                 }
             } catch {
                 await MainActor.run {
                     guard requestGuard.isValid(requestID: requestID, isCancelled: Task.isCancelled) else { return }
-                    errorMessage = error.localizedDescription
+                    if let presentation = ActionPanelErrorPresenter.presentation(for: error) {
+                        errorMessage = presentation.text
+                        canRetryError = presentation.canRetry
+                    } else {
+                        errorMessage = nil
+                        canRetryError = false
+                    }
                     fallbackNotice = nil
                     isLoading = false
                     activeTranslationTask = nil

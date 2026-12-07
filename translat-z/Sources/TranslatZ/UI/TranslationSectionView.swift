@@ -39,8 +39,10 @@ struct TargetSectionView: View {
     var fallbackNotice: String?
     let isLoading: Bool
     let errorMessage: String?
+    let canRetryError: Bool
     let isCopied: Bool
     let onCopy: () -> Void
+    let onRetry: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -70,28 +72,36 @@ struct TargetSectionView: View {
 
             if let errorMessage {
                 ScrollView {
-                    Text(errorMessage)
-                        .font(.system(size: 12))
-                        .foregroundColor(.red)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .top, spacing: 6) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundColor(.orange)
+                                .font(.system(size: 11))
+                            Text(errorMessage)
+                                .font(.system(size: 12))
+                                .foregroundColor(.red)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .textSelection(.enabled)
+                            if canRetryError {
+                                Button(action: onRetry) {
+                                    Text(L10n.string("action.retry"))
+                                        .font(.system(size: 11, weight: .semibold))
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+                                .accessibilityLabel(L10n.string("action.retry"))
+                            }
+                        }
+
+                        if !translatedText.isEmpty {
+                            translationText
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: fallbackNotice == nil ? 0 : 4) {
-                        Text(translatedText.isEmpty ? L10n.string("panel.target.waiting") : translatedText)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(translatedText.isEmpty ? .secondary : .primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
-
-                        if let fallbackNotice {
-                            Text(fallbackNotice)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    }
+                    translationText
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -100,5 +110,21 @@ struct TargetSectionView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.primary.opacity(0.04))
         .cornerRadius(10)
+    }
+
+    private var translationText: some View {
+        VStack(alignment: .leading, spacing: fallbackNotice == nil ? 0 : 4) {
+            Text(translatedText.isEmpty ? L10n.string("panel.target.waiting") : translatedText)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(translatedText.isEmpty ? .secondary : .primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+
+            if let fallbackNotice {
+                Text(fallbackNotice)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+        }
     }
 }

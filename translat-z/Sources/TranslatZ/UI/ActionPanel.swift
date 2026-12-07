@@ -70,6 +70,9 @@ enum ActionPanelErrorPresenter {
 
 public class ActionPanel: AppzPopupPanel {
     public weak var panelActions: PanelActions?
+    var onBusyStateChange: ((Bool) -> Void)?
+    var onHoverChange: ((Bool) -> Void)?
+    var onActivity: (() -> Void)?
 
     public init(
         contentRect: NSRect,
@@ -84,9 +87,31 @@ public class ActionPanel: AppzPopupPanel {
             manager: manager,
             panel: self,
             selection: selection,
-            panelActions: panelActions
+            panelActions: panelActions,
+            busyStateChanged: { [weak self] busy in
+                self?.onBusyStateChange?(busy)
+            },
+            hoverChanged: { [weak self] hovering in
+                self?.onHoverChange?(hovering)
+            },
+            activityOccurred: { [weak self] in
+                self?.onActivity?()
+            },
+            preferredSizeChanged: { [weak self] size in
+                self?.resize(to: size)
+            }
         ))
         contentView = hostingView
+    }
+
+    /// Grows/shrinks around the top-left corner so the panel stays anchored where it appeared.
+    private func resize(to size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        let current = frame
+        guard abs(current.width - size.width) > 0.5 || abs(current.height - size.height) > 0.5 else { return }
+        let topLeft = NSPoint(x: current.minX, y: current.maxY)
+        let next = NSRect(x: topLeft.x, y: topLeft.y - size.height, width: size.width, height: size.height)
+        setFrame(next, display: true, animate: true)
     }
 
     override public func orderOut(_ sender: Any?) {
@@ -100,6 +125,10 @@ private struct ActionPanelView: View {
     weak var panel: NSPanel?
     let selection: CapturedSelection
     weak var panelActions: PanelActions?
+    let busyStateChanged: (Bool) -> Void
+    let hoverChanged: (Bool) -> Void
+    let activityOccurred: () -> Void
+    let preferredSizeChanged: (CGSize) -> Void
 
     @MacroFreeState private var isWorking = false
     @MacroFreeState private var errorMessage: String?
@@ -110,27 +139,39 @@ private struct ActionPanelView: View {
 
     var body: some View {
         Group {
-            if let errorMessage {
-                HStack(spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundColor(.orange)
-                        .font(.system(size: 13))
-                    Text(errorMessage)
-                        .font(.system(size: 11))
-                        .foregroundColor(.primary)
-                        .lineLimit(2)
+            if let message = errorMessage {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundColor(.orange)
+                            .font(.system(size: 13))
+                        Text(message)
+                            .font(.system(size: 11))
+                            .foregroundColor(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if canRetryError, let retryAction {
-                        Button(action: retryAction) {
-                            Text(L10n.string("action.retry"))
-                                .font(.system(size: 11, weight: .semibold))
+                        HStack {
+                            Spacer()
+                            Button {
+                                errorMessage = nil
+                                canRetryError = false
+                                errorDismissTask?.cancel()
+                                retryAction()
+                            } label: {
+                                Text(L10n.string("action.retry"))
+                                    .font(.system(size: 11, weight: .semibold))
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .help(L10n.string("action.retry.help"))
+                            .accessibilityLabel(L10n.string("action.retry"))
                         }
-                        .buttonStyle(.plain)
-                        .foregroundColor(.accentColor)
-                        .help(L10n.string("action.retry.help"))
-                        .accessibilityLabel(L10n.string("action.retry"))
                     }
                 }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 HStack(spacing: 6) {
                     switch selection.kind {
@@ -173,12 +214,38 @@ private struct ActionPanelView: View {
             }
         }
         .padding(8)
-        .background(MacVisualEffectView().cornerRadius(12))
-        .frame(width: 166, height: 48)
+        .background(MacVisualEffectView().cornerRadius(UIConstants.Layout.cornerRadius))
+        .frame(width: errorMessage == nil ? UIConstants.Panel.actionWidth : UIConstants.Panel.actionErrorWidth)
+        .frame(minHeight: errorMessage == nil ? UIConstants.Panel.actionHeight : UIConstants.Panel.actionErrorHeight)
+        .fixedSize(horizontal: false, vertical: true)
+        .onHover { hovering in
+            hoverChanged(hovering)
+        }
+        .background(PanelKeyMonitor { _ in
+            activityOccurred()
+            return false
+        })
+        .onChange(of: isBusy) { _, busy in
+            busyStateChanged(busy)
+        }
+        .onChange(of: errorMessage) { _, _ in
+            preferredSizeChanged(preferredSize)
+        }
         .onDisappear {
             ocrTask?.cancel()
             errorDismissTask?.cancel()
         }
+    }
+
+    private var isBusy: Bool {
+        isWorking || errorMessage != nil
+    }
+
+    private var preferredSize: CGSize {
+        guard errorMessage != nil else {
+            return CGSize(width: UIConstants.Panel.actionWidth, height: UIConstants.Panel.actionHeight)
+        }
+        return CGSize(width: UIConstants.Panel.actionErrorWidth, height: UIConstants.Panel.actionErrorHeight)
     }
 
     private func iconButton(_ systemName: String, help: String, action: @escaping () -> Void) -> some View {
@@ -194,7 +261,7 @@ private struct ActionPanelView: View {
             }
             .frame(width: 32, height: 32)
             .background(Color.primary.opacity(0.07))
-            .cornerRadius(8)
+            .cornerRadius(UIConstants.Layout.smallRadius)
         }
         .buttonStyle(.plain)
         .disabled(isWorking)

@@ -2,11 +2,19 @@ import AppKit
 import AppzClipboard
 import SwiftUI
 
+/// Icon, help text and action for a row's secondary button, kept together so they cannot drift apart.
+private struct SecondaryRowAction {
+    let icon: String
+    let help: String
+    let perform: () -> Void
+}
+
 struct ClipboardHistoryRow: View {
     let item: ClipboardHistoryItem
     let image: NSImage?
     let fontSize: Double
     let selectionNumber: Int?
+    var isFocused: Bool = false
     let toggleSelectionAction: () -> Void
     let pasteAction: () -> Void
     let searchAction: () -> Void
@@ -70,10 +78,18 @@ struct ClipboardHistoryRow: View {
             .overlay {
                 ClipboardRowPressView(
                     canPreview: item.kind == .text && isLongText,
+                    accessibilityLabel: item.preview,
                     tapAction: pasteAction,
                     longPressAction: preview
                 )
                 .clipped()
+            }
+            .overlay {
+                if isFocused {
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(Color.accentColor.opacity(0.9), lineWidth: 1.5)
+                        .allowsHitTesting(false)
+                }
             }
             .layoutPriority(0)
             .onHover { hovering in
@@ -236,22 +252,25 @@ extension ClipboardHistoryRow {
     }
 
     private var searchButton: some View {
-        Button(action: searchAction) {
-            Image(systemName: "magnifyingglass")
+        let action = secondaryAction
+        return Button(action: action.perform) {
+            Image(systemName: action.icon)
                 .font(.system(size: max(12, fontSize - 1)))
                 .foregroundColor(isHoveringSearch ? .primary.opacity(0.8) : .secondary.opacity(0.65))
                 .frame(width: 20, height: 20)
                 .clipboardRowActionHitArea()
         }
         .buttonStyle(.plain)
-        .help(searchActionHelp)
-        .accessibilityLabel(searchActionHelp)
+        .help(action.help)
+        .accessibilityLabel(action.help)
     }
 
-    private var searchActionHelp: String {
-        (item.kind == .file || item.kind == .folder)
-            ? L10n.string("clipz.row.revealInFinder")
-            : L10n.string("clipz.row.search")
+    /// One mapping keeps the icon, help text and action for the secondary row button in sync.
+    private var secondaryAction: SecondaryRowAction {
+        if item.kind == .file || item.kind == .folder {
+            return SecondaryRowAction(icon: "folder", help: L10n.string("clipz.row.revealInFinder"), perform: searchAction)
+        }
+        return SecondaryRowAction(icon: "magnifyingglass", help: L10n.string("clipz.row.search"), perform: searchAction)
     }
 
     private var moveButton: some View {

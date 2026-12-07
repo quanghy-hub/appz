@@ -28,8 +28,10 @@ struct TranslationPanelHeaderView: View {
 
             Button(action: onToggleOriginal) {
                 Image(systemName: appSettings.showOnlyTranslation ? "eye.slash" : "eye")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.secondary.opacity(0.7))
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(originalTextToggleHelp)
@@ -40,10 +42,13 @@ struct TranslationPanelHeaderView: View {
 
             Button(action: onClose) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.secondary.opacity(0.7))
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .help(L10n.string("panel.header.close"))
             .accessibilityLabel(L10n.string("panel.header.close"))
         }
         .padding(.bottom, 2)

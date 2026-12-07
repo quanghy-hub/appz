@@ -101,7 +101,7 @@ public class SelectionManager {
         // Carbon fires as soon as Option+D is pressed. A short pause gives the
         // user time to release Option so the fallback copy event is plain Cmd+C.
         do {
-            try await sleepFn(120_000_000)
+            try await sleepFn(UIConstants.Timing.capturePrep)
         } catch {
             return nil
         }

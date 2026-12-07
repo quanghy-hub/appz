@@ -3,12 +3,14 @@ import SwiftUI
 
 struct ClipboardRowPressView: NSViewRepresentable {
     let canPreview: Bool
+    var accessibilityLabel: String = ""
     let tapAction: () -> Void
     let longPressAction: () -> Void
 
     func makeNSView(context _: Context) -> ClipboardRowPressNSView {
         let view = ClipboardRowPressNSView()
         view.canPreview = canPreview
+        view.rowAccessibilityLabel = accessibilityLabel
         view.tapAction = tapAction
         view.longPressAction = longPressAction
         return view
@@ -16,6 +18,7 @@ struct ClipboardRowPressView: NSViewRepresentable {
 
     func updateNSView(_ nsView: ClipboardRowPressNSView, context _: Context) {
         nsView.canPreview = canPreview
+        nsView.rowAccessibilityLabel = accessibilityLabel
         nsView.tapAction = tapAction
         nsView.longPressAction = longPressAction
     }
@@ -23,19 +26,39 @@ struct ClipboardRowPressView: NSViewRepresentable {
 
 final class ClipboardRowPressNSView: NSView {
     var canPreview = false
+    var rowAccessibilityLabel = "" {
+        didSet { setAccessibilityLabel(rowAccessibilityLabel) }
+    }
+
     var tapAction: (() -> Void)?
     var longPressAction: (() -> Void)?
-    var longPressDelay: TimeInterval = 0.45
+    var longPressDelay: TimeInterval = UIConstants.Timing.longPress
 
     private(set) var gesture = RowPressGesture()
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = false
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityEnabled(true)
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityEnabled(true)
+    }
+
+    override func accessibilityLabel() -> String? {
+        rowAccessibilityLabel
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard let tapAction else { return false }
+        tapAction()
+        return true
     }
 
     override func mouseDown(with _: NSEvent) {

@@ -35,11 +35,6 @@ struct ClipboardPanelFooter: View {
                 }
                 .buttonStyle(.plain)
                 .help(L10n.string("clipz.footer.close"))
-
-                Image(systemName: "arrow.down.right.and.arrow.up.left")
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondary.opacity(0.75))
-                    .help(L10n.string("clipz.footer.resize"))
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 5)

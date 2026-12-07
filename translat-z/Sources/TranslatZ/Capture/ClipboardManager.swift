@@ -29,7 +29,7 @@ public class ClipboardManager: ObservableObject {
         stopMonitoring()
         lastChangeCount = pasteboard.changeCount
         isMonitoring = true
-        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: UIConstants.Timing.clipboardPoll, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.pollPasteboard()
             }

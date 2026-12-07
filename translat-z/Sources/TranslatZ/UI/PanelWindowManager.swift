@@ -20,6 +20,8 @@ public final class PanelWindowManager {
     var translationPanelAutoHideGeneration = 0
     var actionPanelAutoHideGeneration = 0
     private var isTranslationPanelHovered = false
+    private var isActionPanelHovered = false
+    private var isActionPanelBusy = false
     var clipboardPanelToggleState = ClipboardPanelToggleState()
 
     public init(manager: TranslationManager, appSettings: AppSettings) {
@@ -128,7 +130,7 @@ public final class PanelWindowManager {
         uiDebugCapturePanel?.orderOut(nil)
 
         Task {
-            try? await Task.sleep(nanoseconds: 120_000_000)
+            try? await Task.sleep(nanoseconds: UIConstants.Timing.capturePrep)
 
             let capture = await source.captureContent()
 
@@ -158,7 +160,7 @@ public final class PanelWindowManager {
         manager.checkAccessibilityAccess()
         actionPanel?.orderOut(nil)
 
-        let panelSize = NSSize(width: 166, height: 48)
+        let panelSize = NSSize(width: UIConstants.Panel.actionWidth, height: UIConstants.Panel.actionHeight)
         let panelFrame = panelFrameNearMouse(size: panelSize, xOffset: 8, yOffset: 8)
 
         let actionPanel = ActionPanel(
@@ -167,6 +169,15 @@ public final class PanelWindowManager {
             selection: selection,
             panelActions: panelActions
         )
+        actionPanel.onBusyStateChange = { [weak self] busy in
+            self?.setActionPanelBusy(busy)
+        }
+        actionPanel.onHoverChange = { [weak self] hovering in
+            self?.handleActionPanelHoverChanged(hovering)
+        }
+        actionPanel.onActivity = { [weak self] in
+            self?.scheduleActionPanelAutoHide()
+        }
         self.actionPanel = actionPanel
         actionPanel.setFrame(panelFrame, display: true)
         actionPanel.makeKeyAndOrderFront(nil)
@@ -232,7 +243,8 @@ public final class PanelWindowManager {
         actionPanelAutoHideTask?.cancel()
         actionPanelAutoHideGeneration += 1
         let generation = actionPanelAutoHideGeneration
-        let seconds = 8.0
+        guard !isActionPanelBusy, !isActionPanelHovered else { return }
+        let seconds = UIConstants.Timing.actionPanelAutoHide
 
         actionPanelAutoHideTask = Task { [weak self] in
             do {
@@ -244,10 +256,39 @@ public final class PanelWindowManager {
             guard !Task.isCancelled else { return }
 
             await MainActor.run {
-                guard self?.actionPanelAutoHideGeneration == generation else { return }
+                guard self?.actionPanelAutoHideGeneration == generation,
+                      self?.isActionPanelBusy != true,
+                      self?.isActionPanelHovered != true
+                else { return }
                 self?.actionPanel?.orderOut(nil)
             }
         }
+    }
+
+    /// Pauses the action-panel timer while OCR/translation is running or an error is on screen.
+    public func setActionPanelBusy(_ busy: Bool) {
+        isActionPanelBusy = busy
+        if busy {
+            cancelActionPanelAutoHide()
+        } else {
+            scheduleActionPanelAutoHide()
+        }
+    }
+
+    /// Pauses the action-panel timer while the pointer is over it (reading an error, aiming at Retry).
+    public func handleActionPanelHoverChanged(_ hovering: Bool) {
+        isActionPanelHovered = hovering
+        if hovering {
+            cancelActionPanelAutoHide()
+        } else if actionPanel?.isVisible == true {
+            scheduleActionPanelAutoHide()
+        }
+    }
+
+    private func cancelActionPanelAutoHide() {
+        actionPanelAutoHideTask?.cancel()
+        actionPanelAutoHideTask = nil
+        actionPanelAutoHideGeneration += 1
     }
 
     public func cancelAllAutoHideTasks() {

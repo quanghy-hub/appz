@@ -87,7 +87,9 @@ struct TranslationPanelSizer {
             )
         }
 
-        let targetText = errorMessage ?? (translatedText.isEmpty ? L10n.string("panel.target.waiting") : translatedText)
+        let targetText = [errorMessage, translatedText.isEmpty ? L10n.string("panel.target.waiting") : translatedText]
+            .compactMap(\.self)
+            .joined(separator: "\n")
         let targetHeight = sectionHeight(
             for: targetText,
             textWidth: textWidth,

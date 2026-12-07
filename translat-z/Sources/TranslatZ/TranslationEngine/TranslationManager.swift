@@ -131,6 +131,21 @@ public class TranslationManager: ObservableObject {
         engineRegistry.availableEngineNames
     }
 
+    /// Exercises the Youdao engine with the currently saved credentials.
+    /// Used by the API settings tab's explicit "Test connection" action; it does not change
+    /// the active engine or the user's language pair.
+    public func testYoudaoConnection() async throws -> TranslationResult {
+        guard let engine = engineRegistry.engine(named: "Youdao Translate") else {
+            throw TranslationEngineError.makeConfiguration(
+                engine: "Youdao Translate",
+                domain: Self.failureDomain,
+                detail: "The Youdao engine isn't available.",
+                code: 404
+            ).enrichedForDisplay()
+        }
+        return try await attempt(engine, text: "Hello", from: .english, to: .vietnamese)
+    }
+
     /// Translates `text` using the active engine, honouring the explicit fallback policy.
     ///
     /// - Throws: `TranslationEngineError` for every failure; `kind` tells the caller whether it

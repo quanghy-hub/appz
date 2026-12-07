@@ -49,8 +49,8 @@ extension PanelWindowManager {
     private func clipboardPanelFrameNearMouse() -> NSRect {
         let savedWidth = UserDefaults.standard.double(forKey: "clipboardPanelWidth")
         let savedHeight = UserDefaults.standard.double(forKey: "clipboardPanelHeight")
-        let width = savedWidth > 0 ? CGFloat(savedWidth) : 440
-        let height = savedHeight > 0 ? CGFloat(savedHeight) : 520
+        let width = savedWidth > 0 ? CGFloat(savedWidth) : UIConstants.Panel.clipboardDefaultWidth
+        let height = savedHeight > 0 ? CGFloat(savedHeight) : UIConstants.Panel.clipboardDefaultHeight
 
         return panelFrameNearMouse(
             size: NSSize(width: width, height: height),

@@ -26,13 +26,14 @@ struct AccessibilityPermissionBanner: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundColor(.orange)
 
             Text(missingPermissionDescription)
-                .font(.system(size: 10))
+                .font(.system(size: 12))
                 .foregroundColor(.secondary)
-                .lineLimit(1)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
 
             Spacer()
 
@@ -40,10 +41,10 @@ struct AccessibilityPermissionBanner: View {
                 PermissionWindowController.shared.show()
             } label: {
                 Text(AccessibilityPermissionStrings.grantButtonTitle)
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.accentColor)
+                    .font(.system(size: 11, weight: .semibold))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)

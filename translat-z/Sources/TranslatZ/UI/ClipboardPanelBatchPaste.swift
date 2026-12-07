@@ -55,15 +55,15 @@ extension ClipboardPanelView {
 
         Task { @MainActor in
             if let sleepNanos {
-                await sleepNanos(80_000_000)
+                await sleepNanos(UIConstants.Timing.sequentialPasteDelay)
             } else {
-                try? await Task.sleep(nanoseconds: 80_000_000)
+                try? await Task.sleep(nanoseconds: UIConstants.Timing.sequentialPasteDelay)
             }
             activatePasteTarget(appActivator: appActivator)
             if let sleepNanos {
-                await sleepNanos(180_000_000)
+                await sleepNanos(UIConstants.Timing.sequentialPasteGap)
             } else {
-                try? await Task.sleep(nanoseconds: 180_000_000)
+                try? await Task.sleep(nanoseconds: UIConstants.Timing.sequentialPasteGap)
             }
 
             for pair in pairs {

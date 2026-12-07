@@ -28,11 +28,7 @@ extension ClipboardPanelView {
     }
 
     func toggleSelection(for item: ClipboardHistoryItem) {
-        if let index = state.selectedItemIDs.firstIndex(of: item.id) {
-            state.selectedItemIDs.remove(at: index)
-        } else {
-            state.selectedItemIDs.append(item.id)
-        }
+        state.toggleSelection(id: item.id)
     }
 
     func delete(_ item: ClipboardHistoryItem) {

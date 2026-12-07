@@ -1,3 +1,4 @@
+import AppzTranslation
 import SwiftUI
 
 struct APISettingsTab: View {
@@ -5,9 +6,17 @@ struct APISettingsTab: View {
 
     @State private var appIdDraft = CredentialDraft(committed: "")
     @State private var appKeyDraft = CredentialDraft(committed: "")
+    @State private var isKeyRevealed = false
+    @State private var status: CredentialStatus = .idle
+    @State private var testTask: Task<Void, Never>?
 
-    private enum Field: Hashable { case appId, appKey }
-    @FocusState private var focusedField: Field?
+    private enum CredentialStatus: Equatable {
+        case idle
+        case saved
+        case testing
+        case success
+        case failure(String)
+    }
 
     var body: some View {
         ScrollView {
@@ -20,15 +29,65 @@ struct APISettingsTab: View {
                     .lineLimit(nil)
                     .fixedSize(horizontal: false, vertical: true)
 
-                TextField(L10n.string("settings.api.appId"), text: $appIdDraft.text)
-                    .textFieldStyle(.roundedBorder)
-                    .focused($focusedField, equals: .appId)
-                    .onSubmit { commitAppId() }
+                credentialField(title: L10n.string("settings.api.appId")) {
+                    TextField(L10n.string("settings.api.appId"), text: $appIdDraft.text)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { saveAll() }
+                }
 
-                SecureField(L10n.string("settings.api.appKey"), text: $appKeyDraft.text)
-                    .textFieldStyle(.roundedBorder)
-                    .focused($focusedField, equals: .appKey)
-                    .onSubmit { commitAppKey() }
+                credentialField(title: L10n.string("settings.api.appKey")) {
+                    HStack(spacing: 6) {
+                        Group {
+                            if isKeyRevealed {
+                                TextField(L10n.string("settings.api.appKey"), text: $appKeyDraft.text)
+                            } else {
+                                SecureField(L10n.string("settings.api.appKey"), text: $appKeyDraft.text)
+                            }
+                        }
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { saveAll() }
+
+                        Button {
+                            isKeyRevealed.toggle()
+                        } label: {
+                            Image(systemName: isKeyRevealed ? "eye.slash" : "eye")
+                                .font(.system(size: 12, weight: .semibold))
+                                .frame(width: 22, height: 22)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(L10n.string(isKeyRevealed ? "settings.api.hideKey" : "settings.api.showKey"))
+                        .accessibilityLabel(L10n.string(isKeyRevealed ? "settings.api.hideKey" : "settings.api.showKey"))
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    Button {
+                        saveAll()
+                    } label: {
+                        Text(L10n.string("settings.api.save"))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(!isDirty)
+
+                    Button {
+                        testConnection()
+                    } label: {
+                        Text(L10n.string("settings.api.test"))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(status == .testing)
+
+                    if status == .testing {
+                        ProgressView()
+                            .scaleEffect(0.55)
+                            .frame(width: 14, height: 14)
+                    }
+
+                    statusLabel
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(20)
@@ -38,35 +97,97 @@ struct APISettingsTab: View {
             appKeyDraft = CredentialDraft(committed: manager.youdaoAppKey)
         }
         .onDisappear {
-            commitAll()
+            testTask?.cancel()
         }
-        .onChange(of: focusedField) { _, newField in
-            // Commit whichever field just lost focus.
-            if newField != .appId {
-                commitAppId()
+        .onChange(of: appIdDraft.text) { _, _ in
+            resetTransientStatus()
+        }
+        .onChange(of: appKeyDraft.text) { _, _ in
+            resetTransientStatus()
+        }
+    }
+
+    private var isDirty: Bool {
+        appIdDraft.isDirty || appKeyDraft.isDirty
+    }
+
+    private func credentialField(title: String, @ViewBuilder field: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(.secondary)
+            field()
+        }
+    }
+
+    @ViewBuilder
+    private var statusLabel: some View {
+        switch status {
+        case .idle:
+            EmptyView()
+        case .saved:
+            statusText(L10n.string("settings.api.saved"), color: .secondary)
+        case .testing:
+            statusText(L10n.string("settings.api.testing"), color: .secondary)
+        case .success:
+            statusText(L10n.string("settings.api.testSuccess"), color: .green)
+        case let .failure(message):
+            statusText(L10n.format("settings.api.testFailed %@", message), color: .red)
+        }
+    }
+
+    private func statusText(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundColor(color)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func resetTransientStatus() {
+        switch status {
+        case .saved, .success, .failure:
+            status = .idle
+        case .idle, .testing:
+            break
+        }
+    }
+
+    private func saveAll() {
+        let appId = appIdDraft.commit()
+        let appKey = appKeyDraft.commit()
+        if let appId {
+            manager.youdaoAppId = appId
+        }
+        if let appKey {
+            manager.youdaoAppKey = appKey
+        }
+        if appId != nil || appKey != nil {
+            status = .saved
+        }
+    }
+
+    private func testConnection() {
+        saveAll()
+        guard !manager.youdaoAppId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !manager.youdaoAppKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            status = .failure(L10n.string("settings.api.credentialsRequired"))
+            return
+        }
+
+        testTask?.cancel()
+        status = .testing
+        testTask = Task {
+            do {
+                _ = try await manager.testYoudaoConnection()
+                guard !Task.isCancelled else { return }
+                status = .success
+            } catch {
+                guard !Task.isCancelled else { return }
+                let message = (error as? TranslationEngineError)?.userFacingMessage ?? error.localizedDescription
+                status = .failure(message)
             }
-            if newField != .appKey {
-                commitAppKey()
-            }
         }
-    }
-
-    // MARK: - Private
-
-    private func commitAppId() {
-        if let value = appIdDraft.commit() {
-            manager.youdaoAppId = value
-        }
-    }
-
-    private func commitAppKey() {
-        if let value = appKeyDraft.commit() {
-            manager.youdaoAppKey = value
-        }
-    }
-
-    private func commitAll() {
-        commitAppId()
-        commitAppKey()
     }
 }

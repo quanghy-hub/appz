@@ -58,14 +58,14 @@ extension ClipboardPanelView {
 
         guard !skipDelay else { return }
 
-        let deadline = Date().addingTimeInterval(0.4)
+        let deadline = Date().addingTimeInterval(UIConstants.Timing.buttonStateDeadline)
         while CGEventSource.buttonState(.hidSystemState, button: .left),
               Date() < deadline
         {
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
 
-        try? await Task.sleep(nanoseconds: 120_000_000)
+        try? await Task.sleep(nanoseconds: UIConstants.Timing.capturePrep)
     }
 
     func saveScreenToolOutput(_ output: ClipboardScreenToolOutput) {

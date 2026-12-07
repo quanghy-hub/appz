@@ -40,6 +40,7 @@ struct HotkeyToggleSettingRow: View {
                 ShortcutCaptureField(shortcutText: $text)
                     .frame(width: 140, height: 24)
                     .disabled(!isOn)
+                    .opacity(isOn ? 1.0 : 0.55)
 
                 Toggle("", isOn: $isOn)
                     .labelsHidden()
@@ -47,7 +48,6 @@ struct HotkeyToggleSettingRow: View {
                     .controlSize(.small)
             }
         }
-        .opacity(isOn ? 1.0 : 0.55)
     }
 }
 

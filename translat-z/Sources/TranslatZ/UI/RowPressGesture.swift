@@ -1,7 +1,7 @@
 import AppKit
 
 public struct RowPressGesture: Equatable, Sendable {
-    public static let slop: CGFloat = 3.0
+    public static let slop: CGFloat = UIConstants.Timing.dragThreshold
 
     public enum Action: Equatable, Sendable {
         case scheduleLongPress

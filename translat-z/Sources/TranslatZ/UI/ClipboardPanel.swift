@@ -32,7 +32,7 @@ public final class ClipboardPanel: AppzPopupPanel {
         self.pasteTargetProcessIdentifier = pasteTargetProcessIdentifier
 
         super.init(contentRect: contentRect, resizable: true, movableByWindowBackground: true)
-        minSize = NSSize(width: 360, height: 320)
+        minSize = NSSize(width: UIConstants.Panel.clipboardMinWidth, height: UIConstants.Panel.clipboardMinHeight)
 
         installContentView()
     }

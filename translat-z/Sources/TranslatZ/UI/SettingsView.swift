@@ -1,5 +1,4 @@
 import AppKit
-import AppzUI
 import SwiftUI
 
 struct SettingsView: View {
@@ -20,18 +19,16 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Tab Selector
+            // Native segmented picker: keyboard navigable with a real focus ring.
             HStack {
                 Spacer()
-                CustomSegmentedPicker(
-                    selection: $selectedTab,
-                    items: [
-                        L10n.string("settings.tab.translatz"),
-                        L10n.string("settings.tab.clipz"),
-                        L10n.string("settings.tab.api")
-                    ],
-                    icons: ["character.book.closed.fill", "doc.on.clipboard", "key"]
-                )
+                Picker(L10n.string("settings.tab.picker"), selection: $selectedTab) {
+                    Label(L10n.string("settings.tab.translatz"), systemImage: "character.book.closed.fill").tag(0)
+                    Label(L10n.string("settings.tab.clipz"), systemImage: "doc.on.clipboard").tag(1)
+                    Label(L10n.string("settings.tab.api"), systemImage: "key").tag(2)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
                 .accessibilityLabel(L10n.string("settings.tab.picker"))
                 Spacer()
             }

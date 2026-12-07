@@ -210,7 +210,7 @@ struct UIDebugCaptureView: View {
                 panel?.orderOut(nil)
             }
 
-            try? await Task.sleep(nanoseconds: 120_000_000)
+            try? await Task.sleep(nanoseconds: UIConstants.Timing.capturePrep)
             let capture = await source.captureContent()
 
             await MainActor.run {

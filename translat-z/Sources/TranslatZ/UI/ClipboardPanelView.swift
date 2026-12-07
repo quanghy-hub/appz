@@ -12,6 +12,7 @@ struct ClipboardPanelView: View {
 
     /// StateObject keeps the search text, filter and selection alive when SwiftUI re-creates this struct.
     @StateObject var state: ClipboardPanelState
+    @FocusState private var isSearchFocused: Bool
 
     init(
         store: ClipboardHistoryStore,
@@ -47,37 +48,88 @@ struct ClipboardPanelView: View {
             if filteredItems.isEmpty {
                 emptyState
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(filteredItems) { item in
-                            ClipboardHistoryRow(
-                                item: item,
-                                image: store.cachedThumbnail(for: item),
-                                fontSize: appSettings.clipzFontSize,
-                                selectionNumber: selectionLookup.selectionNumber(for: item),
-                                toggleSelectionAction: { toggleSelection(for: item) },
-                                pasteAction: { paste(item) },
-                                searchAction: { search(item) },
-                                moveAction: { move(item) },
-                                translateAction: { translate(item) },
-                                pinAction: { store.togglePin(item) },
-                                deleteAction: { delete(item) },
-                                ocrAction: { runOCR(for: item) },
-                                isOCRRunning: state.activeOCRItemID == item.id,
-                                previewAction: { preview(item) },
-                                asyncImageLoader: { await store.thumbnail(for: item) }
-                            )
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 2) {
+                            ForEach(filteredItems) { item in
+                                ClipboardHistoryRow(
+                                    item: item,
+                                    image: store.cachedThumbnail(for: item),
+                                    fontSize: appSettings.clipzFontSize,
+                                    selectionNumber: selectionLookup.selectionNumber(for: item),
+                                    isFocused: state.focusedItemID == item.id,
+                                    toggleSelectionAction: { toggleSelection(for: item) },
+                                    pasteAction: { paste(item) },
+                                    searchAction: { search(item) },
+                                    moveAction: { move(item) },
+                                    translateAction: { translate(item) },
+                                    pinAction: { store.togglePin(item) },
+                                    deleteAction: { delete(item) },
+                                    ocrAction: { runOCR(for: item) },
+                                    isOCRRunning: state.activeOCRItemID == item.id,
+                                    previewAction: { preview(item) },
+                                    asyncImageLoader: { await store.thumbnail(for: item) }
+                                )
+                                .id(item.id)
+                            }
+                        }
+                        .padding(.vertical, 5)
+                    }
+                    .background(ClipZScrollViewChrome())
+                    .onChange(of: state.focusedItemID) { _, focusedItemID in
+                        guard let focusedItemID else { return }
+                        withAnimation(.easeInOut(duration: 0.12)) {
+                            proxy.scrollTo(focusedItemID, anchor: .center)
                         }
                     }
-                    .padding(.vertical, 5)
                 }
-                .background(ClipZScrollViewChrome())
             }
 
             footer
         }
-        .frame(minWidth: 360, maxWidth: .infinity, minHeight: 320, maxHeight: .infinity)
-        .background(MacVisualEffectView().cornerRadius(12))
+        .frame(
+            minWidth: UIConstants.Panel.clipboardMinWidth,
+            maxWidth: .infinity,
+            minHeight: UIConstants.Panel.clipboardMinHeight,
+            maxHeight: .infinity
+        )
+        .background(MacVisualEffectView().cornerRadius(UIConstants.Layout.cornerRadius))
+        .background(PanelKeyMonitor(handler: handleKeyEvent))
+        .onAppear {
+            state.reconcileFocus(with: filteredItems)
+        }
+        .onChange(of: filteredItems.map(\.id)) { _, _ in
+            state.reconcileFocus(with: filteredItems)
+        }
+    }
+
+    private func handleKeyEvent(_ event: NSEvent) -> Bool {
+        let items = filteredItems
+        let isEditingSearch = isSearchFocused || panel?.firstResponder is NSTextView
+        guard let command = ClipboardPanelKeyboard.command(
+            keyCode: event.keyCode,
+            modifiers: event.modifierFlags,
+            isEditingSearch: isEditingSearch
+        ) else {
+            return false
+        }
+
+        switch command {
+        case let .moveFocus(offset):
+            isSearchFocused = false
+            state.moveFocus(by: offset, in: items)
+        case .pasteFocused:
+            guard let item = state.focusedItem(in: items) else { return false }
+            paste(item)
+        case let .toggleSelection(index):
+            state.toggleSelection(at: index, in: items)
+        case .focusSearch:
+            isSearchFocused = true
+        case .close:
+            isSearchFocused = false
+            panel?.orderOut(nil)
+        }
+        return true
     }
 
     private var header: some View {
@@ -86,6 +138,7 @@ struct ClipboardPanelView: View {
             activeFilter: Binding(get: { state.activeFilter }, set: { state.activeFilter = $0 }),
             activeScreenTool: state.activeScreenTool,
             selectedCount: selectedItems.count,
+            searchFocus: $isSearchFocused,
             runScreenTool: { runScreenTool($0) },
             pasteSelection: { pasteSelection() }
         )
@@ -97,12 +150,44 @@ struct ClipboardPanelView: View {
         }
     }
 
+    private var hasActiveFilters: Bool {
+        !state.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || state.activeFilter != nil
+    }
+
+    private var emptyStateMessage: String {
+        if !appSettings.enableClipboardHistory {
+            return L10n.string("clipz.empty.historyDisabled")
+        }
+        let hasSearch = !state.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if hasSearch, let filter = state.activeFilter {
+            return L10n.format("clipz.empty.noMatchesForFilter %@", filter.title)
+        }
+        if hasSearch {
+            return L10n.string("clipz.empty.noMatches")
+        }
+        if let filter = state.activeFilter {
+            return L10n.format("clipz.empty.noItemsForFilter %@", filter.title)
+        }
+        return L10n.string("clipz.empty.noItems")
+    }
+
     private var emptyState: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             Spacer()
-            Text(state.searchText.isEmpty ? L10n.string("clipz.empty.noItems") : L10n.string("clipz.empty.noMatches"))
+            Text(emptyStateMessage)
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+            if hasActiveFilters {
+                Button {
+                    state.searchText = ""
+                    state.activeFilter = nil
+                } label: {
+                    Text(L10n.string("clipz.empty.clearFilters"))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

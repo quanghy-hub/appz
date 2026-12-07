@@ -52,7 +52,16 @@ final class ClipboardPreviewPanel: AppzPopupPanel {
     init() {
         hostingView = NSHostingView(rootView: ClipboardPreviewPanelView(content: .text(""), closeAction: {}))
 
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 500, height: 320), resizable: true, movableByWindowBackground: true)
+        super.init(
+            contentRect: NSRect(
+                x: 0,
+                y: 0,
+                width: UIConstants.Panel.previewWidth,
+                height: UIConstants.Panel.previewHeight
+            ),
+            resizable: true,
+            movableByWindowBackground: true
+        )
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         minSize = NSSize(width: 360, height: 220)
         contentView = hostingView
@@ -111,6 +120,8 @@ struct ClipboardPreviewPanelView: View {
     let closeAction: () -> Void
 
     @MacroFreeState private var previewText: String
+    @MacroFreeState private var isCopied = false
+    @MacroFreeState private var copiedResetTask: Task<Void, Never>?
 
     init(content: ClipboardPreviewContent, closeAction: @escaping () -> Void) {
         self.content = content
@@ -128,18 +139,31 @@ struct ClipboardPreviewPanelView: View {
                 Spacer()
 
                 Button(action: copyContent) {
-                    Image(systemName: "doc.on.doc")
-                        .font(.system(size: 13, weight: .semibold))
+                    HStack(spacing: 4) {
+                        Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
+                            .font(.system(size: 13, weight: .semibold))
+                        if isCopied {
+                            Text(L10n.string("panel.target.copied"))
+                                .font(.system(size: 11, weight: .semibold))
+                        }
+                    }
+                    .frame(minWidth: 22, minHeight: 22)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .foregroundColor(isCopied ? .green : .primary)
                 .help(L10n.string("clipz.preview.copy"))
+                .accessibilityLabel(isCopied ? L10n.string("panel.target.copied") : L10n.string("clipz.preview.copy"))
 
                 Button(action: closeAction) {
                     Image(systemName: "xmark")
                         .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(L10n.string("clipz.footer.close"))
+                .accessibilityLabel(L10n.string("clipz.footer.close"))
             }
             .padding(.top, 8)
             .padding(.bottom, 4)
@@ -170,8 +194,11 @@ struct ClipboardPreviewPanelView: View {
                 .padding(.bottom, 10)
             }
         }
-        .background(MacVisualEffectView().cornerRadius(12))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .background(MacVisualEffectView().cornerRadius(UIConstants.Layout.cornerRadius))
+        .clipShape(RoundedRectangle(cornerRadius: UIConstants.Layout.cornerRadius))
+        .onDisappear {
+            copiedResetTask?.cancel()
+        }
     }
 
     func copyContent() {
@@ -184,7 +211,17 @@ struct ClipboardPreviewPanelView: View {
         case let .image(image, _):
             pasteboard.writeObjects([image])
         }
-        if !success {
+        if success {
+            isCopied = true
+            copiedResetTask?.cancel()
+            copiedResetTask = Task {
+                try? await Task.sleep(nanoseconds: UInt64(UIConstants.Timing.copiedReset * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    isCopied = false
+                }
+            }
+        } else {
             NSSound.beep()
         }
     }
@@ -195,7 +232,7 @@ struct BorderlessPreviewTextView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let textView = NSTextView()
-        textView.isEditable = true
+        textView.isEditable = false
         textView.isSelectable = true
         textView.isRichText = false
         textView.importsGraphics = false

@@ -5,6 +5,7 @@ struct ClipboardPanelHeader: View {
     @Binding var activeFilter: ClipboardPanelFilter?
     let activeScreenTool: ClipboardScreenTool?
     let selectedCount: Int
+    var searchFocus: FocusState<Bool>.Binding
     let runScreenTool: (ClipboardScreenTool) -> Void
     let pasteSelection: () -> Void
 
@@ -27,6 +28,7 @@ struct ClipboardPanelHeader: View {
                     TextField(L10n.string("clipz.search.placeholder"), text: $searchText)
                         .textFieldStyle(.plain)
                         .font(.system(size: 13))
+                        .focused(searchFocus)
                 }
                 .padding(.horizontal, 6)
                 .frame(height: 24)
