@@ -37,7 +37,7 @@ struct MenuContentView: View {
                         color: $settingsVM.cpuBarColor,
                         isDisabled: !settingsVM.showCPUBar
                     )
-                    .frame(width: RowMetrics.hitTarget, height: RowMetrics.hitTarget)
+                    .frame(width: RowMetrics.colorWellSize, height: RowMetrics.colorWellSize)
 
                     UsageBarPreview(
                         usage: systemVM.cpuUsage,
@@ -55,7 +55,7 @@ struct MenuContentView: View {
                         color: $settingsVM.ramBarColor,
                         isDisabled: !settingsVM.showRAMBar
                     )
-                    .frame(width: RowMetrics.hitTarget, height: RowMetrics.hitTarget)
+                    .frame(width: RowMetrics.colorWellSize, height: RowMetrics.colorWellSize)
 
                     UsageBarPreview(
                         usage: systemVM.ramUsage,
@@ -74,7 +74,7 @@ struct MenuContentView: View {
                             color: $settingsVM.batteryBarColor,
                             isDisabled: !settingsVM.showBatteryBar
                         )
-                        .frame(width: RowMetrics.hitTarget, height: RowMetrics.hitTarget)
+                        .frame(width: RowMetrics.colorWellSize, height: RowMetrics.colorWellSize)
 
                         UsageBarPreview(
                             usage: systemVM.batteryLevel,
@@ -240,16 +240,26 @@ private struct PopupContentHeightKey: PreferenceKey {
 
 // MARK: - Color well
 
+/// NSColorWell drawn as a small circle: the corner radius follows the current
+/// height, so the swatch stays round at any size instead of turning into a capsule.
+private final class RoundColorWell: NSColorWell {
+    override func layout() {
+        super.layout()
+        layer?.cornerRadius = bounds.height / 2
+    }
+}
+
 private struct CircularColorWell: NSViewRepresentable {
     @Binding var color: Color
     var isDisabled: Bool = false
 
     func makeNSView(context: Context) -> NSColorWell {
-        let colorWell = NSColorWell()
+        let colorWell = RoundColorWell()
         colorWell.colorWellStyle = .minimal
         colorWell.wantsLayer = true
-        colorWell.layer?.cornerRadius = 6
         colorWell.layer?.masksToBounds = true
+        colorWell.layer?.borderWidth = 1
+        colorWell.layer?.borderColor = NSColor.separatorColor.cgColor
         colorWell.color = NSColor(color)
         colorWell.target = context.coordinator
         colorWell.action = #selector(Coordinator.colorChanged(_:))
