@@ -8,7 +8,7 @@ import SwiftUI
 /// Every settings screen uses these values so the four tabs read as one product instead of
 /// four separate screens. Add a token here before hard-coding a number in a view.
 public enum AppzSettingsMetrics {
-    public static let sidebarMinWidth: CGFloat = 180
+    public static let sidebarMinWidth: CGFloat = 220
     public static let sidebarIdealWidth: CGFloat = 220
     public static let sidebarMaxWidth: CGFloat = 320
     public static let sidebarRowInset = EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8)
@@ -44,6 +44,7 @@ public struct AppzSettingsSplitLayout<Sidebar: View, Detail: View>: View {
     public var body: some View {
         HSplitView {
             sidebar
+                .layoutPriority(-1)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: AppzSettingsMetrics.sectionSpacing) {
