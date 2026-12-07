@@ -14,4 +14,16 @@ enum SpeedUnit: String, CaseIterable, Identifiable {
     var displayName: String {
         rawValue
     }
+
+    /// Short unit suffix appended to fixed-unit menu bar numbers.
+    /// Auto mode already embeds its own letter (B/K/M/G/T), so it stays empty there.
+    var menuBarSuffix: String {
+        switch self {
+        case .auto: ""
+        case .kb: "K"
+        case .mb: "M"
+        case .bytes: "B"
+        case .bits: "b"
+        }
+    }
 }

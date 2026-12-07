@@ -89,7 +89,30 @@ struct MonitorZApp: App {
         } label: {
             Image(nsImage: iconVM.currentIcon)
                 .tag("MenuBarIcon")
+                .accessibilityLabel(menuBarAccessibilityLabel)
+                .accessibilityHint("Opens the Monitor-Z menu")
         }
         .menuBarExtraStyle(.window)
+    }
+
+    /// VoiceOver summary of the template icon: speeds, CPU, RAM and battery when the hardware has one.
+    private var menuBarAccessibilityLabel: String {
+        let lines = systemVM.menuText.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let upload = lines.first ?? "0"
+        let download = lines.count > 1 ? lines[1] : "0"
+        let unitSuffix = settingsVM.speedUnit.menuBarSuffix
+
+        var parts = [
+            "Monitor-Z",
+            "upload \(upload)\(unitSuffix)",
+            "download \(download)\(unitSuffix)",
+            "CPU \(Int(systemVM.cpuUsage * 100)) percent",
+            "RAM \(Int(systemVM.ramUsage * 100)) percent"
+        ]
+        if systemVM.batteryHasBattery {
+            let charging = systemVM.batteryIsCharging ? " charging" : ""
+            parts.append("battery \(Int(systemVM.batteryLevel * 100)) percent\(charging)")
+        }
+        return parts.joined(separator: ", ")
     }
 }

@@ -15,31 +15,41 @@ struct AudioMixerSectionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center) {
-                Text("VOLUME MIXER")
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundStyle(.secondary)
-                    .tracking(1.5)
+            HStack(alignment: .center, spacing: 8) {
+                SectionHeader(title: "Volume Mixer")
+
+                if audioMixerVM.audioMixerItems.count > Self.maxVisibleRows {
+                    Text("\(audioMixerVM.audioMixerItems.count) apps")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("\(audioMixerVM.audioMixerItems.count) apps in the list")
+                }
 
                 Spacer()
+
+                if audioMixerVM.isAudioMixerRefreshing {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel("Scanning for playing apps")
+                }
 
                 Button {
                     audioMixerVM.refreshAudioMixer()
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.caption.weight(.semibold))
+                        .frame(width: RowMetrics.hitTarget, height: RowMetrics.hitTarget)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 .disabled(audioMixerVM.isAudioMixerRefreshing)
+                .help("Scan for playing apps")
+                .accessibilityLabel("Scan for playing apps")
             }
 
             if audioMixerVM.audioMixerItems.isEmpty {
-                Text(audioMixerVM.audioMixerStatus)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 8)
+                emptyState
             } else {
                 mixerRows
                     .padding(.horizontal, 12)
@@ -54,16 +64,42 @@ struct AudioMixerSectionView: View {
         // before they reach AppleScript.
         .onAppear {
             audioMixerVM.setBrowserAudioAvailable(permissionManager.isBrowserAudioAvailable)
+            audioMixerVM.refreshAudioMixer()
         }
         .onChange(of: permissionManager.isBrowserAudioAvailable) { _, available in
             audioMixerVM.setBrowserAudioAvailable(available)
         }
     }
 
+    /// Empty state: status text plus an explicit, labeled scan action (and progress while scanning).
+    private var emptyState: some View {
+        HStack(spacing: 8) {
+            if audioMixerVM.isAudioMixerRefreshing {
+                ProgressView()
+                    .controlSize(.small)
+            }
+
+            Text(audioMixerVM.audioMixerStatus)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button {
+                audioMixerVM.refreshAudioMixer()
+            } label: {
+                Label("Scan", systemImage: "arrow.clockwise")
+            }
+            .controlSize(.small)
+            .disabled(audioMixerVM.isAudioMixerRefreshing)
+            .accessibilityHint("Looks for apps that are currently playing audio")
+        }
+        .padding(.vertical, 8)
+    }
+
     /// Quá `maxVisibleRows` app thì cuộn trong khung cố định để popup không dài quá màn hình.
     @ViewBuilder
     private var mixerRows: some View {
-        let rows = VStack(spacing: AudioMixerRow.spacing) {
+        let rows = VStack(spacing: RowMetrics.rowSpacing) {
             ForEach(audioMixerVM.audioMixerItems) { item in
                 // Rows address their item by id so the volume track always reads the observed collection
                 // (passing the struct snapshot meant slider moves never re-rendered the row).
@@ -81,17 +117,17 @@ struct AudioMixerSectionView: View {
     }
 
     private static let maxVisibleRows = 5
-    private static let scrollHeight = CGFloat(maxVisibleRows) * (AudioMixerRow.height + AudioMixerRow.spacing)
-        - AudioMixerRow.spacing
+    private static let scrollHeight = CGFloat(maxVisibleRows) * (RowMetrics.rowHeight + RowMetrics.rowSpacing)
+        - RowMetrics.rowSpacing
 }
 
 private struct AudioMixerRow: View {
-    static let height: CGFloat = 28
-    static let spacing: CGFloat = 12
-
     @EnvironmentObject var audioMixerVM: AudioMixerViewModel
     @ObservedObject var permissionManager: PermissionManager = .shared
     let itemID: AudioMixerItem.ID
+
+    /// Last non-zero volume so the speaker button can restore it after a mute.
+    @State private var preMuteVolume: Double?
 
     var body: some View {
         if let item = liveItem {
@@ -106,55 +142,104 @@ private struct AudioMixerRow: View {
 
     private func row(for item: AudioMixerItem) -> some View {
         let canAdjust = canAdjustVolume(for: item)
-        return HStack(spacing: 8) {
-            AudioMixerAppIcon(processID: item.processID, bundleIdentifier: item.bundleIdentifier)
+        let disabledReason = canAdjust ? nil : disabledReason(for: item)
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                AudioMixerAppIcon(processID: item.processID, bundleIdentifier: item.bundleIdentifier)
 
-            Text(item.displayTitle)
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .frame(width: 120, alignment: .leading)
-                .help(item.displayTitle)
+                Text(item.displayTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .frame(width: RowMetrics.mixerTitleWidth, alignment: .leading)
+                    .help(item.displayTitle)
 
-            VolumeTrack(
-                value: Binding(
-                    get: { liveItem?.volume ?? item.volume },
-                    set: { audioMixerVM.setAudioVolume($0, for: itemID) }
-                ),
-                range: 0 ... item.maxVolume
-            )
-            .frame(height: 18)
-            .disabled(!canAdjust)
-            .help(volumeHelp(for: item))
+                VolumeTrack(
+                    value: Binding(
+                        get: { liveItem?.volume ?? item.volume },
+                        set: { audioMixerVM.setAudioVolume($0, for: itemID) }
+                    ),
+                    range: 0 ... item.maxVolume,
+                    label: "Volume for \(item.displayTitle)"
+                )
+                .help(volumeHelp(for: item))
 
-            Text("\(Self.volumePercent(item.volume))%")
-                .font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: 42, alignment: .trailing)
+                Text("\(mixerVolumePercent(item.volume))%")
+                    .font(.footnote.weight(.bold).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(width: 42, alignment: .trailing)
 
-            Button {
-                audioMixerVM.setAudioVolume(1, for: itemID, commitImmediately: true)
-            } label: {
-                Image(systemName: "arrow.counterclockwise")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.secondary.opacity(item.isDefaultVolume ? 0.35 : 1))
-                    .frame(width: 16, height: 18)
+                Button {
+                    audioMixerVM.setAudioVolume(1, for: itemID, commitImmediately: true)
+                } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.secondary.opacity(item.isDefaultVolume ? 0.35 : 1))
+                        .frame(width: RowMetrics.hitTarget, height: RowMetrics.hitTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(item.isDefaultVolume || !canAdjust)
+                .help("Reset to 100%")
+                .accessibilityLabel("Reset \(item.displayTitle) volume to 100 percent")
+
+                Button {
+                    toggleMute(for: item)
+                } label: {
+                    Image(systemName: isMuted(item) ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: RowMetrics.hitTarget, height: RowMetrics.hitTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!canAdjust)
+                .help(isMuted(item) ? "Unmute" : "Mute")
+                .accessibilityLabel(isMuted(item) ? "Unmute \(item.displayTitle)" : "Mute \(item.displayTitle)")
             }
-            .buttonStyle(.plain)
-            .disabled(item.isDefaultVolume || !canAdjust)
-            .help("Reset to 100%")
+            .frame(minHeight: RowMetrics.rowHeight)
+            .opacity(canAdjust ? 1 : 0.55)
+            .allowsHitTesting(canAdjust)
 
-            Image(systemName: item.volume <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                .font(.system(size: 13, weight: .semibold))
+            if let disabledReason {
+                HStack(spacing: 4) {
+                    Image(systemName: "lock.fill")
+                    Text(disabledReason)
+                }
+                .font(.caption)
                 .foregroundStyle(.secondary)
-                .frame(width: 16)
+                .padding(.leading, RowMetrics.appIconSize + 8)
+                .allowsHitTesting(false)
+            }
         }
-        .frame(height: Self.height)
+    }
+
+    private func isMuted(_ item: AudioMixerItem) -> Bool {
+        item.volume <= 0.001
+    }
+
+    private func toggleMute(for item: AudioMixerItem) {
+        if isMuted(item) {
+            audioMixerVM.setAudioVolume(preMuteVolume ?? 1, for: itemID, commitImmediately: true)
+        } else {
+            preMuteVolume = item.volume
+            audioMixerVM.setAudioVolume(0, for: itemID, commitImmediately: true)
+        }
     }
 
     private func canAdjustVolume(for item: AudioMixerItem) -> Bool {
         guard item.canSetVolume else { return false }
         return item.kind != .browserTab || permissionManager.isBrowserAudioAvailable
+    }
+
+    private func disabledReason(for item: AudioMixerItem) -> String {
+        if !item.canSetVolume {
+            return "This app does not expose a volume control."
+        }
+        if item.kind == .browserTab, !permissionManager.isBrowserAudioAvailable {
+            return "Apple Events permission is required for browser tabs."
+        }
+        return "Volume control unavailable."
     }
 
     private func volumeHelp(for item: AudioMixerItem) -> String {
@@ -163,57 +248,27 @@ private struct AudioMixerRow: View {
         }
         return "Volume for \(item.displayTitle)"
     }
-
-    /// G6: delegates to internal free function.
-    static func volumePercent(_ volume: Double) -> Int {
-        mixerVolumePercent(volume)
-    }
 }
 
+/// Native slider keeps keyboard adjustment, a focus ring and a full-size hit target for free.
 private struct VolumeTrack: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
+    let label: String
 
     var body: some View {
-        GeometryReader { proxy in
-            let width = max(proxy.size.width, 1)
-            let progress = normalizedProgress
-            let knobSize = 18.0
-
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color.secondary.opacity(0.18))
-                    .frame(height: 5)
-
-                Capsule()
-                    .fill(Color.blue)
-                    .frame(width: max(knobSize / 2, width * progress), height: 5)
-
-                Circle()
-                    .fill(Color(nsColor: .systemGray))
-                    .frame(width: knobSize, height: knobSize)
-                    .shadow(color: .black.opacity(0.18), radius: 1, x: 0, y: 1)
-                    .offset(x: min(max(0, width * progress - knobSize / 2), width - knobSize))
-            }
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { gesture in
-                        setValue(locationX: gesture.location.x, width: width)
-                    }
-            )
-        }
+        Slider(value: $value, in: range)
+            .tint(.blue)
+            .controlSize(.small)
+            .accessibilityLabel(label)
+            .accessibilityValue("\(mixerVolumePercent(normalizedValue)) percent")
+            .frame(minHeight: RowMetrics.hitTarget)
     }
 
-    private var normalizedProgress: Double {
+    private var normalizedValue: Double {
         let span = range.upperBound - range.lowerBound
         guard span > 0 else { return 0 }
-        return min(max((value - range.lowerBound) / span, 0), 1)
-    }
-
-    private func setValue(locationX: CGFloat, width: CGFloat) {
-        let progress = min(max(Double(locationX / width), 0), 1)
-        value = range.lowerBound + (range.upperBound - range.lowerBound) * progress
+        return (value - range.lowerBound) / span
     }
 }
 
@@ -235,11 +290,11 @@ private struct AudioMixerAppIcon: View {
                     .scaledToFit()
             } else {
                 Image(systemName: "app.fill")
-                    .font(.system(size: 18))
+                    .font(.body)
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(width: 28, height: 28)
+        .frame(width: RowMetrics.appIconSize, height: RowMetrics.appIconSize)
         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .task(id: cacheKey) {
             // Resolve the icon outside the render pass: no NSWorkspace / NSRunningApplication call in `body`.

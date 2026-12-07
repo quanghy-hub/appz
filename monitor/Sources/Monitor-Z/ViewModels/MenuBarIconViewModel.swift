@@ -117,6 +117,7 @@ final class MenuBarIconViewModel: ObservableObject {
             String(settingsVM.showCPUBar),
             String(settingsVM.showRAMBar),
             String(effectiveShowBattery),
+            settingsVM.speedUnit.rawValue,
             settingsVM.cpuBarColor.toHex(),
             settingsVM.ramBarColor.toHex(),
             settingsVM.batteryBarColor.toHex()
@@ -126,7 +127,7 @@ final class MenuBarIconViewModel: ObservableObject {
         lastIconSignature = signature
 
         currentIcon = iconGenerator(
-            systemVM.menuText,
+            menuBarDisplayText(systemVM.menuText),
             systemVM.cpuUsage,
             systemVM.ramUsage,
             systemVM.batteryLevel,
@@ -138,6 +139,18 @@ final class MenuBarIconViewModel: ObservableObject {
             NSColor(settingsVM.ramBarColor),
             NSColor(settingsVM.batteryBarColor)
         )
+    }
+
+    /// Upload gets an up arrow and download a down arrow; fixed unit modes keep their unit letter.
+    /// (`SpeedFormatter.format` stays unchanged because its exact output is covered by tests.)
+    private func menuBarDisplayText(_ text: String) -> String {
+        let arrows = ["↑", "↓"]
+        let suffix = settingsVM.speedUnit.menuBarSuffix
+        return text
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .enumerated()
+            .map { index, line in "\(arrows[min(index, arrows.count - 1)])\(line)\(suffix)" }
+            .joined(separator: "\n")
     }
 
     func cleanup() {

@@ -1,4 +1,5 @@
 import AppKit
+import AppzUI
 import SwiftUI
 
 // MARK: - Compact onboarding card
@@ -14,13 +15,14 @@ struct PermissionOnboardingView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
+                        .accessibilityHidden(true)
                     Text("Permission needed")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                     Spacer()
                     Button("Re-check") {
                         manager.recheck()
                     }
-                    .controlSize(.mini)
+                    .controlSize(.small)
                 }
 
                 ForEach(manager.missingRequired) { permission in
@@ -48,38 +50,46 @@ struct PermissionMatrixView: View {
     @ObservedObject var manager: PermissionManager
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Monitor-Z Permissions")
-                        .font(.system(size: 16, weight: .bold))
-                    Text("Preflight runs without prompting. Monitor-Z asks the system only when you press Request.")
-                        .font(.system(size: 11))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Monitor-Z Permissions")
+                            .font(.title3.weight(.bold))
+                        Text("Preflight runs without prompting. Monitor-Z asks the system only when you press Request.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    Button("Re-check") {
+                        manager.recheck()
+                    }
+                    .controlSize(.small)
+                }
+
+                ForEach(MonitorPermission.allCases) { permission in
+                    PermissionRow(manager: manager, permission: permission, compact: false)
+                }
+
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "info.circle")
                         .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Re-check") {
-                    manager.recheck()
-                }
-                .controlSize(.small)
-            }
-
-            ForEach(MonitorPermission.allCases) { permission in
-                PermissionRow(manager: manager, permission: permission, compact: false)
-            }
-
-            HStack(spacing: 6) {
-                Image(systemName: "info.circle")
+                        .accessibilityHidden(true)
+                    Text(
+                        "Apple Events uses NSAppleEventsUsageDescription; Core Audio taps use NSAudioCaptureUsageDescription. Both prompts land in System Settings → Privacy & Security."
+                    )
+                    .font(.caption)
                     .foregroundStyle(.secondary)
-                Text(
-                    "Apple Events uses NSAppleEventsUsageDescription; Core Audio taps use NSAudioCaptureUsageDescription. Both prompts land in System Settings → Privacy & Security."
-                )
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
             }
+            .padding(18)
         }
-        .padding(18)
-        .frame(width: 480)
+        .frame(
+            minWidth: AppzPanelMetrics.permissionWindowWidth,
+            minHeight: PermissionWindowMetrics.minContentHeight
+        )
     }
 }
 
@@ -100,35 +110,22 @@ private struct PermissionRow: View {
                 Image(systemName: permission.systemImage)
                     .foregroundStyle(status.isGranted ? Color.green : Color.orange)
                     .frame(width: 18)
+                    .accessibilityHidden(true)
 
                 Text(permission.title)
-                    .font(.system(size: compact ? 12 : 13, weight: .semibold))
+                    .font(compact ? .subheadline.weight(.semibold) : .callout.weight(.semibold))
 
-                if permission.isRequired {
-                    Text("Required")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.orange)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(Capsule().fill(Color.orange.opacity(0.15)))
-                } else {
-                    Text("Optional")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(Capsule().fill(Color.secondary.opacity(0.12)))
+                if !compact {
+                    PermissionKindBadge(isRequired: permission.isRequired)
                 }
 
                 Spacer()
 
-                Text(status.displayName)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(status.isGranted ? Color.green : Color.secondary)
+                PermissionStatusBadge(status: status)
             }
 
             Text(permission.explanation)
-                .font(.system(size: compact ? 10 : 11))
+                .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -148,7 +145,7 @@ private struct PermissionRow: View {
 
                     if !permission.canRequestFromApp {
                         Text("macOS asks automatically on first use.")
-                            .font(.system(size: 10))
+                            .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -163,6 +160,48 @@ private struct PermissionRow: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .stroke(status.isGranted ? Color.green.opacity(0.25) : Color.orange.opacity(0.20), lineWidth: 1)
         )
+    }
+}
+
+/// Required / Optional pill.
+private struct PermissionKindBadge: View {
+    let isRequired: Bool
+
+    var body: some View {
+        let tint = isRequired ? Color.orange : Color.secondary
+        Text(isRequired ? "Required" : "Optional")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(Capsule().fill(tint.opacity(0.15)))
+    }
+}
+
+/// Single status badge: icon + text, always at full contrast (never `.secondary`).
+private struct PermissionStatusBadge: View {
+    let status: MonitorPermissionStatus
+
+    private var tint: Color {
+        status.isGranted ? .green : .orange
+    }
+
+    private var systemImage: String {
+        status.isGranted ? "checkmark.circle.fill" : "exclamationmark.circle.fill"
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: systemImage)
+                .accessibilityHidden(true)
+            Text(status.displayName)
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(tint)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(Capsule().fill(tint.opacity(0.12)))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -181,8 +220,7 @@ struct BrowserAudioPermissionNotice: View {
                 systemImage: MonitorPermission.appleEvents.systemImage,
                 status: manager.status(for: .appleEvents),
                 onRequest: { manager.request(.appleEvents) },
-                onOpenSettings: { manager.openSettings(for: .appleEvents) },
-                onRecheck: { manager.recheck() }
+                onOpenSettings: { manager.openSettings(for: .appleEvents) }
             )
         }
     }
@@ -201,8 +239,7 @@ struct ProcessAudioPermissionNotice: View {
                 systemImage: MonitorPermission.audioCapture.systemImage,
                 status: manager.status(for: .audioCapture),
                 onRequest: nil,
-                onOpenSettings: { manager.openSettings(for: .audioCapture) },
-                onRecheck: { manager.recheck() }
+                onOpenSettings: { manager.openSettings(for: .audioCapture) }
             )
         }
     }
@@ -215,35 +252,31 @@ private struct PermissionNotice: View {
     let status: MonitorPermissionStatus
     let onRequest: (() -> Void)?
     let onOpenSettings: () -> Void
-    let onRecheck: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: systemImage)
                     .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
                 Text(title)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                 Spacer()
-                Text(status.displayName)
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
+                PermissionStatusBadge(status: status)
             }
 
             Text(message)
-                .font(.system(size: 10))
+                .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 8) {
                 if let onRequest {
                     Button("Request Access", action: onRequest)
-                        .controlSize(.mini)
+                        .controlSize(.small)
                 }
                 Button("Open System Settings", action: onOpenSettings)
-                    .controlSize(.mini)
-                Button("Re-check", action: onRecheck)
-                    .controlSize(.mini)
+                    .controlSize(.small)
             }
         }
         .padding(8)
@@ -260,6 +293,10 @@ private struct PermissionNotice: View {
 
 // MARK: - Standalone Permissions window
 
+private enum PermissionWindowMetrics {
+    static let minContentHeight: CGFloat = 360
+}
+
 @MainActor
 final class PermissionOnboardingWindowController: NSWindowController, NSWindowDelegate {
     private static var activeControllers: [ObjectIdentifier: PermissionOnboardingWindowController] = [:]
@@ -270,8 +307,13 @@ final class PermissionOnboardingWindowController: NSWindowController, NSWindowDe
 
         let hostingController = NSHostingController(rootView: PermissionMatrixView(manager: manager))
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 520),
-            styleMask: [.titled, .closable],
+            contentRect: NSRect(
+                x: 0,
+                y: 0,
+                width: AppzPanelMetrics.permissionWindowWidth,
+                height: AppzPanelMetrics.permissionWindowHeight
+            ),
+            styleMask: [.titled, .closable, .resizable],
             backing: .buffered,
             defer: false
         )
@@ -279,6 +321,10 @@ final class PermissionOnboardingWindowController: NSWindowController, NSWindowDe
         window.isReleasedWhenClosed = false
         window.level = .floating
         window.contentViewController = hostingController
+        window.contentMinSize = NSSize(
+            width: AppzPanelMetrics.permissionWindowWidth,
+            height: PermissionWindowMetrics.minContentHeight
+        )
         window.center()
 
         super.init(window: window)

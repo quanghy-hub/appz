@@ -1,3 +1,4 @@
+import AppKit
 import AppzHub
 import AppzPermissions
 import AppzUI
@@ -8,187 +9,183 @@ struct MenuContentView: View {
     @EnvironmentObject var systemVM: SystemMonitorViewModel
     @ObservedObject var permissionManager: PermissionManager = .shared
 
+    /// Measured height of the popup content; the ScrollView is clamped to what fits on screen.
+    @State private var contentHeight: CGFloat = .greatestFiniteMagnitude
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // MARK: - Permission Onboarding (required permissions only; preflight, no prompt)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                // MARK: - Permission Onboarding (required permissions only; preflight, no prompt)
 
-            PermissionOnboardingView(manager: permissionManager)
+                PermissionOnboardingView(manager: permissionManager)
 
-            if !permissionManager.missingRequired.isEmpty {
-                Divider()
-            }
-
-            // MARK: - System Monitor
-
-            SectionHeader(title: "System Monitor")
-
-            // CPU Row
-            HStack(spacing: 8) {
-                Toggle("CPU", isOn: $settingsVM.showCPUBar)
-                    .toggleStyle(.checkbox)
-                    .frame(width: 52, alignment: .leading)
-
-                CircularColorWell(
-                    color: $settingsVM.cpuBarColor,
-                    isDisabled: !settingsVM.showCPUBar
-                )
-                .frame(width: 16, height: 16)
-
-                UsageBarPreview(
-                    usage: systemVM.cpuUsage,
-                    color: settingsVM.cpuBarColor
-                )
-            }
-
-            // RAM Row
-            HStack(spacing: 8) {
-                Toggle("RAM", isOn: $settingsVM.showRAMBar)
-                    .toggleStyle(.checkbox)
-                    .frame(width: 52, alignment: .leading)
-
-                CircularColorWell(
-                    color: $settingsVM.ramBarColor,
-                    isDisabled: !settingsVM.showRAMBar
-                )
-                .frame(width: 16, height: 16)
-
-                UsageBarPreview(
-                    usage: systemVM.ramUsage,
-                    color: settingsVM.ramBarColor
-                )
-            }
-
-            // Battery Row
-            HStack(spacing: 8) {
-                Toggle("BAT", isOn: $settingsVM.showBatteryBar)
-                    .toggleStyle(.checkbox)
-                    .frame(width: 52, alignment: .leading)
-
-                CircularColorWell(
-                    color: $settingsVM.batteryBarColor,
-                    isDisabled: !settingsVM.showBatteryBar
-                )
-                .frame(width: 16, height: 16)
-
-                UsageBarPreview(
-                    usage: systemVM.batteryLevel,
-                    color: settingsVM.batteryBarColor,
-                    useThresholdColoring: false,
-                    suffix: systemVM.batteryIsCharging ? " ⚡" : ""
-                )
-            }
-
-            Divider()
-
-            AudioMixerSectionView()
-            BrowserAudioPermissionNotice(manager: permissionManager)
-            ProcessAudioPermissionNotice(manager: permissionManager)
-
-            Divider()
-
-            MusicBlockerSectionView()
-
-            Divider()
-
-            // MARK: - Update Interval
-
-            SectionHeader(title: "Update Interval")
-
-            HStack(spacing: 4) {
-                ForEach(NetSpeedUpdateInterval.allCases) { interval in
-                    Toggle(
-                        interval.displayName,
-                        isOn: Binding(
-                            get: { settingsVM.netSpeedUpdateInterval == interval },
-                            set: {
-                                if $0 {
-                                    settingsVM.netSpeedUpdateInterval = interval
-                                }
-                            }
-                        )
-                    )
-                    .toggleStyle(.button)
-                    .controlSize(.small)
+                if !permissionManager.missingRequired.isEmpty {
+                    Divider()
                 }
-            }
 
-            Divider()
+                // MARK: - System Monitor
 
-            // MARK: - Speed Unit
+                SectionHeader(title: "System Monitor")
 
-            SectionHeader(title: "Speed Unit")
-
-            HStack(spacing: 4) {
-                ForEach(SpeedUnit.allCases) { unit in
-                    Toggle(
-                        unit.rawValue,
-                        isOn: Binding(
-                            get: { settingsVM.speedUnit == unit },
-                            set: {
-                                if $0 {
-                                    settingsVM.speedUnit = unit
-                                }
-                            }
-                        )
-                    )
-                    .toggleStyle(.button)
-                    .controlSize(.small)
-                }
-            }
-
-            Divider()
-
-            // MARK: - About
-
-            AppzAboutCard(
-                metadata: AppMetadata.current(),
-                owner: "quanghy-hub",
-                repo: "appz",
-                tagPrefix: "monitor-",
-                style: .plain
-            )
-
-            Divider()
-
-            // MARK: - Actions
-
-            VStack(alignment: .leading, spacing: 2) {
+                // CPU Row
                 HStack(spacing: 8) {
-                    Toggle("Start at Login", isOn: $settingsVM.autoLaunchEnabled)
+                    Toggle("CPU", isOn: $settingsVM.showCPUBar)
                         .toggleStyle(.checkbox)
-                        .fixedSize()
-                        .onChange(of: settingsVM.autoLaunchEnabled, initial: false) { oldState, newState in
-                            logger.info("Toggle::StartAtLogin: oldState：\(oldState), newState: \(newState)")
-                        }
+                        .frame(width: RowMetrics.toggleLabelWidth, alignment: .leading)
 
-                    Spacer()
+                    CircularColorWell(
+                        color: $settingsVM.cpuBarColor,
+                        isDisabled: !settingsVM.showCPUBar
+                    )
+                    .frame(width: RowMetrics.hitTarget, height: RowMetrics.hitTarget)
 
-                    Button("Permissions") {
-                        PermissionOnboardingWindowController.show(manager: permissionManager)
-                    }
-                    .controlSize(.small)
-
-                    Button("Activity Monitor") {
-                        onClickOpenActivityMonitor()
-                    }
-                    .controlSize(.small)
-
-                    Button("Quit") {
-                        NSApplication.shared.terminate(nil)
-                    }
-                    .controlSize(.small)
+                    UsageBarPreview(
+                        usage: systemVM.cpuUsage,
+                        color: settingsVM.cpuBarColor
+                    )
                 }
-                // G1: show error caption when start-at-login toggle fails
-                if let errorMsg = settingsVM.autoLaunchError {
-                    Text(errorMsg)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .fixedSize(horizontal: false, vertical: true)
+
+                // RAM Row
+                HStack(spacing: 8) {
+                    Toggle("RAM", isOn: $settingsVM.showRAMBar)
+                        .toggleStyle(.checkbox)
+                        .frame(width: RowMetrics.toggleLabelWidth, alignment: .leading)
+
+                    CircularColorWell(
+                        color: $settingsVM.ramBarColor,
+                        isDisabled: !settingsVM.showRAMBar
+                    )
+                    .frame(width: RowMetrics.hitTarget, height: RowMetrics.hitTarget)
+
+                    UsageBarPreview(
+                        usage: systemVM.ramUsage,
+                        color: settingsVM.ramBarColor
+                    )
+                }
+
+                // Battery Row (desktop Macs without a battery hide the toggle and color well)
+                if systemVM.batteryHasBattery {
+                    HStack(spacing: 8) {
+                        Toggle("BAT", isOn: $settingsVM.showBatteryBar)
+                            .toggleStyle(.checkbox)
+                            .frame(width: RowMetrics.toggleLabelWidth, alignment: .leading)
+
+                        CircularColorWell(
+                            color: $settingsVM.batteryBarColor,
+                            isDisabled: !settingsVM.showBatteryBar
+                        )
+                        .frame(width: RowMetrics.hitTarget, height: RowMetrics.hitTarget)
+
+                        UsageBarPreview(
+                            usage: systemVM.batteryLevel,
+                            color: settingsVM.batteryBarColor,
+                            useThresholdColoring: false,
+                            suffix: systemVM.batteryIsCharging ? " ⚡" : ""
+                        )
+                    }
+                }
+
+                Divider()
+
+                AudioMixerSectionView()
+                BrowserAudioPermissionNotice(manager: permissionManager)
+                ProcessAudioPermissionNotice(manager: permissionManager)
+
+                Divider()
+
+                MusicBlockerSectionView()
+
+                Divider()
+
+                // MARK: - Update Interval
+
+                SectionHeader(title: "Update Interval")
+
+                Picker("Update Interval", selection: $settingsVM.netSpeedUpdateInterval) {
+                    ForEach(NetSpeedUpdateInterval.allCases) { interval in
+                        Text(interval.displayName).tag(interval)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+
+                Divider()
+
+                // MARK: - Speed Unit
+
+                SectionHeader(title: "Speed Unit")
+
+                Picker("Speed Unit", selection: $settingsVM.speedUnit) {
+                    ForEach(SpeedUnit.allCases) { unit in
+                        Text(unit.displayName).tag(unit)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+
+                Divider()
+
+                // MARK: - About
+
+                AppzAboutCard(
+                    metadata: AppMetadata.current(),
+                    owner: "quanghy-hub",
+                    repo: "appz",
+                    tagPrefix: "monitor-",
+                    style: .plain
+                )
+
+                Divider()
+
+                // MARK: - Actions
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Toggle("Start at Login", isOn: $settingsVM.autoLaunchEnabled)
+                            .toggleStyle(.checkbox)
+                            .fixedSize()
+                            .onChange(of: settingsVM.autoLaunchEnabled, initial: false) { oldState, newState in
+                                logger.info("Toggle::StartAtLogin: oldState：\(oldState), newState: \(newState)")
+                            }
+
+                        Spacer()
+
+                        Button("Permissions") {
+                            PermissionOnboardingWindowController.show(manager: permissionManager)
+                        }
+                        .controlSize(.small)
+
+                        Button("Activity Monitor") {
+                            onClickOpenActivityMonitor()
+                        }
+                        .controlSize(.small)
+
+                        Button("Quit") {
+                            NSApplication.shared.terminate(nil)
+                        }
+                        .controlSize(.small)
+                    }
+                    // G1: show error caption when start-at-login toggle fails
+                    if let errorMsg = settingsVM.autoLaunchError {
+                        Text(errorMsg)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
+            .padding(14)
+            .background(
+                GeometryReader { proxy in
+                    Color.clear.preference(key: PopupContentHeightKey.self, value: proxy.size.height)
+                }
+            )
         }
-        .padding(14)
         .frame(width: AppzPanelMetrics.standardPopupWidth)
+        .frame(height: min(max(contentHeight, 1), maxPopupHeight))
+        .onPreferenceChange(PopupContentHeightKey.self) { height in
+            contentHeight = height
+        }
         .onAppear {
             // G8: MenuBarExtra windows are not in the regular activation chain;
             // activate() is required so NSTextField / NSAlert receive key events.
@@ -199,6 +196,12 @@ struct MenuContentView: View {
                 permissionManager.startMonitoring(interval: 0.8)
             }
         }
+    }
+
+    /// Cap the popup to the usable part of the current screen so the menu never runs off-screen.
+    private var maxPopupHeight: CGFloat {
+        let visibleHeight = NSScreen.main?.visibleFrame.height ?? 900
+        return max(240, visibleHeight - 100)
     }
 
     private func onClickOpenActivityMonitor() {
@@ -225,6 +228,18 @@ struct MenuContentView: View {
     }
 }
 
+// MARK: - Popup sizing
+
+private struct PopupContentHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+// MARK: - Color well
+
 private struct CircularColorWell: NSViewRepresentable {
     @Binding var color: Color
     var isDisabled: Bool = false
@@ -232,19 +247,12 @@ private struct CircularColorWell: NSViewRepresentable {
     func makeNSView(context: Context) -> NSColorWell {
         let colorWell = NSColorWell()
         colorWell.colorWellStyle = .minimal
-        colorWell.translatesAutoresizingMaskIntoConstraints = false
         colorWell.wantsLayer = true
-        colorWell.layer?.cornerRadius = 8
+        colorWell.layer?.cornerRadius = 6
         colorWell.layer?.masksToBounds = true
         colorWell.color = NSColor(color)
         colorWell.target = context.coordinator
         colorWell.action = #selector(Coordinator.colorChanged(_:))
-
-        NSLayoutConstraint.activate([
-            colorWell.widthAnchor.constraint(equalToConstant: 16),
-            colorWell.heightAnchor.constraint(equalToConstant: 16)
-        ])
-
         return colorWell
     }
 

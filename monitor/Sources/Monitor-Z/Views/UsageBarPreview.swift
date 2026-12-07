@@ -46,7 +46,7 @@ struct UsageBarPreview: View {
             .frame(minWidth: 60)
 
             Text("\(usageDisplayPercent(usage))%\(suffix)")
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .font(.caption2.weight(.medium).monospaced())
                 .frame(width: suffix.isEmpty ? 34 : 48, alignment: .trailing)
         }
     }

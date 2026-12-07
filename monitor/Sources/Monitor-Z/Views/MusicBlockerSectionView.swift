@@ -52,7 +52,7 @@ struct MusicBlockerSectionView: View {
                 }
             }
         }
-        .font(.system(size: 11, design: .rounded))
+        .font(.subheadline)
         .alert("Enable Music Blocker?", isPresented: $isConfirmingEnable) {
             Button("Enable") {
                 musicBlockerVM.isEnabled = true
