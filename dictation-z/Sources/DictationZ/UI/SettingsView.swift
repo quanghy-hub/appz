@@ -7,17 +7,25 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var preferences: DictationPreferences
-    @State private var geminiKey = KeychainStore.read(KeychainStore.account(for: .gemini)) ?? ""
-    @State private var groqKey = KeychainStore.read(KeychainStore.account(for: .groq)) ?? ""
-    @State private var vocabularyText = ""
-    @State private var savedNotice: String?
-    @State private var accessibilityGranted = AppzShortcutMonitor.accessibilityGranted()
-    @State private var microphoneAccess = AudioRecorder.microphoneAuthorization()
-    @State private var speechAccess = PermissionGate.speechAccess()
-    @State private var launchAtLogin = LaunchAtLoginManager.isAppServiceEnabled
-    @State private var launchError: String?
 
-    private let gate = PermissionGate()
+    @State private var geminiKey = ""
+    @State private var groqKey = ""
+    /// Key đang thật sự nằm trong Keychain: dùng để biết field đã đổi hay chưa (Lưu chỉ bật khi có thay đổi).
+    @State var storedKeys: [EngineKind: String] = [:]
+    @State var vocabularyText = ""
+    /// Tổ hợp user vừa ghi, kể cả tổ hợp sai: giữ lại để hiện cảnh báo thay vì nuốt mất.
+    @State private var shortcutDraft: AppzShortcut?
+    @State private var keyNotice: SettingsNotice?
+    @State var vocabularyNotice: SettingsNotice?
+    @State private var pendingDeleteKey: EngineKind?
+    // Không `private`: card Khởi động và card Quyền nằm ở SettingsSections.swift.
+    @State var accessibilityGranted = AppzShortcutMonitor.accessibilityGranted()
+    @State var microphoneAccess = AudioRecorder.microphoneAuthorization()
+    @State var speechAccess = PermissionGate.speechAccess()
+    @State var launchAtLogin = LaunchAtLoginManager.isAppServiceEnabled
+    @State var launchError: String?
+
+    let gate = PermissionGate()
 
     var body: some View {
         ScrollView {
@@ -32,10 +40,13 @@ struct SettingsView: View {
                 appInfoSection
             }
             .padding(18)
+            // Cửa sổ quyết định kích thước (resizable, xem SettingsWindowController): nội dung chỉ giãn theo.
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(width: 560, height: 640)
         .onAppear {
+            loadKeys()
             vocabularyText = preferences.vocabulary.joined(separator: "\n")
+            shortcutDraft = preferences.hotkey
             refreshPermissions()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -43,22 +54,26 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - Phím tắt
+
     private var triggerSection: some View {
         AppzSettingsCard(title: "Phím tắt", icon: "keyboard") {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("Phím").font(.system(size: 12))
                     Spacer()
-                    AppzShortcutRecorderField(shortcut: $preferences.hotkey)
+                    AppzShortcutRecorderField(shortcut: shortcutBinding)
                 }
 
-                Picker("", selection: $preferences.triggerMode) {
+                Picker("Cách kích hoạt phím tắt", selection: $preferences.triggerMode) {
                     ForEach(TriggerMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
                     }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .accessibilityLabel("Cách kích hoạt")
+                .accessibilityValue(preferences.triggerMode.displayName)
 
                 Text(preferences.triggerMode.detail)
                     .font(.system(size: 11))
@@ -68,61 +83,38 @@ struct SettingsView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
 
-                if let shortcut = preferences.hotkey, !shortcut.isValidGlobalHotKey {
-                    Text("Tổ hợp thiếu phím bổ trợ nên macOS không đăng ký được. Thêm Cmd/Option/Control/Shift.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.orange)
+                if let invalidShortcut {
+                    Label(
+                        "Tổ hợp \(invalidShortcut.displayString) thiếu phím bổ trợ nên macOS không đăng ký được. "
+                            + "Thêm Cmd/Option/Control/Shift.",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .font(.system(size: 11))
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
     }
 
-    private var engineSection: some View {
-        AppzSettingsCard(title: "Thứ tự engine", icon: "arrow.up.arrow.down") {
-            VStack(spacing: 8) {
-                ForEach(Array(preferences.engineOrder.enumerated()), id: \.element) { index, kind in
-                    HStack(spacing: 10) {
-                        Text("\(index + 1)")
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 16)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(kind.displayName).font(.system(size: 13, weight: .medium))
-                                if kind.requiresAPIKey {
-                                    Circle()
-                                        .fill(KeychainStore.hasKey(kind) ? Color.green : Color.orange)
-                                        .frame(width: 6, height: 6)
-                                }
-                            }
-                            Text(kind.detail)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button { preferences.move(kind, by: -1) } label: { Image(systemName: "chevron.up") }
-                            .buttonStyle(.borderless)
-                            .disabled(index == 0)
-                        Button { preferences.move(kind, by: 1) } label: { Image(systemName: "chevron.down") }
-                            .buttonStyle(.borderless)
-                            .disabled(index == preferences.engineOrder.count - 1)
-                    }
-                    .padding(.vertical, 4)
-                    .padding(.horizontal, 8)
-                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
-                }
-
-                HStack {
-                    Toggle("Tự chuyển engine khi lỗi hoặc quá tải", isOn: $preferences.autoFallback)
-                        .toggleStyle(.checkbox)
-                    Spacer()
-                    Button("Mặc định") { preferences.resetOrder() }
-                        .controlSize(.small)
-                }
-                .padding(.top, 4)
-            }
-        }
+    /// Recorder ghi vào bản nháp trước: tổ hợp sai được giữ lại để hiện cảnh báo
+    /// (ghi thẳng vào `preferences` sẽ bị đổi thành `nil` và tắt luôn phím tắt đang dùng).
+    private var shortcutBinding: Binding<AppzShortcut?> {
+        Binding(get: { shortcutDraft ?? preferences.hotkey }, set: apply)
     }
+
+    private var invalidShortcut: AppzShortcut? {
+        guard let shortcutDraft, !shortcutDraft.isValidGlobalHotKey else { return nil }
+        return shortcutDraft
+    }
+
+    private func apply(_ shortcut: AppzShortcut?) {
+        shortcutDraft = shortcut
+        guard shortcut == nil || shortcut?.isValidGlobalHotKey == true else { return }
+        preferences.hotkey = shortcut
+    }
+
+    // MARK: - API key
 
     private var keySection: some View {
         AppzSettingsCard(title: "API key (lưu trong Keychain)", icon: "key") {
@@ -132,57 +124,111 @@ struct SettingsView: View {
                 Text("Cả hai đều có free tier. Gemini free có thể bị Google dùng dữ liệu để cải thiện sản phẩm.")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-                if let savedNotice {
-                    Text(savedNotice).font(.system(size: 11)).foregroundStyle(.green)
-                }
+                SettingsNoticeArea(notice: $keyNotice)
             }
+        }
+        .confirmationDialog(
+            deleteKeyTitle,
+            isPresented: Binding(
+                get: { pendingDeleteKey != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        pendingDeleteKey = nil
+                    }
+                }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingDeleteKey
+        ) { _ in
+            Button("Xoá key", role: .destructive) { deletePendingKey() }
+            Button("Giữ lại", role: .cancel) { pendingDeleteKey = nil }
+        } message: { kind in
+            Text("Key \(Self.title(for: kind)) sẽ bị xoá khỏi Keychain. Engine cần key này sẽ không chạy được nữa.")
         }
     }
 
+    private var deleteKeyTitle: String {
+        guard let pendingDeleteKey else { return "Xoá API key?" }
+        return "Xoá key \(Self.title(for: pendingDeleteKey))?"
+    }
+
+    /// Một dòng key: Lưu (chỉ bật khi field khác Keychain) tách hẳn khỏi Xoá (có xác nhận).
     private func keyRow(title: String, text: Binding<String>, kind: EngineKind) -> some View {
-        HStack(spacing: 8) {
+        let stored = storedKeys[kind] ?? ""
+        let trimmed = text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return HStack(spacing: 8) {
             Text(title).frame(width: 56, alignment: .leading).font(.system(size: 12))
             SecureField("dán key vào đây", text: text)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(size: 12, design: .monospaced))
-            Button("Lưu") {
-                let trimmed = text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
-                if trimmed.isEmpty {
-                    let removed = KeychainStore.delete(KeychainStore.account(for: kind))
-                    savedNotice = removed ? "Đã xoá key \(title)" : "Không xoá được key \(title)"
-                } else {
-                    let saved = KeychainStore.save(trimmed, for: KeychainStore.account(for: kind))
-                    savedNotice = saved ? "Đã lưu key \(title)" : "Không lưu được key \(title) — thử lại"
-                }
-            }
-            .controlSize(.small)
+                .accessibilityLabel("API key \(title)")
+            Button("Lưu") { saveKey(text: text, title: title, kind: kind) }
+                .controlSize(.small)
+                .disabled(trimmed.isEmpty || trimmed == stored)
+                .help(trimmed == stored ? "Key chưa thay đổi" : "Lưu key \(title) vào Keychain")
+                .accessibilityLabel("Lưu API key \(title)")
+            Button("Xoá") { pendingDeleteKey = kind }
+                .controlSize(.small)
+                .disabled(stored.isEmpty)
+                .help(stored.isEmpty ? "Chưa có key \(title) để xoá" : "Xoá key \(title) khỏi Keychain")
+                .accessibilityLabel("Xoá API key \(title)")
         }
     }
 
-    private var vocabularySection: some View {
-        AppzSettingsCard(title: "Thuật ngữ tiếng Anh", icon: "textformat") {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Mỗi dòng một từ. Gemini dùng làm custom vocabulary, Groq dùng làm prompt.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                TextEditor(text: $vocabularyText)
-                    .font(.system(size: 12, design: .monospaced))
-                    .frame(height: 110)
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
-                HStack {
-                    Spacer()
-                    Button("Lưu thuật ngữ") {
-                        preferences.vocabulary = vocabularyText
-                            .split(whereSeparator: \.isNewline)
-                            .map { $0.trimmingCharacters(in: .whitespaces) }
-                            .filter { !$0.isEmpty }
-                        savedNotice = "Đã lưu \(preferences.vocabulary.count) thuật ngữ"
-                    }
-                    .controlSize(.small)
-                }
-            }
+    /// Chỉ lưu key mới; field rỗng không bao giờ xoá key đã có.
+    private func saveKey(text: Binding<String>, title: String, kind: EngineKind) {
+        let trimmed = text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        guard KeychainStore.save(trimmed, for: KeychainStore.account(for: kind)) else {
+            keyNotice = SettingsNotice("Không lưu được key \(title) — thử lại", style: .failure)
+            return
+        }
+        storedKeys[kind] = trimmed
+        text.wrappedValue = trimmed
+        keyNotice = SettingsNotice("Đã lưu key \(title)")
+    }
+
+    /// Xoá key đã được user xác nhận trong hộp thoại.
+    private func deletePendingKey() {
+        guard let kind = pendingDeleteKey else { return }
+        pendingDeleteKey = nil
+        let title = Self.title(for: kind)
+        guard KeychainStore.delete(KeychainStore.account(for: kind)) else {
+            keyNotice = SettingsNotice("Không xoá được key \(title)", style: .failure)
+            return
+        }
+        storedKeys[kind] = ""
+        clearKeyField(for: kind)
+        keyNotice = SettingsNotice("Đã xoá key \(title)")
+    }
+
+    private func clearKeyField(for kind: EngineKind) {
+        switch kind {
+        case .gemini: geminiKey = ""
+        case .groq: groqKey = ""
+        case .apple: break
         }
     }
+
+    private func loadKeys() {
+        var keys = storedKeys
+        for kind in EngineKind.allCases where kind.requiresAPIKey {
+            keys[kind] = KeychainStore.read(KeychainStore.account(for: kind)) ?? ""
+        }
+        storedKeys = keys
+        geminiKey = keys[.gemini] ?? ""
+        groqKey = keys[.groq] ?? ""
+    }
+
+    static func title(for kind: EngineKind) -> String {
+        switch kind {
+        case .gemini: "Gemini"
+        case .groq: "Groq"
+        case .apple: "Apple"
+        }
+    }
+
+    // MARK: - Dùng & thông tin
 
     private var aboutSection: some View {
         AppzSettingsCard(title: "Dùng", icon: "mic") {
@@ -192,10 +238,10 @@ struct SettingsView: View {
                     : "\(hotkeyLabel): giữ để nói · thả để chèn · Esc huỷ")
                 Text("Chưa cấp Accessibility thì phím tắt sẽ không nhận.")
                 Text("Bấm icon trên menu bar để bật/tắt mic thủ công.")
-                Text("Đổi thứ tự engine: kéo Groq lên đầu nếu Gemini bị 429.")
             }
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -211,161 +257,5 @@ struct SettingsView: View {
     /// Tổ hợp đã gán, hoặc nhãn thay thế khi phím tắt đang tắt.
     private var hotkeyLabel: String {
         preferences.hotkey?.displayString ?? "chưa gán"
-    }
-}
-
-// MARK: - Khởi động cùng máy & quyền
-
-/// Tách khỏi thân struct cho gon (giới hạn độ dài type body).
-private extension SettingsView {
-    var launchSection: some View {
-        AppzSettingsCard(title: "Khởi động", icon: "power") {
-            VStack(alignment: .leading, spacing: 8) {
-                Toggle("Mở Dictation-Z khi đăng nhập", isOn: Binding(
-                    get: { launchAtLogin },
-                    set: { setLaunchAtLogin($0) }
-                ))
-                .toggleStyle(.checkbox)
-
-                Text("Bật để phím tắt sẵn sàng ngay sau khi đăng nhập macOS.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-
-                if let launchError {
-                    Text(launchError)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button("Mở Login Items") {
-                        Task { @MainActor in LaunchAtLoginManager.shared.openSystemLoginItemsSettings() }
-                    }
-                    .controlSize(.small)
-                }
-            }
-        }
-    }
-
-    /// Bật/tắt login item và báo lỗi thật (kể cả khi macOS chưa duyệt login item).
-    func setLaunchAtLogin(_ enabled: Bool) {
-        do {
-            try LaunchAtLoginManager.setAppServiceEnabled(enabled)
-            launchError = enabled && !LaunchAtLoginManager.isAppServiceEnabled
-                ? "macOS chưa duyệt login item. Bật trong System Settings › General › Login Items."
-                : nil
-        } catch {
-            DebugLog.write("launch at login failed enabled=\(enabled): \(error.localizedDescription)")
-            launchError = enabled
-                ? "Không bật được khởi động cùng máy. Thử lại hoặc bật trong Login Items."
-                : "Không tắt được khởi động cùng máy. Thử lại hoặc tắt trong Login Items."
-        }
-        launchAtLogin = LaunchAtLoginManager.isAppServiceEnabled
-    }
-
-    var permissionSection: some View {
-        AppzSettingsCard(title: "Quyền", icon: "lock.shield") {
-            VStack(alignment: .leading, spacing: 8) {
-                permissionRow(title: "Accessibility", state: accessibilityState) {
-                    gate.openAccessibilitySettings()
-                    refreshPermissions()
-                }
-                Text("Cần Accessibility để bắt phím tắt toàn hệ thống và dán ⌘V.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                permissionRow(title: "Microphone", state: microphoneState) {
-                    gate.openMicrophoneSettings()
-                    refreshPermissions()
-                }
-                permissionRow(title: "Speech Recognition", state: speechState) {
-                    gate.openSpeechSettings()
-                    refreshPermissions()
-                }
-                if speechState == .denied {
-                    Text("Speech Recognition bị từ chối nên engine Apple không chạy được. "
-                        + "Bật lại trong System Settings › Privacy & Security › Speech Recognition.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                HStack {
-                    Button("Mở Microphone") { gate.openMicrophoneSettings() }
-                    Button("Mở Speech Recognition") { gate.openSpeechSettings() }
-                    Button("Kiểm tra lại") { refreshPermissions() }
-                }
-                .controlSize(.small)
-            }
-        }
-    }
-
-    private func permissionRow(title: String, state: PermissionState, action: @escaping () -> Void) -> some View {
-        HStack {
-            Image(systemName: state.icon)
-                .foregroundStyle(state.color)
-            Text(title)
-            Spacer()
-            Text(state.label)
-                .font(.system(size: 11))
-                .foregroundStyle(state.color)
-            if state != .granted {
-                Button("Mở System Settings", action: action).controlSize(.small)
-            }
-        }
-    }
-
-    /// Accessibility là quyền nhị phân: chưa cấp thì coi như bị chặn.
-    private var accessibilityState: PermissionState {
-        accessibilityGranted ? .granted : .denied
-    }
-
-    private var microphoneState: PermissionState {
-        switch microphoneAccess {
-        case .granted: .granted
-        case .denied: .denied
-        case .undetermined: .notDetermined
-        }
-    }
-
-    private var speechState: PermissionState {
-        switch speechAccess {
-        case .authorized: .granted
-        case .denied: .denied
-        case .notDetermined: .notDetermined
-        }
-    }
-
-    func refreshPermissions() {
-        accessibilityGranted = AppzShortcutMonitor.accessibilityGranted()
-        microphoneAccess = AudioRecorder.microphoneAuthorization()
-        speechAccess = PermissionGate.speechAccess()
-        launchAtLogin = LaunchAtLoginManager.isAppServiceEnabled
-    }
-}
-
-/// Trạng thái hiển thị của một quyền trong Settings.
-private enum PermissionState: Equatable {
-    case granted
-    case notDetermined
-    case denied
-
-    var icon: String {
-        switch self {
-        case .granted: "checkmark.circle.fill"
-        case .notDetermined, .denied: "exclamationmark.triangle.fill"
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .granted: .green
-        case .notDetermined: .orange
-        case .denied: .red
-        }
-    }
-
-    var label: String {
-        switch self {
-        case .granted: "Đã cấp"
-        case .notDetermined: "Chưa cấp"
-        case .denied: "Bị từ chối"
-        }
     }
 }

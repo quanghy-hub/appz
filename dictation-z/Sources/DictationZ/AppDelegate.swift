@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let gate = PermissionGate()
     private var hintItem: NSMenuItem?
     private var toggleItem: NSMenuItem?
+    private var cancelItem: NSMenuItem?
     private var cancellables = Set<AnyCancellable>()
     private var didPromptAccessibility = false
 
@@ -145,6 +146,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let toggle = NSMenuItem(title: "Bắt đầu thu", action: #selector(toggleRecording), keyEquivalent: "")
         toggleItem = toggle
         menu.addItem(toggle)
+        // Huỷ chỉ có nghĩa khi đang thu/đang xử lý: item ẩn lúc rảnh thay vì bắt user đoán.
+        let cancel = NSMenuItem(title: "Huỷ bản thu", action: #selector(cancelRecording), keyEquivalent: "")
+        cancelItem = cancel
+        menu.addItem(cancel)
         menu.addItem(NSMenuItem(title: "Cài đặt…", action: #selector(openSettings), keyEquivalent: ","))
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quyền Accessibility…", action: #selector(openAccessibility), keyEquivalent: ""))
@@ -160,6 +165,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleRecording() {
         controller.toggle()
+    }
+
+    @objc private func cancelRecording() {
+        controller.cancel()
     }
 
     @objc private func openSettings() {
@@ -204,26 +213,34 @@ private extension AppDelegate {
     }
 
     /// Toàn bộ thứ hiển thị trên menu bar cho trạng thái hiện tại của controller.
+    /// Mỗi trạng thái có icon riêng (không chỉ khác màu) và câu mô tả riêng cho VoiceOver.
     func statusDisplay() -> StatusDisplay {
         var display = StatusDisplay(
             symbol: "mic.fill",
+            accessibilityDescription: "Dictation-Z — sẵn sàng",
             tint: nil,
             header: hintText,
             toggleTitle: "Bắt đầu thu",
-            toggleEnabled: true
+            toggleEnabled: true,
+            cancelTitle: nil
         )
         if controller.state == .recording {
+            display.symbol = "record.circle.fill"
+            display.accessibilityDescription = "Dictation-Z — đang nghe"
             display.tint = .systemRed
             display.header = "Đang nghe…"
             display.toggleTitle = "Dừng và chèn"
+            display.cancelTitle = "Huỷ bản thu"
         } else if controller.state == .processing {
             display.symbol = "hourglass"
+            display.accessibilityDescription = "Dictation-Z — đang xử lý"
             display.tint = .systemOrange
             display.header = "Đang xử lý…"
             display.toggleTitle = "Đang xử lý…"
             display.toggleEnabled = false
         } else if !AppzShortcutMonitor.accessibilityGranted() {
             display.symbol = "exclamationmark.triangle.fill"
+            display.accessibilityDescription = "Dictation-Z — cần quyền Accessibility"
             display.tint = .systemOrange
             display.header = "⚠️ Cấp Accessibility để dùng \(hotkeyLabel)"
             display.toggleTitle = "Cần quyền Accessibility để bắt đầu"
@@ -236,27 +253,37 @@ private extension AppDelegate {
     func refreshStatusItem() {
         let display = statusDisplay()
         if let button = statusItem?.button {
-            let image = NSImage(systemSymbolName: display.symbol, accessibilityDescription: "Dictation-Z")
+            let image = NSImage(
+                systemSymbolName: display.symbol,
+                accessibilityDescription: display.accessibilityDescription
+            )
             image?.isTemplate = true
             button.image = image
             button.contentTintColor = display.tint
             // Máy không có SF Symbol thì hiện chữ để icon không bị trống.
             button.title = image == nil ? "DZ" : ""
             button.toolTip = "Dictation-Z — \(display.header)"
+            button.setAccessibilityLabel(display.accessibilityDescription)
         }
         hintItem?.title = display.header
         toggleItem?.title = display.toggleTitle
         toggleItem?.isEnabled = display.toggleEnabled
+        cancelItem?.title = display.cancelTitle ?? "Huỷ bản thu"
+        cancelItem?.isHidden = display.cancelTitle == nil
+        cancelItem?.isEnabled = display.cancelTitle != nil
     }
 }
 
-/// Trạng thái hiển thị trên menu bar (icon, màu, dòng đầu menu, item bật/tắt thu).
+/// Trạng thái hiển thị trên menu bar (icon, mô tả a11y, màu, dòng đầu menu, item thu/huỷ).
 private struct StatusDisplay {
     var symbol: String
+    var accessibilityDescription: String
     var tint: NSColor?
     var header: String
     var toggleTitle: String
     var toggleEnabled: Bool
+    /// `nil` = đang rảnh nên không có gì để huỷ.
+    var cancelTitle: String?
 }
 
 // MARK: - Menu delegate & permissions

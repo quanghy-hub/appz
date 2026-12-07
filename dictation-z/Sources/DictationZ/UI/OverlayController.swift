@@ -1,20 +1,89 @@
 import AppKit
 import AppzUI
+import CoreGraphics
 import SwiftUI
+
+/// Trạng thái của panel overlay.
+///
+/// Trước đây overlay không có state nên luôn hiện "Đang nghe…" kể cả khi đang xử lý, và luôn xuyên chuột.
+/// `state` quyết định chữ mờ, màu, và việc panel có nhận chuột hay không.
+enum OverlayState: Equatable {
+    case hidden
+    case listening
+    case processing
+    case result
+    case error
+
+    /// Chữ mờ khi chưa có nội dung — nói đúng việc đang xảy ra thay vì luôn "Đang nghe…".
+    var placeholder: String {
+        switch self {
+        case .listening: "Đang nghe…"
+        case .processing: "Đang xử lý…"
+        case .hidden, .result, .error: ""
+        }
+    }
+
+    /// Chỉ kết quả và lỗi nhận chuột (để copy/đóng); lúc đang nghe panel phải xuyên qua cho user gõ.
+    var acceptsMouse: Bool {
+        self == .result || self == .error
+    }
+
+    /// Trạng thái đọc cho VoiceOver.
+    var accessibilityDescription: String {
+        switch self {
+        case .hidden: "Ẩn"
+        case .listening: "Đang nghe"
+        case .processing: "Đang xử lý"
+        case .result: "Kết quả dictation"
+        case .error: "Lỗi dictation"
+        }
+    }
+}
 
 @MainActor
 final class OverlayModel: ObservableObject {
+    @Published private(set) var state: OverlayState = .hidden
     @Published var title = ""
     @Published var text = ""
     @Published var tint: Color = .secondary
     /// Ghi chú nhỏ dưới nội dung (độ trễ xử lý); rỗng là không hiện.
     @Published var caption = ""
+    /// Chiều rộng do controller kẹp theo `visibleFrame`; view không tự khai lại số đo.
+    @Published var width = OverlayMetrics.width
+    /// Đã copy nội dung bằng nút trong panel.
+    @Published private(set) var copied = false
+    /// Controller gắn để nút Đóng gọi `hide()`.
+    var onDismiss: (() -> Void)?
 
-    func update(title: String, text: String, tint: Color, caption: String = "") {
+    func show(state: OverlayState, title: String, text: String, tint: Color, caption: String = "") {
+        self.state = state
         self.title = title
         self.text = text
         self.tint = tint
         self.caption = caption
+        copied = false
+    }
+
+    /// Chỉ nhận text mới khi còn đang nghe: kết quả/lỗi đã chốt thì không bị partial cũ vẽ đè.
+    func updateText(_ newText: String) {
+        guard state == .listening else { return }
+        text = newText
+    }
+
+    func hide() {
+        state = .hidden
+        text = ""
+        caption = ""
+        copied = false
+    }
+
+    /// Copy nội dung đang hiện rồi đổi nhãn nút thành "Đã copy".
+    func copyToPasteboard() {
+        guard !text.isEmpty else { return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        copied = true
     }
 }
 
@@ -27,42 +96,70 @@ struct OverlayView: View {
                 .fill(model.tint)
                 .frame(width: 9, height: 9)
                 .padding(.top, 6)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(model.title)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
-                Text(model.text.isEmpty ? "Đang nghe…" : model.text)
-                    .font(.system(size: 15))
-                    .lineLimit(4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                content
                 if !model.caption.isEmpty {
                     Text(model.caption)
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.tertiary)
                 }
+                if model.state.acceptsMouse {
+                    actions
+                }
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .frame(width: 560, alignment: .leading)
+        .frame(width: model.width, alignment: .leading)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.08)))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(model.state.accessibilityDescription)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if model.text.isEmpty {
+            Text(model.state.placeholder)
+                .font(.system(size: 15))
+                .foregroundStyle(.secondary)
+                .lineLimit(4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            Text(model.text)
+                .font(.system(size: 15))
+                .lineLimit(6)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 8) {
+            if !model.text.isEmpty {
+                Button(model.copied ? "Đã copy" : "Copy") { model.copyToPasteboard() }
+                    .controlSize(.small)
+                    .accessibilityLabel("Copy nội dung ra clipboard")
+            }
+            Button("Đóng") { model.onDismiss?() }
+                .controlSize(.small)
+                .accessibilityLabel("Đóng overlay")
+            Spacer()
+        }
+        .padding(.top, 2)
     }
 }
 
-/// Panel nổi dưới đáy màn hình, không cướp focus, click xuyên qua.
+/// Panel nổi dưới đáy màn hình, không cướp focus. Chỉ nhận chuột khi hiện kết quả hoặc lỗi.
 @MainActor
 final class OverlayController {
-    private static let panelWidth: CGFloat = 560
-    private static let minimumHeight: CGFloat = 96
-    /// Khoảng hở dưới đáy và trên đỉnh màn hình, dùng cho cả vị trí lẫn giới hạn chiều cao.
-    private static let bottomInset: CGFloat = 80
-    private static let topInset: CGFloat = 24
-
     private let model = OverlayModel()
     private let panel: AppzFloatingPanel
     private let hostingView: NSHostingView<OverlayView>
-    private var hideTask: Task<Void, Never>?
     /// Token observer đổi thông số màn hình; `nonisolated(unsafe)` để `deinit` (nonisolated) gỡ được.
     private nonisolated(unsafe) var screenObserver: NSObjectProtocol?
 
@@ -70,12 +167,14 @@ final class OverlayController {
         let hostingView = NSHostingView(rootView: OverlayView(model: model))
         self.hostingView = hostingView
         panel = AppzFloatingPanel(
-            contentRect: NSRect(x: 0, y: 0, width: Self.panelWidth, height: Self.minimumHeight),
+            contentRect: NSRect(x: 0, y: 0, width: OverlayMetrics.width, height: OverlayMetrics.minimumHeight),
             enableOutsideClickDismiss: false
         )
-        panel.ignoresMouseEvents = true
         panel.hasShadow = true
         panel.contentView = hostingView
+        panel.onDismiss = { [weak self] in self?.hide() }
+        model.onDismiss = { [weak self] in self?.hide() }
+        applyMousePolicy(for: model.state)
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
@@ -92,14 +191,14 @@ final class OverlayController {
     }
 
     func showListening(engine: String?) {
-        hideTask?.cancel()
-        model.update(title: engine ?? "Đang nghe", text: "", tint: .red)
+        model.show(state: .listening, title: engine ?? "Đang nghe", text: "", tint: .red)
         present()
     }
 
     /// Text stream về theo từng mảnh: đo lại kích thước mỗi lần để panel không bị cắt hay tràn màn hình.
     func update(text: String) {
-        model.text = text
+        guard model.state == .listening else { return }
+        model.updateText(text)
         refreshLayout()
         // SwiftUI áp layout ở nhịp runloop kế tiếp nên đo lại thêm một lần sau khi nó cập nhật xong.
         Task { [weak self] in
@@ -109,10 +208,11 @@ final class OverlayController {
     }
 
     func showProcessing() {
-        model.update(title: "Đang xử lý…", text: model.text, tint: .orange)
+        model.show(state: .processing, title: "Đang xử lý…", text: model.text, tint: .orange)
         present()
     }
 
+    /// Kết quả ở lại tới lần dictation sau (hoặc tới khi user bấm Đóng/click ra ngoài) để kịp đọc và copy.
     /// `latencyMilliseconds` là thời gian từ lúc thả phím tới khi chèn xong; `nil` thì không hiện.
     func showResult(
         _ text: String,
@@ -128,39 +228,25 @@ final class OverlayController {
         } else {
             "Đã copy (không tự dán được)"
         }
-        model.update(
+        model.show(
+            state: .result,
             title: title,
             text: text,
             tint: .green,
             caption: latencyMilliseconds.map(Self.latencyCaption) ?? ""
         )
         present()
-        hideTask?.cancel()
-        hideTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(pasted ? 700 : 2500))
-            self?.hide()
-        }
     }
 
+    /// Lỗi ở lại tới khi user đóng hoặc dictation tiếp theo: lỗi phải đọc được, không tự biến mất.
     func showError(_ message: String) {
-        model.update(title: "Lỗi", text: message, tint: .yellow)
+        model.show(state: .error, title: "Lỗi", text: message, tint: .red)
         present()
-        hideTask?.cancel()
-        hideTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(2200))
-            self?.hide()
-        }
     }
 
     func hide() {
-        hideTask?.cancel()
-        hideTask = nil
+        model.hide()
         panel.orderOut(nil)
-    }
-
-    private func present() {
-        refreshLayout()
-        panel.orderFrontRegardless()
     }
 
     /// Độ trễ hiển thị dạng "0.8s" cho dễ đọc hơn số mili-giây.
@@ -168,30 +254,124 @@ final class OverlayController {
         String(format: "%.1fs", Double(max(0, milliseconds)) / 1000)
     }
 
-    /// Đo lại nội dung theo `fittingSize`, áp chiều cao đã giới hạn rồi căn lại vị trí.
+    // MARK: - Hiển thị
+
+    private func present() {
+        refreshLayout()
+        applyMousePolicy(for: model.state)
+        panel.orderFrontRegardless()
+    }
+
+    /// Chỉ kết quả/lỗi nhận chuột; lúc đang nghe/đang xử lý panel phải xuyên qua để không cản gõ.
+    private func applyMousePolicy(for state: OverlayState) {
+        panel.ignoresMouseEvents = !state.acceptsMouse
+        panel.enableOutsideClickDismiss = state.acceptsMouse
+    }
+
+    /// Đo lại nội dung theo `fittingSize`, kẹp chiều rộng/cao vào `visibleFrame` rồi căn lại vị trí.
     private func refreshLayout() {
+        let visible = targetVisibleFrame()
+        let width = min(OverlayMetrics.width, visible.width)
+        if abs(model.width - width) > 0.5 {
+            model.width = width
+            // SwiftUI chỉ áp chiều rộng mới ở nhịp runloop kế tiếp: đo lại sau đó cho khớp.
+            Task { [weak self] in
+                await Task.yield()
+                self?.refreshLayout()
+            }
+        }
         hostingView.layoutSubtreeIfNeeded()
         let fitting = hostingView.fittingSize
-        let height = min(max(Self.minimumHeight, fitting.height), maximumHeight())
-        panel.setContentSize(NSSize(width: Self.panelWidth, height: height))
-        position()
+        let height = min(max(OverlayMetrics.minimumHeight, fitting.height), maximumHeight(in: visible))
+        let size = NSSize(width: width, height: height)
+        panel.setContentSize(size)
+        position(in: visible, size: size)
     }
 
     /// Chiều cao tối đa còn dùng được trong `visibleFrame` của màn hình đích.
-    private func maximumHeight() -> CGFloat {
-        guard let visible = targetScreen()?.visibleFrame else { return Self.minimumHeight }
-        let available = visible.height - Self.bottomInset - Self.topInset
-        return max(Self.minimumHeight, available)
+    private func maximumHeight(in visible: NSRect) -> CGFloat {
+        max(OverlayMetrics.minimumHeight, visible.height - OverlayMetrics.bottomInset - OverlayMetrics.topInset)
     }
 
-    /// Panel bám màn hình của cửa sổ đang là key (Settings), không phải màn hình dưới con trỏ chuột.
-    private func targetScreen() -> NSScreen? {
-        NSApp.keyWindow?.screen ?? NSScreen.main
+    /// Căn giữa theo chiều ngang, neo trên `bottomInset` rồi kẹp vào `visibleFrame` bằng clamping chung AppzUI.
+    private func position(in visible: NSRect, size: NSSize) {
+        let anchor = NSPoint(x: visible.midX, y: visible.minY + OverlayMetrics.bottomInset + size.height / 2)
+        let frame = PanelFrameClamping.clampedFrame(size: size, near: anchor)
+        if panel.frame != frame {
+            panel.setFrame(frame, display: true)
+        }
+    }
+}
+
+// MARK: - Màn hình đích
+
+/// Overlay phải hiện ở màn hình nơi user đang gõ, không phải màn hình của cửa sổ Settings (key window của app).
+extension OverlayController {
+    /// `visibleFrame` của màn hình đích, đã kẹp theo màn hình con trỏ khi không đọc được cửa sổ app khác.
+    func targetVisibleFrame() -> NSRect {
+        PanelFrameClamping.visibleFrame(for: targetScreen())
     }
 
-    private func position() {
-        guard let visible = targetScreen()?.visibleFrame else { return }
-        let size = panel.frame.size
-        panel.setFrameOrigin(NSPoint(x: visible.midX - size.width / 2, y: visible.minY + Self.bottomInset))
+    func targetScreen() -> NSScreen? {
+        Self.focusedWindowScreen() ?? Self.screenUnderMouse()
+    }
+
+    static func screenUnderMouse() -> NSScreen? {
+        let location = NSEvent.mouseLocation
+        return NSScreen.screens.first { NSMouseInRect(location, $0.frame, false) }
+    }
+
+    /// Màn hình của cửa sổ đang focus ở app frontmost.
+    /// `nil` khi app frontmost là chính Dictation-Z (Settings đang mở) hoặc không đọc được danh sách cửa sổ.
+    static func focusedWindowScreen() -> NSScreen? {
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+              let bounds = largestWindowBounds(pid: app.processIdentifier)
+        else { return nil }
+        return screen(overlappingCoreGraphics: bounds)
+    }
+
+    /// Cửa sổ lớp thường lớn nhất của app. Chỉ đọc hình học: không cần quyền Screen Recording.
+    static func largestWindowBounds(pid: pid_t) -> CGRect? {
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        guard let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
+            return nil
+        }
+        var best: CGRect?
+        for window in windows {
+            guard (window[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
+                  (window[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+                  let dictionary = window[kCGWindowBounds as String] as? [String: Any],
+                  let bounds = CGRect(dictionaryRepresentation: dictionary as CFDictionary),
+                  bounds.width > 1, bounds.height > 1
+            else { continue }
+            if bounds.width * bounds.height > (best.map { $0.width * $0.height } ?? 0) {
+                best = bounds
+            }
+        }
+        return best
+    }
+
+    /// Chọn màn hình chồng lấn nhiều nhất. `bounds` ở toạ độ CG (gốc trên-trái màn hình chính) nên phải đổi
+    /// `NSScreen.frame` sang cùng hệ toạ độ trước khi so.
+    static func screen(overlappingCoreGraphics bounds: CGRect) -> NSScreen? {
+        guard let top = mainDisplayTop() else { return nil }
+        var best: (screen: NSScreen, area: CGFloat)?
+        for screen in NSScreen.screens {
+            let frame = screen.frame
+            let cgFrame = CGRect(x: frame.minX, y: top - frame.maxY, width: frame.width, height: frame.height)
+            let overlap = cgFrame.intersection(bounds)
+            guard !overlap.isNull else { continue }
+            let area = overlap.width * overlap.height
+            if area > (best?.area ?? 0) {
+                best = (screen, area)
+            }
+        }
+        return best?.screen
+    }
+
+    /// Mép trên của màn hình chính trong toạ độ NS (màn hình có gốc 0,0).
+    static func mainDisplayTop() -> CGFloat? {
+        NSScreen.screens.first { $0.frame.origin == .zero }?.frame.maxY ?? NSScreen.main?.frame.maxY
     }
 }

@@ -1,10 +1,13 @@
 import Foundation
 
-/// Cách phím Fn kích hoạt dictation.
+/// Cách phím tắt đã gán kích hoạt dictation.
+///
+/// `Fn` không còn là phím kích hoạt: user gán tổ hợp bất kỳ trong Settings, nên copy phải nói
+/// "phím tắt" thay vì một phím cụ thể.
 enum TriggerMode: String, CaseIterable, Identifiable {
     /// Nhấn rồi thả để bắt đầu, nhấn lần nữa để dừng.
     case toggle
-    /// Giữ Fn trong lúc nói, thả để chèn.
+    /// Giữ phím tắt trong lúc nói, thả để chèn.
     case hold
 
     var id: String {
@@ -23,9 +26,9 @@ enum TriggerMode: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .toggle:
-            "Bấm Fn một lần để bắt đầu thu, bấm lần nữa để dừng và chèn."
+            "Bấm phím tắt một lần để bắt đầu thu, bấm lần nữa để dừng và chèn."
         case .hold:
-            "Giữ Fn trong lúc nói, thả ra để dừng và chèn."
+            "Giữ phím tắt trong lúc nói, thả ra để dừng và chèn."
         }
     }
 }
