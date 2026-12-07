@@ -141,13 +141,18 @@ final class MenuBarIconViewModel: ObservableObject {
         )
     }
 
-    /// Fixed unit modes keep their unit letter; the lines stay plain numbers.
-    /// (`SpeedFormatter.format` stays unchanged because its exact output is covered by tests.)
+    /// The menu bar shows numbers only (no arrows, no unit); auto mode embeds its
+    /// unit letter in `SpeedFormatter.format`, so it is stripped here because
+    /// that formatter's exact output is covered by tests.
     private func menuBarDisplayText(_ text: String) -> String {
-        let suffix = settingsVM.speedUnit.menuBarSuffix
-        return text
+        text
             .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { line in "\(line)\(suffix)" }
+            .map { line in
+                guard settingsVM.speedUnit == .auto, let last = line.last, last.isLetter else {
+                    return String(line)
+                }
+                return String(line.dropLast())
+            }
             .joined(separator: "\n")
     }
 

@@ -80,7 +80,7 @@ struct MenuContentView: View {
                             usage: systemVM.batteryLevel,
                             color: settingsVM.batteryBarColor,
                             useThresholdColoring: false,
-                            suffix: systemVM.batteryIsCharging ? " ⚡" : ""
+                            suffix: systemVM.batteryIsCharging ? "⚡" : ""
                         )
                     }
                 }

@@ -45,9 +45,16 @@ struct UsageBarPreview: View {
             }
             .frame(minWidth: 60)
 
-            Text("\(usageDisplayPercent(usage))%\(suffix)")
+            Text("\(usageDisplayPercent(usage))%")
                 .font(.caption2.weight(.medium).monospaced())
-                .frame(width: suffix.isEmpty ? 34 : 48, alignment: .trailing)
+                .frame(width: 34, alignment: .trailing)
+
+            // Fixed slot so an appearing suffix (battery charging bolt) never
+            // changes the bar width or shifts the percentage.
+            Text(suffix)
+                .font(.caption2)
+                .foregroundColor(.secondary)
+                .frame(width: 14, alignment: .leading)
         }
     }
 }
