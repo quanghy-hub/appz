@@ -18,6 +18,8 @@ targets:
     info:
       path: Sources/DictationZ/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
         CFBundleDisplayName: Dictation-Z
         NSMicrophoneUsageDescription: Dictation-Z cần micro để nghe giọng nói của bạn.
@@ -25,8 +27,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.best.dictationz
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: "2"
         SWIFT_EMIT_LOC_STRINGS: "YES"
         ASSETCATALOG_COMPILER_APPICON_NAME: "AppIcon"
         CODE_SIGN_ENTITLEMENTS: Sources/DictationZ/DictationZ.entitlements

@@ -23,6 +23,8 @@ targets:
     info:
       path: Sources/Monitor-Z/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
         # Required for the Apple Events sent to Safari / Google Chrome by Services/BrowserAudioController.swift.
         NSAppleEventsUsageDescription: Monitor-Z sends Apple Events to Safari and Google Chrome to read the playing tabs and to change the volume of each tab.
@@ -36,8 +38,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.elegracer.monitor-z
         PRODUCT_MODULE_NAME: NetSpeedMonitor
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: "2"
     dependencies:
       - package: AppzKit
         product: AppzPermissions

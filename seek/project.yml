@@ -26,13 +26,15 @@ targets:
     info:
       path: Sources/Seek/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
         CFBundleDisplayName: Seek
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.best.seek
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: "2"
         SWIFT_EMIT_LOC_STRINGS: "YES"
     dependencies:
       - package: AppzKit
