@@ -6,18 +6,21 @@ import TapMouseCore
 
 struct RowContainer<Content: View>: View {
     @ViewBuilder let content: () -> Content
+
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             content()
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.55))
-        .cornerRadius(6)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: SettingsMetrics.cardCornerRadius)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.35))
+        )
     }
 }
 
-/// Fixed-size action/shortcut slot; the clear ("x") and "Disabled" affordances live inside the slot.
+/// Fixed-size action/shortcut slot; the clear ("x") and disabled affordances live inside the slot.
 struct RowActionSlotView: View {
     let isEnabled: Bool
     let actionText: String?
@@ -27,27 +30,37 @@ struct RowActionSlotView: View {
 
     @State private var isHovered = false
 
-    private let slotWidth: CGFloat = AppzPanelMetrics.actionSlotWidth
-    private let slotHeight: CGFloat = AppzPanelMetrics.actionSlotHeight
+    private var displayedText: String {
+        actionText ?? (isEnabled ? placeholder : "Off")
+    }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             Button(action: onRecord) {
-                Text(actionText ?? placeholder)
-                    .font(.system(size: 12, weight: actionText != nil ? .medium : .regular))
-                    .foregroundColor(actionText != nil ? .primary : .secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 6) {
+                    Image(systemName: actionText == nil ? (isEnabled ? "plus.circle" : "power") : "keyboard")
+                        .font(.system(size: 11))
+
+                    Text(displayedText)
+                        .font(.system(size: 12, weight: actionText != nil ? .medium : .regular))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .foregroundColor(actionText != nil ? .primary : .secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text(actionText.map { "Shortcut: \($0)" } ?? placeholder))
+            .disabled(!isEnabled)
+            .accessibilityLabel(Text(accessibilityLabel))
 
-            if actionText != nil, let onClear, isEnabled {
+            if actionText != nil, let onClear {
                 Button(action: onClear) {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 12))
                         .foregroundColor(.secondary)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("Clear Shortcut")
@@ -55,7 +68,7 @@ struct RowActionSlotView: View {
             }
         }
         .padding(.horizontal, 10)
-        .frame(width: slotWidth, height: slotHeight)
+        .frame(width: AppzPanelMetrics.actionSlotWidth, height: AppzPanelMetrics.actionSlotHeight)
         .background(
             RoundedRectangle(cornerRadius: 6)
                 .fill(
@@ -73,46 +86,25 @@ struct RowActionSlotView: View {
                     lineWidth: 1
                 )
         )
+        .opacity(isEnabled ? 1 : 0.6)
         .onHover { hovering in
             isHovered = hovering
         }
     }
-}
 
-struct MappingRowView: View {
-    let secondary: SecondaryInput
-    let mapping: SecondaryMapping
-    let toggleAction: @MainActor (Bool) -> Void
-    let recordAction: () -> Void
-    let clearAction: () -> Void
-
-    var body: some View {
-        RowContainer {
-            Toggle(isOn: Binding(
-                get: { mapping.enabled },
-                set: toggleAction
-            )) {
-                Text(secondary.displayName)
-                    .frame(width: 140, alignment: .leading)
-            }
-            .toggleStyle(.checkbox)
-
-            Spacer()
-
-            RowActionSlotView(
-                isEnabled: mapping.enabled,
-                actionText: mapping.effectiveAction?.displayString(),
-                placeholder: "Record Shortcut",
-                onRecord: recordAction,
-                onClear: mapping.effectiveAction != nil ? clearAction : nil
-            )
+    private var accessibilityLabel: String {
+        if let actionText {
+            return "Shortcut: \(actionText)"
         }
+        return isEnabled ? placeholder : "Off"
     }
 }
 
-struct ButtonActionRowView: View {
-    let trigger: ButtonTrigger
-    let mapping: ButtonActionMapping
+/// One checkbox + shortcut slot row, shared by mouse buttons, wheel inputs and button triggers.
+struct ShortcutMappingRowView: View {
+    let title: String
+    let isEnabled: Bool
+    let actionText: String?
     let toggleAction: @MainActor (Bool) -> Void
     let recordAction: () -> Void
     let clearAction: () -> Void
@@ -120,22 +112,24 @@ struct ButtonActionRowView: View {
     var body: some View {
         RowContainer {
             Toggle(isOn: Binding(
-                get: { mapping.enabled },
+                get: { isEnabled },
                 set: toggleAction
             )) {
-                Text(trigger.displayName)
-                    .frame(width: 140, alignment: .leading)
+                Text(title)
+                    .font(SettingsMetrics.subtitleFont)
+                    .lineLimit(1)
+                    .frame(width: SettingsMetrics.rowLabelWidth, alignment: .leading)
             }
             .toggleStyle(.checkbox)
 
-            Spacer()
+            Spacer(minLength: 8)
 
             RowActionSlotView(
-                isEnabled: mapping.enabled,
-                actionText: mapping.effectiveAction?.displayString(),
-                placeholder: "Record Shortcut",
+                isEnabled: isEnabled,
+                actionText: actionText,
+                placeholder: "Add Shortcut",
                 onRecord: recordAction,
-                onClear: mapping.effectiveAction != nil ? clearAction : nil
+                onClear: actionText != nil ? clearAction : nil
             )
         }
     }
@@ -144,7 +138,6 @@ struct ButtonActionRowView: View {
 struct TrackpadGestureRowView: View {
     let definition: TrackpadGestureDefinition
     let mapping: TrackpadGestureMapping
-    let captureMode: TrackpadCaptureMode
     let canRun: Bool
     let toggleAction: @MainActor (Bool) -> Void
     let recordAction: () -> Void
@@ -156,24 +149,26 @@ struct TrackpadGestureRowView: View {
                 get: { mapping.enabled },
                 set: toggleAction
             )) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(definition.gesture.displayName)
-                    Text(definition.detail)
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
-                }
-                .frame(width: 220, alignment: .leading)
+                GestureCueView(
+                    fingerCount: definition.gesture.fingerCount,
+                    kind: definition.gesture.kind,
+                    edgeScope: definition.gesture.edgeScope
+                )
+                .frame(width: SettingsMetrics.rowLabelWidth, alignment: .leading)
             }
             .toggleStyle(.checkbox)
+            .accessibilityLabel(Text(accessibilityText))
             .accessibilityValue(mapping.enabled ? "On" : "Off")
+            .help(definition.detail.isEmpty ? definition.gesture.displayName : definition.detail)
 
-            Spacer()
+            Spacer(minLength: 8)
 
             if mapping.enabled, !canRun {
-                Text("Needs Private Raw Touch")
-                    .font(.system(size: 11))
+                Label("Can't run", systemImage: "exclamationmark.triangle.fill")
+                    .font(SettingsMetrics.captionFont)
                     .foregroundColor(.orange)
-                    .accessibilityLabel(Text("Needs Private Raw Touch to run"))
+                    .help("This gesture needs Private Raw Touch capture to run.")
+                    .accessibilityLabel(Text("Can't run: needs Private Raw Touch capture"))
             }
 
             let action = mapping.effectiveAction ?? TrackpadGestureCatalog.defaultAction(for: definition.gesture)
@@ -181,10 +176,17 @@ struct TrackpadGestureRowView: View {
             RowActionSlotView(
                 isEnabled: mapping.enabled,
                 actionText: action?.displayString(),
-                placeholder: "Record Shortcut",
+                placeholder: "Add Shortcut",
                 onRecord: recordAction,
                 onClear: mapping.effectiveAction != nil ? clearAction : nil
             )
         }
+    }
+
+    /// Full name + description stay available to VoiceOver even though the cue replaces the text.
+    private var accessibilityText: String {
+        definition.detail.isEmpty
+            ? definition.gesture.displayName
+            : "\(definition.gesture.displayName). \(definition.detail)"
     }
 }

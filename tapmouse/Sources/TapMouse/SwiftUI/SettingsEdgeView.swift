@@ -16,79 +16,51 @@ func handleEdgeGestureToggle(
 struct SettingsEdgeView: View {
     @ObservedObject var viewModel: SettingsViewModel
 
-    /// We can define it here if we want to remove it from SettingsWindowController later
-    private let specialPositionBaseDefinitions: [TrackpadGestureDefinition] = [
-        TrackpadGestureDefinition(gesture: TrackpadGestureID(fingerCount: .one, kind: .leftEdgeForceTop), detail: ""),
-        TrackpadGestureDefinition(gesture: TrackpadGestureID(fingerCount: .one, kind: .leftEdgeForceBottom), detail: ""),
-        TrackpadGestureDefinition(gesture: TrackpadGestureID(fingerCount: .one, kind: .topEdgeForceLeft), detail: ""),
-        TrackpadGestureDefinition(gesture: TrackpadGestureID(fingerCount: .one, kind: .topEdgeForceCenterLeft), detail: ""),
-        TrackpadGestureDefinition(gesture: TrackpadGestureID(fingerCount: .one, kind: .topEdgeForceRight), detail: ""),
-        TrackpadGestureDefinition(gesture: TrackpadGestureID(fingerCount: .one, kind: .bottomEdgeForceLeft), detail: ""),
-        TrackpadGestureDefinition(gesture: TrackpadGestureID(fingerCount: .one, kind: .bottomEdgeForceCenterLeft), detail: ""),
-        TrackpadGestureDefinition(gesture: TrackpadGestureID(fingerCount: .one, kind: .bottomEdgeForceRight), detail: "")
+    private let specialPositions: [TrackpadGestureKind] = [
+        .leftEdgeForceTop,
+        .leftEdgeForceBottom,
+        .topEdgeForceLeft,
+        .topEdgeForceCenterLeft,
+        .topEdgeForceRight,
+        .bottomEdgeForceLeft,
+        .bottomEdgeForceCenterLeft,
+        .bottomEdgeForceRight
     ]
 
     var body: some View {
-        HStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Edge Zones")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundColor(.secondary)
-                        Text("Select a trackpad starting position to configure its 8 swipe gestures.")
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.bottom, 8)
+        SettingsSplitLayout {
+            SettingsSidebarList(items: specialPositions, selection: sidebarSelection) { position in
+                let activeCount = activeScopedSpecialPositionCount(for: position)
 
-                    ForEach(specialPositionBaseDefinitions, id: \.gesture.kind) { definition in
-                        SpecialPositionCardView(
-                            definition: definition,
-                            captureMode: viewModel.config.trackpad.captureMode,
-                            activeGestureCount: activeScopedSpecialPositionCount(for: definition.gesture.kind),
-                            isSelected: viewModel.selectedSpecialPosition == definition.gesture.kind,
-                            action: {
-                                viewModel.selectedSpecialPosition = definition.gesture.kind
-                            }
-                        )
-                    }
-                }
-                .padding()
+                SettingsSidebarRow(
+                    title: zoneShortTitle(for: position),
+                    subtitle: activeCount > 0 ? "\(activeCount) active" : "None active",
+                    miniTrackpad: position,
+                    badge: activeCount
+                )
             }
-            .frame(width: 250)
-
-            Divider()
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    detailHeader
-                    detailContent
-                }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
+        } detail: {
+            detailHeader
+            detailContent
         }
     }
 
-    private var detailHeader: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Special Zone Gestures")
-                    .font(.system(size: 21, weight: .bold))
-                    .accessibilityAddTraits(.isHeader)
-                Text("Configure 4 swipe directions plus 2-finger hold for this zone.")
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+    private var sidebarSelection: Binding<TrackpadGestureKind?> {
+        Binding(
+            get: { viewModel.selectedSpecialPosition },
+            set: { newValue in
+                if let newValue {
+                    viewModel.selectedSpecialPosition = newValue
+                }
             }
+        )
+    }
 
-            HStack {
-                TrackpadCaptureModePicker(viewModel: viewModel)
-                Spacer()
-            }
-        }
+    private var detailHeader: some View {
+        SettingsDetailHeader(
+            title: zoneTitle(for: viewModel.selectedSpecialPosition),
+            subtitle: "Swipe gestures and two-finger hold from this starting position."
+        )
     }
 
     @ViewBuilder
@@ -116,12 +88,22 @@ struct SettingsEdgeView: View {
             )
         ]
 
-        VStack(alignment: .leading, spacing: 12) {
-            ForEach(swipeDefs + holdDefs, id: \.gesture) { definition in
-                trackpadGestureRow(for: definition)
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSectionLabel(title: "Swipes")
+                ForEach(swipeDefs, id: \.gesture) { definition in
+                    trackpadGestureRow(for: definition)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSectionLabel(title: "Two-finger Hold")
+                ForEach(holdDefs, id: \.gesture) { definition in
+                    trackpadGestureRow(for: definition)
+                }
             }
         }
-        .padding(.top, 8)
+        .padding(.top, 4)
     }
 
     private func trackpadGestureRow(for definition: TrackpadGestureDefinition) -> some View {
@@ -132,7 +114,6 @@ struct SettingsEdgeView: View {
         return TrackpadGestureRowView(
             definition: definition,
             mapping: mapping,
-            captureMode: viewModel.config.trackpad.captureMode,
             canRun: canRun,
             toggleAction: { shouldEnable in
                 handleEdgeGestureToggle(
@@ -171,6 +152,36 @@ struct SettingsEdgeView: View {
                 }
             }
         )
+    }
+
+    /// Compact sidebar name; the mini trackpad already shows which edge it is.
+    private func zoneShortTitle(for kind: TrackpadGestureKind) -> String {
+        switch kind {
+        case .leftEdgeForceTop: "Left · top"
+        case .leftEdgeForceBottom: "Left · bottom"
+        case .topEdgeForceLeft: "Top · left"
+        case .topEdgeForceCenterLeft: "Top · center"
+        case .topEdgeForceRight: "Top · right"
+        case .bottomEdgeForceLeft: "Bottom · left"
+        case .bottomEdgeForceCenterLeft: "Bottom · center"
+        case .bottomEdgeForceRight: "Bottom · right"
+        default: kind.displayName
+        }
+    }
+
+    /// Full, readable zone name for the detail header: position on the edge first, direction second.
+    private func zoneTitle(for kind: TrackpadGestureKind) -> String {
+        switch kind {
+        case .leftEdgeForceTop: "Left edge · top"
+        case .leftEdgeForceBottom: "Left edge · bottom"
+        case .topEdgeForceLeft: "Top edge · left"
+        case .topEdgeForceCenterLeft: "Top edge · center-left"
+        case .topEdgeForceRight: "Top edge · right"
+        case .bottomEdgeForceLeft: "Bottom edge · left"
+        case .bottomEdgeForceCenterLeft: "Bottom edge · center-left"
+        case .bottomEdgeForceRight: "Bottom edge · right"
+        default: kind.displayName
+        }
     }
 
     private func activeScopedSpecialPositionCount(for positionKind: TrackpadGestureKind) -> Int {

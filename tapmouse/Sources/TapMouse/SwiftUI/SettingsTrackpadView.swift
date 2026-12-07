@@ -21,72 +21,62 @@ struct SettingsTrackpadView: View {
     @ObservedObject var viewModel: SettingsViewModel
 
     var body: some View {
-        HStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: 8) {
-                    ForEach(TrackpadFingerCount.allCases, id: \.self) { fingerCount in
-                        TrackpadFingerCardView(
-                            fingerCount: fingerCount,
-                            activeCount: activeBasicTrackpadGestureCount(for: fingerCount),
-                            isSelected: viewModel.selectedFingerCount == fingerCount,
-                            action: {
-                                viewModel.selectedFingerCount = fingerCount
-                            }
-                        )
-                    }
-                }
-                .padding()
-            }
-            .frame(width: 250)
+        SettingsSplitLayout {
+            SettingsSidebarList(items: TrackpadFingerCount.allCases, selection: sidebarSelection) { fingerCount in
+                let activeCount = activeBasicTrackpadGestureCount(for: fingerCount)
 
-            Divider()
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    detailHeader
-                    detailContent
-                }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                SettingsSidebarRow(
+                    title: fingerCount.displayName,
+                    subtitle: activeCount > 0 ? "\(activeCount) active" : "None active",
+                    icon: "hand.point.up.left",
+                    badge: activeCount
+                )
             }
+        } detail: {
+            detailHeader
+            detailContent
         }
+    }
+
+    private var sidebarSelection: Binding<TrackpadFingerCount?> {
+        Binding(
+            get: { viewModel.selectedFingerCount },
+            set: { newValue in
+                if let newValue {
+                    viewModel.selectedFingerCount = newValue
+                }
+            }
+        )
     }
 
     private var detailHeader: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("\(viewModel.selectedFingerCount.displayName) Gestures")
-                        .font(.system(size: 21, weight: .bold))
-                        .accessibilityAddTraits(.isHeader)
-                    Text("Profile: \(viewModel.config.trackpad.profileName)")
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
-                }
-                Spacer()
-            }
+            SettingsDetailHeader(
+                title: "\(viewModel.selectedFingerCount.displayName) Gestures",
+                subtitle: "Profile: \(viewModel.config.trackpad.profileName)",
+                info: infoText
+            )
 
-            HStack {
-                Toggle("Enable trackpad actions", isOn: Binding(
+            HStack(spacing: 12) {
+                Toggle("Trackpad gestures", isOn: Binding(
                     get: { viewModel.config.trackpad.runtimeEnabled },
                     set: { newValue in
                         viewModel.mutateConfig { $0.trackpad.setRuntimeEnabled(newValue) }
                     }
                 ))
-            }
+                .toggleStyle(.switch)
 
-            HStack {
-                TrackpadCaptureModePicker(viewModel: viewModel)
                 Spacer()
-            }
 
-            Text(
-                "\(viewModel.trackpadGestureController?.runtimeStatusText() ?? "Trackpad runtime not started"). Private raw touch handles taps, swipes, and edge gestures; gestures marked Later still need a dedicated recognizer before they can run."
-            )
-            .font(.system(size: 12))
-            .foregroundColor(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+                TrackpadCaptureModePicker(viewModel: viewModel)
+            }
+            .font(SettingsMetrics.subtitleFont)
         }
+    }
+
+    private var infoText: String {
+        let status = viewModel.trackpadGestureController?.runtimeStatusText() ?? "Trackpad runtime not started"
+        return "\(status). Private raw touch handles taps, swipes, and edge gestures; gestures marked Later still need a dedicated recognizer before they can run."
     }
 
     @ViewBuilder
@@ -97,16 +87,14 @@ struct SettingsTrackpadView: View {
             if category != .edge {
                 let categoryDefinitions = definitions.filter { $0.gesture.kind.category == category }
                 if !categoryDefinitions.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(category.displayName)
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundColor(.secondary)
+                    VStack(alignment: .leading, spacing: 10) {
+                        SettingsSectionLabel(title: category.displayName)
 
                         ForEach(categoryDefinitions, id: \.gesture) { definition in
                             trackpadGestureRow(for: definition)
                         }
                     }
-                    .padding(.top, 8)
+                    .padding(.top, 4)
                 }
             }
         }
@@ -120,7 +108,6 @@ struct SettingsTrackpadView: View {
         return TrackpadGestureRowView(
             definition: definition,
             mapping: mapping,
-            captureMode: viewModel.config.trackpad.captureMode,
             canRun: canRun,
             toggleAction: { shouldEnable in
                 handleTrackpadGestureToggle(

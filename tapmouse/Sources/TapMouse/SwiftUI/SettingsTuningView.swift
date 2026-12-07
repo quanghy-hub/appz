@@ -32,77 +32,63 @@ func applyLaunchAtLoginToggle(
 struct SettingsTuningView: View {
     @ObservedObject var viewModel: SettingsViewModel
 
+    private let groups: [SettingsDetailGroup] = [.general, .mouse, .trackpad, .backupRestore]
+
     var body: some View {
-        HStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: 8) {
-                    tuningSummaryCard(
-                        title: "General",
-                        value: viewModel.config.general.launchAtLogin ? "Launch at login: On" : "Launch at login: Off",
-                        hint: "Startup and system integration",
-                        group: .general
-                    )
-                    tuningSummaryCard(
-                        title: "Mouse",
-                        value: viewModel.config.mouseScroll.verticalScrollMode.displayName,
-                        hint: "Buttons, wheel, scroll",
-                        group: .mouse
-                    )
-                    tuningSummaryCard(
-                        title: "Trackpad",
-                        value: "Swipe \(viewModel.config.trackpad.tuning.rawSwipeDistancePermille) / Tap \(viewModel.config.trackpad.tuning.tapMovementThresholdPermille)",
-                        hint: "Feel and special zones",
-                        group: .trackpad
-                    )
-                    tuningSummaryCard(
-                        title: "Backup & Restore",
-                        value: "JSON settings",
-                        hint: "Save or restore all settings",
-                        group: .backupRestore
-                    )
-                }
-                .padding()
+        SettingsSplitLayout {
+            SettingsSidebarList(items: groups, selection: sidebarSelection) { group in
+                SettingsSidebarRow(
+                    title: title(for: group),
+                    subtitle: value(for: group),
+                    icon: icon(for: group)
+                )
             }
-            .frame(width: 250)
-
-            Divider()
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    detailHeader
-                    detailContent
-                }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
+        } detail: {
+            detailHeader
+            detailContent
         }
     }
 
-    private func tuningSummaryCard(title: String, value: String, hint: String, group: SettingsDetailGroup) -> some View {
-        Button {
-            viewModel.selectedSettingsDetailGroup = group
-        } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.system(size: 14, weight: .bold))
-                Text(value)
-                    .font(.system(size: 12))
-                    .foregroundColor(.primary)
-                Text(hint)
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
+    private var sidebarSelection: Binding<SettingsDetailGroup?> {
+        Binding(
+            get: { viewModel.selectedSettingsDetailGroup },
+            set: { newValue in
+                if let newValue {
+                    viewModel.selectedSettingsDetailGroup = newValue
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(10)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(viewModel.selectedSettingsDetailGroup == group ? Color.accentColor.opacity(0.15) : Color.clear)
-            )
-            .contentShape(Rectangle())
+        )
+    }
+
+    private func title(for group: SettingsDetailGroup) -> String {
+        switch group {
+        case .general: "General"
+        case .mouse: "Mouse"
+        case .trackpad: "Trackpad"
+        case .backupRestore: "Backup & Restore"
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text("\(title), \(value), \(hint)"))
-        .accessibilityAddTraits(viewModel.selectedSettingsDetailGroup == group ? [.isSelected] : [])
+    }
+
+    private func icon(for group: SettingsDetailGroup) -> String {
+        switch group {
+        case .general: "gearshape"
+        case .mouse: "computermouse"
+        case .trackpad: "hand.point.up.left"
+        case .backupRestore: "arrow.triangle.2.circlepath"
+        }
+    }
+
+    private func value(for group: SettingsDetailGroup) -> String {
+        switch group {
+        case .general:
+            viewModel.config.general.launchAtLogin ? "Launch at login: On" : "Launch at login: Off"
+        case .mouse:
+            viewModel.config.mouseScroll.verticalScrollMode.displayName
+        case .trackpad:
+            "Swipe \(viewModel.config.trackpad.tuning.rawSwipeDistancePermille) / Tap \(viewModel.config.trackpad.tuning.tapMovementThresholdPermille)"
+        case .backupRestore:
+            "JSON settings"
+        }
     }
 
     private var detailHeader: some View {
@@ -124,15 +110,7 @@ struct SettingsTuningView: View {
             subtitleText = "Back up the full app configuration or restore it from a JSON file."
         }
 
-        return VStack(alignment: .leading, spacing: 3) {
-            Text(titleText)
-                .font(.system(size: 21, weight: .bold))
-                .accessibilityAddTraits(.isHeader)
-            Text(subtitleText)
-                .font(.system(size: 12))
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
+        return SettingsDetailHeader(title: titleText, subtitle: subtitleText)
     }
 
     private var detailContent: some View {

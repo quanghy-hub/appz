@@ -6,30 +6,21 @@ struct SettingsMouseView: View {
     @ObservedObject var viewModel: SettingsViewModel
 
     var body: some View {
-        HStack(spacing: 0) {
-            List(selection: sidebarSelection) {
-                ForEach(ActionCatalog.primaryButtons, id: \.self) { button in
-                    let layer = viewModel.config.holdCombo.layer(for: button) ?? HoldLayer(primaryButton: button, enabled: false)
-                    let profile = viewModel.config.buttonActions.profile(for: button) ?? ButtonActionProfile(button: button)
+        SettingsSplitLayout {
+            SettingsSidebarList(items: ActionCatalog.primaryButtons, selection: sidebarSelection) { button in
+                let layer = viewModel.config.holdCombo.layer(for: button) ?? HoldLayer(primaryButton: button, enabled: false)
+                let profile = viewModel.config.buttonActions.profile(for: button) ?? ButtonActionProfile(button: button)
 
-                    PrimaryRowLabel(button: button, layer: layer, actionProfile: profile)
-                        .tag(button)
-                        .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
-                }
+                SettingsSidebarRow(
+                    title: button.displayName,
+                    subtitle: summary(layer: layer, profile: profile),
+                    icon: "computermouse",
+                    badge: layer.activeMappings.count + profile.activeMappings.count
+                )
             }
-            .listStyle(.sidebar)
-            .scrollContentBackground(.hidden)
-            .background(Color(NSColor.windowBackgroundColor))
-            .frame(width: 250)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    detailHeader
-                    detailContent
-                }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
+        } detail: {
+            detailHeader
+            detailContent
         }
     }
 
@@ -50,25 +41,30 @@ struct SettingsMouseView: View {
         let layer = viewModel.config.holdCombo.layer(for: button) ?? HoldLayer(primaryButton: button, enabled: false)
 
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Hold \(button.displayName)")
-                    .font(.system(size: 21, weight: .bold))
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                Toggle("Use as modifier", isOn: Binding(
+            SettingsDetailHeader(
+                title: button.displayName,
+                subtitle: "Click actions and hold-modifier shortcuts for this button."
+            )
+
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("Use as hold modifier", isOn: Binding(
                     get: { layer.enabled },
                     set: { newValue in
                         _ = viewModel.togglePrimaryModifier(button: button, enabled: newValue)
                     }
                 ))
-            }
+                .toggleStyle(.switch)
 
-            Toggle("Block original secondary input while combo is active", isOn: Binding(
-                get: { viewModel.config.holdCombo.blockOriginalSecondaryInput },
-                set: { newValue in
-                    viewModel.mutateConfig { $0.holdCombo.blockOriginalSecondaryInput = newValue }
-                }
-            ))
+                Toggle("Block original input while holding", isOn: Binding(
+                    get: { viewModel.config.holdCombo.blockOriginalSecondaryInput },
+                    set: { newValue in
+                        viewModel.mutateConfig { $0.holdCombo.blockOriginalSecondaryInput = newValue }
+                    }
+                ))
+                .toggleStyle(.switch)
+                .help("Stops the original click or scroll from reaching the app while the hold combo is active.")
+            }
+            .font(SettingsMetrics.subtitleFont)
         }
     }
 
@@ -78,13 +74,14 @@ struct SettingsMouseView: View {
 
         VStack(alignment: .leading, spacing: 16) {
             AppzSettingsCard(title: "Button Click Actions", icon: "cursorarrow.click.2") {
-                VStack(spacing: 8) {
+                VStack(spacing: SettingsMetrics.rowSpacing) {
                     ForEach(ButtonTrigger.allCases, id: \.self) { trigger in
                         let mapping = viewModel.config.buttonActions
                             .mapping(button: button, trigger: trigger) ?? ButtonActionMapping(trigger: trigger)
-                        ButtonActionRowView(
-                            trigger: trigger,
-                            mapping: mapping,
+                        ShortcutMappingRowView(
+                            title: trigger.displayName,
+                            isEnabled: mapping.enabled,
+                            actionText: mapping.effectiveAction?.displayString(),
                             toggleAction: { enabled in
                                 viewModel.mutateConfig {
                                     $0.buttonActions.upsertMapping(
@@ -119,7 +116,7 @@ struct SettingsMouseView: View {
             }
 
             AppzSettingsCard(title: "Buttons", icon: "computermouse") {
-                VStack(spacing: 8) {
+                VStack(spacing: SettingsMetrics.rowSpacing) {
                     ForEach(SecondaryInputCatalog.buttonInputs(excluding: button), id: \.self) { input in
                         secondaryRow(for: input, primaryButton: button)
                     }
@@ -128,7 +125,7 @@ struct SettingsMouseView: View {
             }
 
             AppzSettingsCard(title: "Scroll", icon: "arrow.up.and.down") {
-                VStack(spacing: 8) {
+                VStack(spacing: SettingsMetrics.rowSpacing) {
                     ForEach(SecondaryInputCatalog.scrollInputs, id: \.self) { input in
                         secondaryRow(for: input, primaryButton: button)
                     }
@@ -140,9 +137,10 @@ struct SettingsMouseView: View {
 
     private func secondaryRow(for input: SecondaryInput, primaryButton: MouseButton) -> some View {
         let mapping = viewModel.config.holdCombo.mapping(primaryButton: primaryButton, secondary: input) ?? SecondaryMapping(secondary: input)
-        return MappingRowView(
-            secondary: input,
-            mapping: mapping,
+        return ShortcutMappingRowView(
+            title: input.displayName,
+            isEnabled: mapping.enabled,
+            actionText: mapping.effectiveAction?.displayString(),
             toggleAction: { enabled in
                 viewModel.mutateConfig {
                     $0.holdCombo.upsertMapping(primaryButton: primaryButton, secondary: input, enabled: enabled, action: mapping.effectiveAction)
@@ -166,5 +164,21 @@ struct SettingsMouseView: View {
                 }
             }
         )
+    }
+
+    private func summary(layer: HoldLayer, profile: ButtonActionProfile) -> String {
+        var parts: [String] = []
+        if layer.enabled {
+            parts.append("Hold modifier")
+        }
+        let holdCount = layer.activeMappings.count
+        if holdCount > 0 {
+            parts.append("\(holdCount) hold \(holdCount == 1 ? "shortcut" : "shortcuts")")
+        }
+        let actionCount = profile.activeMappings.count
+        if actionCount > 0 {
+            parts.append("\(actionCount) click \(actionCount == 1 ? "action" : "actions")")
+        }
+        return parts.isEmpty ? "No actions" : parts.joined(separator: " · ")
     }
 }
