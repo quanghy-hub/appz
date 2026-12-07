@@ -9,7 +9,7 @@ Shared Swift package (macOS 14.4+, Swift 6 language mode, tools 6.4) for the App
 | --- | --- | --- |
 | `AppzHotKey` | `AppzHotKeyTests` | Highest-priority key event tap, shortcut type/recording (`AppzShortcut`, `AppzShortcutMonitor`, recorder UI), Carbon global hotkeys |
 | `AppzPermissions` | `AppzPermissionsTests` | Reactive `PermissionCoordinator`, `AppzPermissionView`, warning banner, permission window controller |
-| `AppzUI` | `AppzUITests` | Panels (`AppzFloatingPanel`, `AppzPopupPanel`), settings components (`AppzSettingsCard`/`Row`), `AppzStatusItem`, `AppzSettingsWindowController`, `CustomSegmentedPicker`, `MacVisualEffectView`, `CapsuleSlider` |
+| `AppzUI` | `AppzUITests` | Panels (`AppzFloatingPanel`, `AppzPopupPanel`), settings components (`AppzSettingsCard`/`Row`), `AppzStatusItem`, `AppzSettingsWindowController`, `CustomSegmentedPicker`, `MacVisualEffectView`, `CapsuleSlider`, `AppzSettingsSplitLayout`/`AppzSettingsMetrics` |
 | `AppzFoundation` | `AppzFoundationTests` | `LaunchAtLoginManager`, `AppLogger`, `SystemSettingsURLs`, `AppInstanceGuard`, `AppzFileLog`, `AppzKeychain` |
 | `AppzHub` | `AppzHubTests` | About/update card, `UpdateChecker` for GitHub Releases, `AppMetadata`, `SemanticVersion`, Keychain GitHub token |
 | `AppzClipboard` | Tests stay in Translat-Z | Clipboard history storage, manifest, item factory, thumbnails |

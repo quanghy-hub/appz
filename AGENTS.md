@@ -18,3 +18,7 @@ Monorepo for macOS utility apps sharing a unified foundation and UI design syste
 - `make test-all`: Run full test suites across all apps and packages.
 - `make clean-all`: Wipe local Xcode projects and build caches.
 - `make -C <app> build|test|run`: Run app-specific developer commands.
+
+## UI Conventions
+- Native control first (`List(.sidebar)`, `Form(.grouped)`, `Toggle`, `Picker`, `Slider`, `TabView`); custom views only when macOS has no equivalent, and then they need an accessibility label/value/action, a hit target of at least 24pt, and shared tokens.
+- Settings windows use the shared scaffold (`AppzSettingsSplitLayout`, `AppzSettingsMetrics`) and `AppzPanelMetrics`; do not hardcode window sizes or spacing literals.
