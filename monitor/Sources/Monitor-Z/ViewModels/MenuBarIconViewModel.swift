@@ -141,15 +141,13 @@ final class MenuBarIconViewModel: ObservableObject {
         )
     }
 
-    /// Upload gets an up arrow and download a down arrow; fixed unit modes keep their unit letter.
+    /// Fixed unit modes keep their unit letter; the lines stay plain numbers.
     /// (`SpeedFormatter.format` stays unchanged because its exact output is covered by tests.)
     private func menuBarDisplayText(_ text: String) -> String {
-        let arrows = ["↑", "↓"]
         let suffix = settingsVM.speedUnit.menuBarSuffix
         return text
             .split(separator: "\n", omittingEmptySubsequences: false)
-            .enumerated()
-            .map { index, line in "\(arrows[min(index, arrows.count - 1)])\(line)\(suffix)" }
+            .map { line in "\(line)\(suffix)" }
             .joined(separator: "\n")
     }
 

@@ -243,6 +243,10 @@ private struct PopupContentHeightKey: PreferenceKey {
 /// NSColorWell drawn as a small circle: the corner radius follows the current
 /// height, so the swatch stays round at any size instead of turning into a capsule.
 private final class RoundColorWell: NSColorWell {
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: RowMetrics.colorWellSize, height: RowMetrics.colorWellSize)
+    }
+
     override func layout() {
         super.layout()
         layer?.cornerRadius = bounds.height / 2
@@ -260,6 +264,8 @@ private struct CircularColorWell: NSViewRepresentable {
         colorWell.layer?.masksToBounds = true
         colorWell.layer?.borderWidth = 1
         colorWell.layer?.borderColor = NSColor.separatorColor.cgColor
+        colorWell.setContentHuggingPriority(.required, for: .horizontal)
+        colorWell.setContentCompressionResistancePriority(.required, for: .horizontal)
         colorWell.color = NSColor(color)
         colorWell.target = context.coordinator
         colorWell.action = #selector(Coordinator.colorChanged(_:))
