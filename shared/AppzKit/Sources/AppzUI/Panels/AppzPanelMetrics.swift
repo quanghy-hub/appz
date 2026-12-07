@@ -42,6 +42,17 @@ public enum AppzPanelMetrics {
     public static let shortcutRecorderWidth: CGFloat = 360
     public static let shortcutRecorderHeight: CGFloat = 160
 
+    // MARK: - Dictation HUD Overlay
+
+    /// Chiều rộng mong muốn của HUD dictation: rộng hơn popup menu bar để đủ 4 dòng chữ.
+    public static let overlayWidth: CGFloat = 560
+    /// Chiều cao tối thiểu của HUD: một dòng tiêu đề + một dòng nội dung.
+    public static let overlayMinimumHeight: CGFloat = 96
+    /// Khoảng hở dưới đáy màn hình: HUD nằm trên Dock, không che dòng đang gõ.
+    public static let overlayBottomInset: CGFloat = 80
+    /// Khoảng hở trên đỉnh màn hình: chừa menu bar.
+    public static let overlayTopInset: CGFloat = 24
+
     // MARK: - UI Controls
 
     /// Chiều rộng cố định cho ô điều khiển hành động / phím tắt trong các dòng cài đặt
