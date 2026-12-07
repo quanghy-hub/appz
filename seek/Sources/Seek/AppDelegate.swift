@@ -74,6 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func makeMenu() -> NSMenu {
         let menu = NSMenu()
+        menu.minimumWidth = AppzPanelMetrics.standardPopupWidth
 
         let showItem = NSMenuItem(title: "Mở Seek", action: #selector(showSearch), keyEquivalent: "")
         showItem.target = self
