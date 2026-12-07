@@ -8,10 +8,12 @@ import SwiftUI
 extension SettingsView {
     var engineSection: some View {
         AppzSettingsCard(title: "Thứ tự engine", icon: "arrow.up.arrow.down") {
-            VStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
                 ForEach(Array(preferences.engineOrder.enumerated()), id: \.element) { index, kind in
                     engineRow(index: index, kind: kind)
                 }
+
+                engineLegend
 
                 HStack {
                     Toggle("Tự chuyển engine khi lỗi hoặc quá tải", isOn: $preferences.autoFallback)
@@ -26,53 +28,66 @@ extension SettingsView {
     }
 
     private func engineRow(index: Int, kind: EngineKind) -> some View {
-        HStack(spacing: 10) {
-            Text("\(index + 1)")
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .frame(width: 16)
-                .accessibilityLabel("Vị trí \(index + 1)")
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(kind.displayName).font(.system(size: 13, weight: .medium))
-                    if kind.requiresAPIKey {
-                        keyStatus(kind)
-                    }
+        AppzSettingsRow(title: "\(index + 1). \(kind.displayName)", subtitle: kind.detail) {
+            HStack(spacing: 8) {
+                if kind.requiresAPIKey {
+                    keyStatus(kind)
                 }
-                Text(kind.detail)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                moveButton(
+                    kind: kind,
+                    offset: -1,
+                    symbol: "chevron.up",
+                    label: "Đưa \(kind.displayName) lên",
+                    disabled: index == 0
+                )
+                moveButton(
+                    kind: kind,
+                    offset: 1,
+                    symbol: "chevron.down",
+                    label: "Đưa \(kind.displayName) xuống",
+                    disabled: index == preferences.engineOrder.count - 1
+                )
             }
-            Spacer()
-            moveButton(
-                kind: kind,
-                offset: -1,
-                symbol: "chevron.up",
-                label: "Đưa \(kind.displayName) lên",
-                disabled: index == 0
-            )
-            moveButton(
-                kind: kind,
-                offset: 1,
-                symbol: "chevron.down",
-                label: "Đưa \(kind.displayName) xuống",
-                disabled: index == preferences.engineOrder.count - 1
-            )
         }
-        .padding(.vertical, 4)
-        .padding(.horizontal, 8)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
     }
 
-    /// Trạng thái key bằng cả icon lẫn chữ, không chỉ một chấm màu 6pt.
+    /// Trạng thái key bằng cả chấm màu lẫn chữ, không chỉ dựa vào màu.
+    /// Engine thiếu key bị ``DictationPreferences/resolvedOrder(hasKey:)`` loại khỏi lượt chạy nên ghi rõ "sẽ bỏ qua".
     private func keyStatus(_ kind: EngineKind) -> some View {
         let hasKey = !(storedKeys[kind] ?? "").isEmpty
-        return Label(
-            hasKey ? "có key" : "thiếu key",
-            systemImage: hasKey ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
-        )
-        .font(.system(size: 10, weight: .medium))
+        return HStack(spacing: 4) {
+            Circle()
+                .fill(hasKey ? Color.green : Color.orange)
+                .frame(width: 6, height: 6)
+                .accessibilityHidden(true)
+            Text(hasKey ? "có key" : "thiếu key · sẽ bỏ qua")
+        }
+        .font(.caption2.weight(.medium))
         .foregroundStyle(hasKey ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.orange))
+        .fixedSize()
+    }
+
+    /// Chú giải chấm trạng thái: xanh là chạy được, cam là bị bỏ qua.
+    private var engineLegend: some View {
+        HStack(spacing: 12) {
+            legendItem(color: .green, text: "có key")
+            legendItem(color: .orange, text: "thiếu key · sẽ bỏ qua")
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Chú giải: chấm xanh là có key, chấm cam là thiếu key và sẽ bỏ qua")
+    }
+
+    private func legendItem(color: Color, text: String) -> some View {
+        HStack(spacing: 4) {
+            Circle()
+                .fill(color)
+                .frame(width: 6, height: 6)
+                .accessibilityHidden(true)
+            Text(text)
+        }
     }
 
     /// Nút mũi tên tối thiểu 22pt để bấm được, kèm nhãn cho VoiceOver.

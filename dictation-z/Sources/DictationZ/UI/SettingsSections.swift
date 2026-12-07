@@ -13,12 +13,12 @@ extension SettingsView {
 
     var vocabularySection: some View {
         AppzSettingsCard(title: "Thuật ngữ tiếng Anh", icon: "textformat") {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
                 Text("Mỗi dòng một từ. Gemini dùng làm custom vocabulary, Groq dùng làm prompt.")
-                    .font(.system(size: 11))
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                 TextEditor(text: $vocabularyText)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.system(.callout, design: .monospaced))
                     .frame(height: 110)
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
                     .accessibilityLabel("Thuật ngữ tiếng Anh, mỗi dòng một từ")
@@ -46,20 +46,24 @@ extension SettingsView {
 
     var launchSection: some View {
         AppzSettingsCard(title: "Khởi động", icon: "power") {
-            VStack(alignment: .leading, spacing: 8) {
-                Toggle("Mở Dictation-Z khi đăng nhập", isOn: Binding(
-                    get: { launchAtLogin },
-                    set: { setLaunchAtLogin($0) }
-                ))
-                .toggleStyle(.checkbox)
+            VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
+                AppzSettingsRow(title: "Mở Dictation-Z khi đăng nhập") {
+                    Toggle("", isOn: Binding(
+                        get: { launchAtLogin },
+                        set: { setLaunchAtLogin($0) }
+                    ))
+                    .toggleStyle(.checkbox)
+                    .labelsHidden()
+                    .accessibilityLabel("Mở Dictation-Z khi đăng nhập")
+                }
 
                 Text("Bật để phím tắt sẵn sàng ngay sau khi đăng nhập macOS.")
-                    .font(.system(size: 11))
+                    .font(.caption)
                     .foregroundStyle(.secondary)
 
                 if let launchError {
                     Label(launchError, systemImage: "exclamationmark.triangle.fill")
-                        .font(.system(size: 11))
+                        .font(.caption)
                         .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Mở Login Items") {
@@ -93,23 +97,23 @@ extension SettingsView {
     /// "Kiểm tra lại" dùng chung ở cuối, thay vì lặp lại lệnh mở từng pane ở hai nơi.
     var permissionSection: some View {
         AppzSettingsCard(title: "Quyền", icon: "lock.shield") {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
                 permissionRow(title: "Accessibility", state: accessibilityState, action: gate.openAccessibilitySettings)
                 Text("Cần Accessibility để bắt phím tắt toàn hệ thống và dán ⌘V.")
-                    .font(.system(size: 11))
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                 permissionRow(title: "Microphone", state: microphoneState, action: gate.openMicrophoneSettings)
                 permissionRow(title: "Speech Recognition", state: speechState, action: gate.openSpeechSettings)
                 if speechState == .denied {
                     Text("Speech Recognition bị từ chối nên engine Apple không chạy được. "
                         + "Bật lại trong System Settings › Privacy & Security › Speech Recognition.")
-                        .font(.system(size: 11))
+                        .font(.caption)
                         .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack {
                     Text("Chưa cấp thì macOS sẽ hỏi lại ở lần thu đầu tiên.")
-                        .font(.system(size: 11))
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("Kiểm tra lại") { refreshPermissions() }
@@ -124,21 +128,21 @@ extension SettingsView {
         state: SettingsPermissionState,
         action: @escaping () -> Void
     ) -> some View {
-        HStack {
-            Image(systemName: state.icon)
-                .foregroundStyle(state.color)
-                .accessibilityHidden(true)
-            Text(title)
-            Spacer()
-            Text(state.label)
-                .font(.system(size: 11))
-                .foregroundStyle(state.color)
-                .accessibilityLabel("Trạng thái \(title): \(state.label)")
-            // Chỉ quyền đã bị từ chối mới cần mở System Settings; chưa cấp thì macOS còn hỏi được.
-            if state == .denied {
-                Button("Mở System Settings", action: action)
-                    .controlSize(.small)
-                    .accessibilityLabel("Mở System Settings để cấp quyền \(title)")
+        AppzSettingsRow(title: title) {
+            HStack(spacing: 6) {
+                Image(systemName: state.icon)
+                    .foregroundStyle(state.color)
+                    .accessibilityHidden(true)
+                Text(state.label)
+                    .font(.caption)
+                    .foregroundStyle(state.color)
+                    .accessibilityLabel("Trạng thái \(title): \(state.label)")
+                // Chỉ quyền đã bị từ chối mới cần mở System Settings; chưa cấp thì macOS còn hỏi được.
+                if state == .denied {
+                    Button("Mở System Settings", action: action)
+                        .controlSize(.small)
+                        .accessibilityLabel("Mở System Settings để cấp quyền \(title)")
+                }
             }
         }
     }

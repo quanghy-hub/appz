@@ -49,7 +49,7 @@ final class OverlayModel: ObservableObject {
     /// Ghi chú nhỏ dưới nội dung (độ trễ xử lý); rỗng là không hiện.
     @Published var caption = ""
     /// Chiều rộng do controller kẹp theo `visibleFrame`; view không tự khai lại số đo.
-    @Published var width = OverlayMetrics.width
+    @Published var width = AppzPanelMetrics.overlayWidth
     /// Đã copy nội dung bằng nút trong panel.
     @Published private(set) var copied = false
     /// Controller gắn để nút Đóng gọi `hide()`.
@@ -167,7 +167,12 @@ final class OverlayController {
         let hostingView = NSHostingView(rootView: OverlayView(model: model))
         self.hostingView = hostingView
         panel = AppzFloatingPanel(
-            contentRect: NSRect(x: 0, y: 0, width: OverlayMetrics.width, height: OverlayMetrics.minimumHeight),
+            contentRect: NSRect(
+                x: 0,
+                y: 0,
+                width: AppzPanelMetrics.overlayWidth,
+                height: AppzPanelMetrics.overlayMinimumHeight
+            ),
             enableOutsideClickDismiss: false
         )
         panel.hasShadow = true
@@ -271,7 +276,7 @@ final class OverlayController {
     /// Đo lại nội dung theo `fittingSize`, kẹp chiều rộng/cao vào `visibleFrame` rồi căn lại vị trí.
     private func refreshLayout() {
         let visible = targetVisibleFrame()
-        let width = min(OverlayMetrics.width, visible.width)
+        let width = min(AppzPanelMetrics.overlayWidth, visible.width)
         if abs(model.width - width) > 0.5 {
             model.width = width
             // SwiftUI chỉ áp chiều rộng mới ở nhịp runloop kế tiếp: đo lại sau đó cho khớp.
@@ -282,7 +287,7 @@ final class OverlayController {
         }
         hostingView.layoutSubtreeIfNeeded()
         let fitting = hostingView.fittingSize
-        let height = min(max(OverlayMetrics.minimumHeight, fitting.height), maximumHeight(in: visible))
+        let height = min(max(AppzPanelMetrics.overlayMinimumHeight, fitting.height), maximumHeight(in: visible))
         let size = NSSize(width: width, height: height)
         panel.setContentSize(size)
         position(in: visible, size: size)
@@ -290,12 +295,18 @@ final class OverlayController {
 
     /// Chiều cao tối đa còn dùng được trong `visibleFrame` của màn hình đích.
     private func maximumHeight(in visible: NSRect) -> CGFloat {
-        max(OverlayMetrics.minimumHeight, visible.height - OverlayMetrics.bottomInset - OverlayMetrics.topInset)
+        max(
+            AppzPanelMetrics.overlayMinimumHeight,
+            visible.height - AppzPanelMetrics.overlayBottomInset - AppzPanelMetrics.overlayTopInset
+        )
     }
 
     /// Căn giữa theo chiều ngang, neo trên `bottomInset` rồi kẹp vào `visibleFrame` bằng clamping chung AppzUI.
     private func position(in visible: NSRect, size: NSSize) {
-        let anchor = NSPoint(x: visible.midX, y: visible.minY + OverlayMetrics.bottomInset + size.height / 2)
+        let anchor = NSPoint(
+            x: visible.midX,
+            y: visible.minY + AppzPanelMetrics.overlayBottomInset + size.height / 2
+        )
         let frame = PanelFrameClamping.clampedFrame(size: size, near: anchor)
         if panel.frame != frame {
             panel.setFrame(frame, display: true)

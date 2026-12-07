@@ -29,7 +29,7 @@ struct SettingsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: AppzSettingsMetrics.sectionSpacing) {
                 triggerSection
                 launchSection
                 engineSection
@@ -39,7 +39,7 @@ struct SettingsView: View {
                 aboutSection
                 appInfoSection
             }
-            .padding(18)
+            .padding(AppzSettingsMetrics.detailPadding)
             // Cửa sổ quyết định kích thước (resizable, xem SettingsWindowController): nội dung chỉ giãn theo.
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -58,10 +58,8 @@ struct SettingsView: View {
 
     private var triggerSection: some View {
         AppzSettingsCard(title: "Phím tắt", icon: "keyboard") {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Phím").font(.system(size: 12))
-                    Spacer()
+            VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
+                AppzSettingsRow(title: "Phím") {
                     AppzShortcutRecorderField(shortcut: shortcutBinding)
                 }
 
@@ -76,11 +74,11 @@ struct SettingsView: View {
                 .accessibilityValue(preferences.triggerMode.displayName)
 
                 Text(preferences.triggerMode.detail)
-                    .font(.system(size: 11))
+                    .font(.caption)
                     .foregroundStyle(.secondary)
 
                 Text("Cần ít nhất một phím bổ trợ (Cmd/Option/Control/Shift). Bấm Delete để bỏ gán.")
-                    .font(.system(size: 11))
+                    .font(.caption)
                     .foregroundStyle(.secondary)
 
                 if let invalidShortcut {
@@ -89,7 +87,7 @@ struct SettingsView: View {
                             + "Thêm Cmd/Option/Control/Shift.",
                         systemImage: "exclamationmark.triangle.fill"
                     )
-                    .font(.system(size: 11))
+                    .font(.caption)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
                 }
@@ -118,11 +116,11 @@ struct SettingsView: View {
 
     private var keySection: some View {
         AppzSettingsCard(title: "API key (lưu trong Keychain)", icon: "key") {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
                 keyRow(title: "Gemini", text: $geminiKey, kind: .gemini)
                 keyRow(title: "Groq", text: $groqKey, kind: .groq)
                 Text("Cả hai đều có free tier. Gemini free có thể bị Google dùng dữ liệu để cải thiện sản phẩm.")
-                    .font(.system(size: 11))
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                 SettingsNoticeArea(notice: $keyNotice)
             }
@@ -156,22 +154,23 @@ struct SettingsView: View {
     private func keyRow(title: String, text: Binding<String>, kind: EngineKind) -> some View {
         let stored = storedKeys[kind] ?? ""
         let trimmed = text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        return HStack(spacing: 8) {
-            Text(title).frame(width: 56, alignment: .leading).font(.system(size: 12))
-            SecureField("dán key vào đây", text: text)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 12, design: .monospaced))
-                .accessibilityLabel("API key \(title)")
-            Button("Lưu") { saveKey(text: text, title: title, kind: kind) }
-                .controlSize(.small)
-                .disabled(trimmed.isEmpty || trimmed == stored)
-                .help(trimmed == stored ? "Key chưa thay đổi" : "Lưu key \(title) vào Keychain")
-                .accessibilityLabel("Lưu API key \(title)")
-            Button("Xoá") { pendingDeleteKey = kind }
-                .controlSize(.small)
-                .disabled(stored.isEmpty)
-                .help(stored.isEmpty ? "Chưa có key \(title) để xoá" : "Xoá key \(title) khỏi Keychain")
-                .accessibilityLabel("Xoá API key \(title)")
+        return AppzSettingsRow(title: title) {
+            HStack(spacing: 8) {
+                SecureField("dán key vào đây", text: text)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(.callout, design: .monospaced))
+                    .accessibilityLabel("API key \(title)")
+                Button("Lưu") { saveKey(text: text, title: title, kind: kind) }
+                    .controlSize(.small)
+                    .disabled(trimmed.isEmpty || trimmed == stored)
+                    .help(trimmed == stored ? "Key chưa thay đổi" : "Lưu key \(title) vào Keychain")
+                    .accessibilityLabel("Lưu API key \(title)")
+                Button("Xoá") { pendingDeleteKey = kind }
+                    .controlSize(.small)
+                    .disabled(stored.isEmpty)
+                    .help(stored.isEmpty ? "Chưa có key \(title) để xoá" : "Xoá key \(title) khỏi Keychain")
+                    .accessibilityLabel("Xoá API key \(title)")
+            }
         }
     }
 
@@ -239,7 +238,7 @@ struct SettingsView: View {
                 Text("Chưa cấp Accessibility thì phím tắt sẽ không nhận.")
                 Text("Bấm icon trên menu bar để bật/tắt mic thủ công.")
             }
-            .font(.system(size: 11))
+            .font(.caption)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }

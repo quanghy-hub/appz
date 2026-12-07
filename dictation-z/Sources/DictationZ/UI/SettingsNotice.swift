@@ -53,7 +53,7 @@ struct SettingsNoticeArea: View {
     var body: some View {
         if let notice {
             Label(notice.message, systemImage: notice.symbol)
-                .font(.system(size: 11))
+                .font(.caption)
                 .foregroundStyle(notice.tint)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine)
