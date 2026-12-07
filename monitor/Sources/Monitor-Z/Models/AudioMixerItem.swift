@@ -40,7 +40,7 @@ struct AudioMixerItem: Identifiable, Hashable {
     /// Display title optimized for menu presentation
     var displayTitle: String {
         if kind == .browserTab, let bundleIdentifier {
-            return Self.browserDisplayNames[bundleIdentifier] ?? "Browser"
+            return Self.browserDisplayNames[bundleIdentifier] ?? "Trình duyệt"
         }
         return title
     }
@@ -99,7 +99,7 @@ struct BrowserAudioTab: Identifiable, Hashable {
         self.windowIndex = windowIndex
         self.tabIndex = tabIndex
         processID = Int32(fields[2])
-        title = fields[3].isEmpty ? "Untitled Tab" : fields[3]
+        title = fields[3].isEmpty ? "Thẻ không tên" : fields[3]
         mediaElementCount = mediaCount
         audibleMediaElementCount = audibleCount
         url = fields[6]

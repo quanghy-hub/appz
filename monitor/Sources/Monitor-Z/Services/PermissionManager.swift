@@ -25,8 +25,8 @@ final class PermissionManager: ObservableObject {
     static let accessibilityItem = PermissionItem(
         id: "accessibility",
         type: .accessibility,
-        title: "Accessibility (Media Keys)",
-        description: "Receive the global Media Play key and pause Apple Music/iTunes when the music blocker is on.",
+        title: "Trợ năng (Phím media)",
+        description: "Nhận phím Play media toàn cục và tạm dừng Apple Music/iTunes khi chặn nhạc đang bật.",
         iconSystemName: "hand.point.up.braille.fill",
         isRequired: true
     )
@@ -34,8 +34,8 @@ final class PermissionManager: ObservableObject {
     static let automationItem = PermissionItem(
         id: "appleEvents",
         type: .automation(),
-        title: "Apple Events (Browser Tabs)",
-        description: "Read the playing Safari/Google Chrome tabs and change each tab's volume.",
+        title: "Apple Events (Tab trình duyệt)",
+        description: "Đọc các tab Safari/Google Chrome đang phát và đổi âm lượng từng tab.",
         iconSystemName: "applescript.fill",
         isRequired: false
     )
@@ -43,8 +43,8 @@ final class PermissionManager: ObservableObject {
     static let audioCaptureItem = PermissionItem(
         id: "audioCapture",
         type: .screenCapture,
-        title: "System Audio Recording (Per-App Volume)",
-        description: "Capture output audio through Core Audio process taps for the per-app volume mixer.",
+        title: "Ghi âm thanh hệ thống (Âm lượng từng ứng dụng)",
+        description: "Ghi âm thanh đầu ra qua các tap tiến trình Core Audio cho bộ trộn âm lượng từng ứng dụng.",
         iconSystemName: "waveform.badge.mic",
         isRequired: false
     )
@@ -79,7 +79,7 @@ final class PermissionManager: ObservableObject {
 
         let appIdentity = AppIdentity(
             name: "Monitor-Z",
-            subtitle: "Monitor-Z uses Accessibility for media keys, Apple Events for browser tabs, and System Audio Recording for the per-app mixer.",
+            subtitle: "Monitor-Z dùng Trợ năng cho phím media, Apple Events cho tab trình duyệt và Ghi âm thanh hệ thống cho bộ trộn âm lượng từng ứng dụng.",
             iconSystemName: "gauge.with.dots.needle.bottom.50percent",
             gradientColors: [Color.cyan.opacity(0.8), Color.blue.opacity(0.9)]
         )

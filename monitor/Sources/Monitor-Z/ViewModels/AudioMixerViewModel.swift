@@ -4,7 +4,7 @@ import SwiftUI
 @MainActor
 final class AudioMixerViewModel: ObservableObject {
     @Published var audioMixerItems: [AudioMixerItem] = []
-    @Published var audioMixerStatus = "Refresh to scan playing apps"
+    @Published var audioMixerStatus = "Làm mới để quét ứng dụng đang phát"
     @Published var isAudioMixerRefreshing = false
 
     let audioSessionCatalog: any AudioSessionProviding
@@ -31,7 +31,7 @@ final class AudioMixerViewModel: ObservableObject {
     func refreshAudioMixer() {
         guard !isAudioMixerRefreshing else { return }
         isAudioMixerRefreshing = true
-        audioMixerStatus = "Scanning for playing apps..."
+        audioMixerStatus = "Đang quét ứng dụng đang phát..."
 
         let catalog = audioSessionCatalog
         Task { @MainActor [weak self] in
@@ -40,7 +40,7 @@ final class AudioMixerViewModel: ObservableObject {
             audioMixerItems = items
 
             if items.isEmpty {
-                audioMixerStatus = "No playing apps detected."
+                audioMixerStatus = "Không phát hiện ứng dụng đang phát."
             } else {
                 audioMixerStatus = ""
             }
@@ -64,7 +64,7 @@ final class AudioMixerViewModel: ObservableObject {
            let item = audioMixerItems.first(where: { $0.id == itemID }),
            item.kind == .browserTab
         {
-            audioMixerStatus = "Browser-tab volume needs Apple Events permission."
+            audioMixerStatus = "Âm lượng tab trình duyệt cần quyền Apple Events."
             return
         }
 

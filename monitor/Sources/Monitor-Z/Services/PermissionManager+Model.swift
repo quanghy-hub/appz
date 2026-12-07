@@ -33,11 +33,11 @@ enum MonitorPermission: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .accessibility:
-            "Accessibility (Media Keys)"
+            "Trợ năng (Phím media)"
         case .appleEvents:
-            "Apple Events (Browser Tabs)"
+            "Apple Events (Tab trình duyệt)"
         case .audioCapture:
-            "System Audio Recording (Per-App Volume)"
+            "Ghi âm thanh hệ thống (Âm lượng từng ứng dụng)"
         }
     }
 
@@ -45,11 +45,11 @@ enum MonitorPermission: String, CaseIterable, Identifiable, Sendable {
     var explanation: String {
         switch self {
         case .accessibility:
-            "Lets Monitor-Z receive the global Media Play key and pause Apple Music/iTunes when the music blocker is on."
+            "Cho phép Monitor-Z nhận phím Play media toàn cục và tạm dừng Apple Music/iTunes khi chặn nhạc đang bật."
         case .appleEvents:
-            "Lets Monitor-Z read the playing Safari/Google Chrome tabs and change each tab's volume. Without it, app volume still works and browser-tab volume is switched off."
+            "Cho phép Monitor-Z đọc các tab Safari/Google Chrome đang phát và đổi âm lượng từng tab. Nếu không có quyền này, âm lượng ứng dụng vẫn hoạt động nhưng âm lượng tab trình duyệt sẽ bị tắt."
         case .audioCapture:
-            "Lets the per-app volume mixer capture output through Core Audio process taps. macOS lists this under Screen & System Audio Recording; Monitor-Z never reads screen pixels or microphone input."
+            "Cho phép bộ trộn âm lượng từng ứng dụng ghi âm thanh đầu ra qua các tap tiến trình Core Audio. macOS liệt kê quyền này trong Ghi màn hình & âm thanh hệ thống; Monitor-Z không bao giờ đọc điểm ảnh màn hình hay đầu vào micro."
         }
     }
 
@@ -57,11 +57,11 @@ enum MonitorPermission: String, CaseIterable, Identifiable, Sendable {
     var degradedExplanation: String {
         switch self {
         case .accessibility:
-            "Media keys and the music blocker stay unavailable until Accessibility is granted."
+            "Phím media và chặn nhạc sẽ không khả dụng cho đến khi được cấp quyền Trợ năng."
         case .appleEvents:
-            "Browser-tab volume is disabled. App volume and the rest of Monitor-Z keep working."
+            "Âm lượng tab trình duyệt bị tắt. Âm lượng ứng dụng và phần còn lại của Monitor-Z vẫn hoạt động."
         case .audioCapture:
-            "Per-app volume is unavailable. Interface speeds, CPU/RAM/battery, browser-tab volume, and the music blocker keep working."
+            "Âm lượng từng ứng dụng không khả dụng. Tốc độ mạng, CPU/RAM/pin, âm lượng tab trình duyệt và chặn nhạc vẫn hoạt động."
         }
     }
 
@@ -122,13 +122,13 @@ enum MonitorPermissionStatus: String, CaseIterable, Sendable {
     var displayName: String {
         switch self {
         case .unknown:
-            "Unknown"
+            "Không rõ"
         case .notDetermined:
-            "Not requested"
+            "Chưa yêu cầu"
         case .granted:
-            "Granted"
+            "Đã cấp"
         case .denied:
-            "Not granted"
+            "Chưa cấp"
         }
     }
 }

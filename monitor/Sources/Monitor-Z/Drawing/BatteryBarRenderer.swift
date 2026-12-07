@@ -90,7 +90,7 @@ enum BatteryBarRenderer {
             weight: .heavy
         )
         let colorConfiguration = NSImage.SymbolConfiguration(paletteColors: [color])
-        guard let bolt = NSImage(systemSymbolName: "bolt.fill", accessibilityDescription: "Charging")?
+        guard let bolt = NSImage(systemSymbolName: "bolt.fill", accessibilityDescription: "Đang sạc")?
             .withSymbolConfiguration(sizeConfiguration.applying(colorConfiguration))
         else {
             return

@@ -74,9 +74,9 @@ final class MusicBlockerService {
         var message: String {
             switch self {
             case .ready:
-                "Watching for Apple Music and iTunes"
+                "Đang theo dõi Apple Music và iTunes"
             case let .blocked(applicationName):
-                "Blocked \(applicationName)"
+                "Đã chặn \(applicationName)"
             case let .failed(message):
                 message
             }
@@ -139,7 +139,7 @@ final class MusicBlockerService {
         }
 
         guard playKeyMonitor.start() else {
-            onEvent?(.failed("Could not monitor the media Play key."))
+            onEvent?(.failed("Không thể theo dõi phím Play của media."))
             return
         }
         onEvent?(.ready)
@@ -252,7 +252,7 @@ final class MusicBlockerService {
         pendingProcessIdentifiers.remove(processIdentifier)
 
         guard application.isTerminated else {
-            onEvent?(.failed("Could not close \(applicationName)."))
+            onEvent?(.failed("Không thể đóng \(applicationName)."))
             return
         }
 
@@ -293,7 +293,7 @@ final class MusicBlockerService {
                   resolvedURL.pathExtension.lowercased() == "app",
                   Bundle(url: resolvedURL)?.bundleIdentifier != nil
             else {
-                onEvent?(.failed("Replacement app not found or is not a valid bundle."))
+                onEvent?(.failed("Không tìm thấy ứng dụng thay thế hoặc gói ứng dụng không hợp lệ."))
                 return
             }
             let configuration = NSWorkspace.OpenConfiguration()
@@ -305,7 +305,7 @@ final class MusicBlockerService {
             }
         case .website:
             guard workspace.open(replacement.url) else {
-                onEvent?(.failed("Could not open the replacement URL."))
+                onEvent?(.failed("Không thể mở URL thay thế."))
                 return
             }
         }
@@ -316,7 +316,7 @@ final class MusicBlockerService {
         logger.error("Could not open replacement application: \(error.localizedDescription, privacy: .public)")
         // Reset launch date so a retry is allowed immediately after a failed launch.
         lastReplacementLaunchDate = .distantPast
-        onEvent?(.failed("Could not open the replacement application."))
+        onEvent?(.failed("Không thể mở ứng dụng thay thế."))
     }
 
     func cleanup() {

@@ -12,7 +12,10 @@ enum SpeedUnit: String, CaseIterable, Identifiable {
     }
 
     var displayName: String {
-        rawValue
+        switch self {
+        case .auto: "Tự động"
+        default: rawValue
+        }
     }
 
     /// Short unit suffix appended to fixed-unit menu bar numbers.

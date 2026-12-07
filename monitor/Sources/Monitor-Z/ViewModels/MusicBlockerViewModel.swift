@@ -24,7 +24,7 @@ final class MusicBlockerViewModel: ObservableObject {
         }
     }
 
-    @Published var status = "Disabled"
+    @Published var status = "Đã tắt"
     @Published var hasError = false
 
     let musicBlockerService: MusicBlockerService

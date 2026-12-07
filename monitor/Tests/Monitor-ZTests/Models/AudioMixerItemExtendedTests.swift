@@ -39,7 +39,7 @@ struct AudioMixerItemExtendedTests {
         tab = makeItem(kind: .browserTab, title: "YouTube", bundleID: "org.chromium.Chromium")
         #expect(tab.displayTitle == "Chromium")
         tab = makeItem(kind: .browserTab, title: "YouTube", bundleID: "com.example.unknownbrowser")
-        #expect(tab.displayTitle == "Browser") // unknown bundle id -> generic fallback
+        #expect(tab.displayTitle == "Trình duyệt") // unknown bundle id -> generic fallback
     }
 
     @Test("displayTitle for app")
@@ -82,7 +82,7 @@ struct NetTrafficStatTests {
 
     @Test("SpeedUnit identifiers")
     func speedUnits() {
-        #expect(SpeedUnit.auto.displayName == "Auto")
+        #expect(SpeedUnit.auto.displayName == "Tự động")
         #expect(SpeedUnit.kb.rawValue == "KB/s")
     }
 

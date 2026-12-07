@@ -204,7 +204,7 @@ actor AudioSessionCatalog {
             processID: session.processID,
             bundleIdentifier: session.bundleID,
             title: session.name,
-            subtitle: "App audio output",
+            subtitle: "Đầu ra âm thanh ứng dụng",
             isAudible: session.isRunningOutput,
             canSetVolume: true,
             volume: volume,
@@ -214,7 +214,7 @@ actor AudioSessionCatalog {
     }
 
     private func item(for tab: BrowserAudioTab) -> AudioMixerItem {
-        let subtitle = "\(tab.browserName) window \(tab.windowIndex), tab \(tab.tabIndex)"
+        let subtitle = "\(tab.browserName) cửa sổ \(tab.windowIndex), thẻ \(tab.tabIndex)"
         return AudioMixerItem(
             id: tab.id,
             kind: .browserTab,

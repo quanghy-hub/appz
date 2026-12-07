@@ -16,13 +16,13 @@ struct AudioMixerSectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 8) {
-                SectionHeader(title: "Volume Mixer")
+                SectionHeader(title: "Bộ trộn âm lượng")
 
                 if audioMixerVM.audioMixerItems.count > Self.maxVisibleRows {
-                    Text("\(audioMixerVM.audioMixerItems.count) apps")
+                    Text("\(audioMixerVM.audioMixerItems.count) ứng dụng")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .accessibilityLabel("\(audioMixerVM.audioMixerItems.count) apps in the list")
+                        .accessibilityLabel("\(audioMixerVM.audioMixerItems.count) ứng dụng trong danh sách")
                 }
 
                 Spacer()
@@ -30,7 +30,7 @@ struct AudioMixerSectionView: View {
                 if audioMixerVM.isAudioMixerRefreshing {
                     ProgressView()
                         .controlSize(.small)
-                        .accessibilityLabel("Scanning for playing apps")
+                        .accessibilityLabel("Đang quét ứng dụng đang phát")
                 }
 
                 Button {
@@ -44,8 +44,8 @@ struct AudioMixerSectionView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 .disabled(audioMixerVM.isAudioMixerRefreshing)
-                .help("Scan for playing apps")
-                .accessibilityLabel("Scan for playing apps")
+                .help("Quét ứng dụng đang phát")
+                .accessibilityLabel("Quét ứng dụng đang phát")
             }
 
             if audioMixerVM.audioMixerItems.isEmpty {
@@ -87,11 +87,11 @@ struct AudioMixerSectionView: View {
             Button {
                 audioMixerVM.refreshAudioMixer()
             } label: {
-                Label("Scan", systemImage: "arrow.clockwise")
+                Label("Quét", systemImage: "arrow.clockwise")
             }
             .controlSize(.small)
             .disabled(audioMixerVM.isAudioMixerRefreshing)
-            .accessibilityHint("Looks for apps that are currently playing audio")
+            .accessibilityHint("Tìm các ứng dụng đang phát âm thanh")
         }
         .padding(.vertical, 8)
     }
@@ -160,7 +160,7 @@ private struct AudioMixerRow: View {
                         set: { audioMixerVM.setAudioVolume($0, for: itemID) }
                     ),
                     range: 0 ... item.maxVolume,
-                    label: "Volume for \(item.displayTitle)"
+                    label: "Âm lượng của \(item.displayTitle)"
                 )
                 .help(volumeHelp(for: item))
 
@@ -180,8 +180,8 @@ private struct AudioMixerRow: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(item.isDefaultVolume || !canAdjust)
-                .help("Reset to 100%")
-                .accessibilityLabel("Reset \(item.displayTitle) volume to 100 percent")
+                .help("Đặt lại 100%")
+                .accessibilityLabel("Đặt lại âm lượng \(item.displayTitle) về 100 phần trăm")
 
                 Button {
                     toggleMute(for: item)
@@ -194,8 +194,8 @@ private struct AudioMixerRow: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!canAdjust)
-                .help(isMuted(item) ? "Unmute" : "Mute")
-                .accessibilityLabel(isMuted(item) ? "Unmute \(item.displayTitle)" : "Mute \(item.displayTitle)")
+                .help(isMuted(item) ? "Bật tiếng" : "Tắt tiếng")
+                .accessibilityLabel(isMuted(item) ? "Bật tiếng \(item.displayTitle)" : "Tắt tiếng \(item.displayTitle)")
             }
             .frame(minHeight: RowMetrics.rowHeight)
             .opacity(canAdjust ? 1 : 0.55)
@@ -234,19 +234,19 @@ private struct AudioMixerRow: View {
 
     private func disabledReason(for item: AudioMixerItem) -> String {
         if !item.canSetVolume {
-            return "This app does not expose a volume control."
+            return "Ứng dụng này không có điều khiển âm lượng."
         }
         if item.kind == .browserTab, !permissionManager.isBrowserAudioAvailable {
-            return "Apple Events permission is required for browser tabs."
+            return "Tab trình duyệt cần quyền Apple Events."
         }
-        return "Volume control unavailable."
+        return "Không có điều khiển âm lượng."
     }
 
     private func volumeHelp(for item: AudioMixerItem) -> String {
         if item.kind == .browserTab, !permissionManager.isBrowserAudioAvailable {
-            return "Browser-tab volume needs Apple Events permission. Open the Permissions window to enable it."
+            return "Âm lượng tab trình duyệt cần quyền Apple Events. Mở cửa sổ Quyền để bật."
         }
-        return "Volume for \(item.displayTitle)"
+        return "Âm lượng của \(item.displayTitle)"
     }
 }
 
@@ -261,7 +261,7 @@ private struct VolumeTrack: View {
             .tint(.blue)
             .controlSize(.small)
             .accessibilityLabel(label)
-            .accessibilityValue("\(mixerVolumePercent(normalizedValue)) percent")
+            .accessibilityValue("\(mixerVolumePercent(normalizedValue)) phần trăm")
             .frame(minHeight: RowMetrics.hitTarget)
     }
 

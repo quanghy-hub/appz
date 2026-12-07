@@ -82,7 +82,7 @@ extension DefaultsBackedSuites {
                 accessibilityGrantedHook: hookRecorder.hook()
             )
 
-            #expect(vm.status == "Disabled")
+            #expect(vm.status == "Đã tắt")
             #expect(!vm.hasError)
 
             // J2g: fire via service.onEvent which the vm installed; observe vm.status
@@ -91,7 +91,7 @@ extension DefaultsBackedSuites {
             await Task.yield()
 
             let didUpdateStatus = await TestHelpers.eventually(timeout: 1.0) {
-                await MainActor.run { vm.status == "Watching for Apple Music and iTunes" }
+                await MainActor.run { vm.status == "Đang theo dõi Apple Music và iTunes" }
             }
             #expect(didUpdateStatus, "status should update when service fires .ready")
             #expect(!vm.hasError)
@@ -354,7 +354,7 @@ extension DefaultsBackedSuites {
             cleanupDefaults()
         }
 
-        // MARK: - Initial status is "Disabled"
+        // MARK: - Initial status is "Đã tắt"
 
         @Test("Initial status is Disabled")
         func initialStatus() {
@@ -371,7 +371,7 @@ extension DefaultsBackedSuites {
                 accessibilityGrantedHook: hookRecorder.hook()
             )
 
-            #expect(vm.status == "Disabled")
+            #expect(vm.status == "Đã tắt")
             #expect(!vm.hasError)
             cleanupDefaults()
         }
@@ -396,7 +396,7 @@ extension DefaultsBackedSuites {
             service.onEvent?(.blocked("Music"))
 
             let updated = await TestHelpers.eventually(timeout: 1.0) {
-                await MainActor.run { vm.status == "Blocked Music" }
+                await MainActor.run { vm.status == "Đã chặn Music" }
             }
             #expect(updated, "status should update to 'Blocked Music'")
             #expect(!vm.hasError)

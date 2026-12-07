@@ -25,7 +25,7 @@ struct MenuContentView: View {
 
                 // MARK: - System Monitor
 
-                SectionHeader(title: "System Monitor")
+                SectionHeader(title: "Giám sát hệ thống")
 
                 // CPU Row
                 HStack(spacing: 8) {
@@ -66,7 +66,7 @@ struct MenuContentView: View {
                 // Battery Row (desktop Macs without a battery hide the toggle and color well)
                 if systemVM.batteryHasBattery {
                     HStack(spacing: 8) {
-                        Toggle("BAT", isOn: $settingsVM.showBatteryBar)
+                        Toggle("PIN", isOn: $settingsVM.showBatteryBar)
                             .toggleStyle(.checkbox)
                             .frame(width: RowMetrics.toggleLabelWidth, alignment: .leading)
 
@@ -99,9 +99,9 @@ struct MenuContentView: View {
 
                 // MARK: - Update Interval
 
-                SectionHeader(title: "Update Interval")
+                SectionHeader(title: "Chu kỳ cập nhật")
 
-                Picker("Update Interval", selection: $settingsVM.netSpeedUpdateInterval) {
+                Picker("Chu kỳ cập nhật", selection: $settingsVM.netSpeedUpdateInterval) {
                     ForEach(NetSpeedUpdateInterval.allCases) { interval in
                         Text(interval.displayName).tag(interval)
                     }
@@ -113,9 +113,9 @@ struct MenuContentView: View {
 
                 // MARK: - Speed Unit
 
-                SectionHeader(title: "Speed Unit")
+                SectionHeader(title: "Đơn vị tốc độ")
 
-                Picker("Speed Unit", selection: $settingsVM.speedUnit) {
+                Picker("Đơn vị tốc độ", selection: $settingsVM.speedUnit) {
                     ForEach(SpeedUnit.allCases) { unit in
                         Text(unit.displayName).tag(unit)
                     }
@@ -141,7 +141,7 @@ struct MenuContentView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
-                        Toggle("Start at Login", isOn: $settingsVM.autoLaunchEnabled)
+                        Toggle("Mở cùng macOS", isOn: $settingsVM.autoLaunchEnabled)
                             .toggleStyle(.checkbox)
                             .fixedSize()
                             .onChange(of: settingsVM.autoLaunchEnabled, initial: false) { oldState, newState in
@@ -150,7 +150,7 @@ struct MenuContentView: View {
 
                         Spacer()
 
-                        Button("Permissions") {
+                        Button("Quyền") {
                             PermissionOnboardingWindowController.show(manager: permissionManager)
                         }
                         .controlSize(.small)
@@ -160,7 +160,7 @@ struct MenuContentView: View {
                         }
                         .controlSize(.small)
 
-                        Button("Quit") {
+                        Button("Thoát") {
                             NSApplication.shared.terminate(nil)
                         }
                         .controlSize(.small)

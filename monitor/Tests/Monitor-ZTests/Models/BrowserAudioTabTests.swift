@@ -36,7 +36,7 @@ struct BrowserAudioTabTests {
     func emptyTitle() {
         let line = "1\t2\t1234\t\t3\t1\thttps://example.com"
         let tab = BrowserAudioTab(line: line, browserName: "Safari")
-        #expect(tab?.title == "Untitled Tab")
+        #expect(tab?.title == "Thẻ không tên")
     }
 
     @Test("Can set volume with media")

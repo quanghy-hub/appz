@@ -90,7 +90,7 @@ struct MonitorZApp: App {
             Image(nsImage: iconVM.currentIcon)
                 .tag("MenuBarIcon")
                 .accessibilityLabel(menuBarAccessibilityLabel)
-                .accessibilityHint("Opens the Monitor-Z menu")
+                .accessibilityHint("Mở menu Monitor-Z")
         }
         .menuBarExtraStyle(.window)
     }
@@ -104,14 +104,14 @@ struct MonitorZApp: App {
 
         var parts = [
             "Monitor-Z",
-            "upload \(upload)\(unitSuffix)",
-            "download \(download)\(unitSuffix)",
-            "CPU \(Int(systemVM.cpuUsage * 100)) percent",
-            "RAM \(Int(systemVM.ramUsage * 100)) percent"
+            "tải lên \(upload)\(unitSuffix)",
+            "tải xuống \(download)\(unitSuffix)",
+            "CPU \(Int(systemVM.cpuUsage * 100)) phần trăm",
+            "RAM \(Int(systemVM.ramUsage * 100)) phần trăm"
         ]
         if systemVM.batteryHasBattery {
-            let charging = systemVM.batteryIsCharging ? " charging" : ""
-            parts.append("battery \(Int(systemVM.batteryLevel * 100)) percent\(charging)")
+            let charging = systemVM.batteryIsCharging ? " đang sạc" : ""
+            parts.append("pin \(Int(systemVM.batteryLevel * 100)) phần trăm\(charging)")
         }
         return parts.joined(separator: ", ")
     }

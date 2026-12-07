@@ -8,22 +8,22 @@ struct MusicBlockerSectionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(title: "Music Blocker")
+            SectionHeader(title: "Chặn nhạc")
 
             HStack(spacing: 8) {
-                Toggle("Block Apple Music / iTunes", isOn: enabledBinding)
+                Toggle("Chặn Apple Music / iTunes", isOn: enabledBinding)
                     .toggleStyle(.checkbox)
 
                 Spacer()
 
                 if musicBlockerVM.isEnabled {
-                    Button(musicBlockerVM.replacement.isEmpty ? "Set Replacement..." : "Change...") {
+                    Button(musicBlockerVM.replacement.isEmpty ? "Đặt ứng dụng thay thế..." : "Thay đổi...") {
                         isEditingReplacement = true
                     }
                     .controlSize(.small)
 
                     if !musicBlockerVM.replacement.isEmpty {
-                        Button("Clear") {
+                        Button("Xoá") {
                             // G7: surface failure instead of silently discarding the Result
                             if case let .failure(error) = musicBlockerVM.saveReplacement("") {
                                 clearError = error.localizedDescription
@@ -38,7 +38,7 @@ struct MusicBlockerSectionView: View {
 
             if musicBlockerVM.isEnabled {
                 if !musicBlockerVM.replacement.isEmpty {
-                    Text("Instead open: \(musicBlockerVM.replacement)")
+                    Text("Mở thay thế: \(musicBlockerVM.replacement)")
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
@@ -53,14 +53,14 @@ struct MusicBlockerSectionView: View {
             }
         }
         .font(.subheadline)
-        .alert("Enable Music Blocker?", isPresented: $isConfirmingEnable) {
-            Button("Enable") {
+        .alert("Bật chặn nhạc?", isPresented: $isConfirmingEnable) {
+            Button("Bật") {
                 musicBlockerVM.isEnabled = true
             }
-            Button("Cancel", role: .cancel) {}
+            Button("Huỷ", role: .cancel) {}
         } message: {
             Text(
-                "Apple Music or iTunes will be closed when detected. A configured replacement opens only after the blocked app has stopped."
+                "Apple Music hoặc iTunes sẽ bị đóng khi được phát hiện. Ứng dụng thay thế đã đặt chỉ mở sau khi ứng dụng bị chặn đã dừng."
             )
         }
         .sheet(isPresented: $isEditingReplacement) {
@@ -101,12 +101,12 @@ private struct MusicReplacementEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Replacement App or Website")
+            Text("Ứng dụng hoặc trang web thay thế")
                 .font(.headline)
-            Text("Use an absolute .app path or an http/https URL.")
+            Text("Dùng đường dẫn .app tuyệt đối hoặc URL http/https.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            TextField("/Applications/Spotify.app or https://...", text: $value)
+            TextField("/Applications/Spotify.app hoặc https://...", text: $value)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 360)
 
@@ -118,10 +118,10 @@ private struct MusicReplacementEditor: View {
 
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel) {
+                Button("Huỷ", role: .cancel) {
                     dismiss()
                 }
-                Button("Save") {
+                Button("Lưu") {
                     save()
                 }
                 .keyboardShortcut(.defaultAction)

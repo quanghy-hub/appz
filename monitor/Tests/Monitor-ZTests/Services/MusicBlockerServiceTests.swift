@@ -344,7 +344,7 @@ struct MusicBlockerServiceTests {
         }
         #expect(failEvent != nil, "Should emit .failed event when key monitor fails to start")
         if case let .failed(msg) = failEvent {
-            #expect(msg.lowercased().contains("play key") || msg.lowercased().contains("monitor"),
+            #expect(msg.lowercased().contains("phím play") || msg.lowercased().contains("theo dõi"),
                     "Failure message should mention the play key monitor; got: \(msg)")
         }
     }
@@ -659,8 +659,8 @@ struct MusicBlockerServiceTests {
 
     @Test("Event message strings")
     func eventMessages() {
-        #expect(MusicBlockerService.Event.ready.message == "Watching for Apple Music and iTunes")
-        #expect(MusicBlockerService.Event.blocked("Music").message == "Blocked Music")
+        #expect(MusicBlockerService.Event.ready.message == "Đang theo dõi Apple Music và iTunes")
+        #expect(MusicBlockerService.Event.blocked("Music").message == "Đã chặn Music")
         #expect(MusicBlockerService.Event.failed("Oops").message == "Oops")
         #expect(!MusicBlockerService.Event.ready.isError)
         #expect(!MusicBlockerService.Event.blocked("Music").isError)

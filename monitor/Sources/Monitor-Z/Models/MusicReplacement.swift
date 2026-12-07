@@ -15,13 +15,13 @@ struct MusicReplacement: Equatable {
         var errorDescription: String? {
             switch self {
             case .unsupportedValue:
-                "Enter an absolute .app path or an http/https URL."
+                "Nhập đường dẫn .app tuyệt đối hoặc URL http/https."
             case .applicationDoesNotExist:
-                "The selected application does not exist."
+                "Ứng dụng đã chọn không tồn tại."
             case .applicationRequired:
-                "The replacement path must point to an .app bundle."
+                "Đường dẫn thay thế phải trỏ tới một gói .app."
             case .blockedApplication:
-                "Music and iTunes cannot be used as their own replacement."
+                "Không thể dùng Music hoặc iTunes làm ứng dụng thay thế cho chính chúng."
             }
         }
     }

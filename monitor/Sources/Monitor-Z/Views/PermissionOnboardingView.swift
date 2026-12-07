@@ -16,10 +16,10 @@ struct PermissionOnboardingView: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                         .accessibilityHidden(true)
-                    Text("Permission needed")
+                    Text("Cần quyền truy cập")
                         .font(.subheadline.weight(.semibold))
                     Spacer()
-                    Button("Re-check") {
+                    Button("Kiểm tra lại") {
                         manager.recheck()
                     }
                     .controlSize(.small)
@@ -54,15 +54,17 @@ struct PermissionMatrixView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Monitor-Z Permissions")
+                        Text("Quyền của Monitor-Z")
                             .font(.title3.weight(.bold))
-                        Text("Preflight runs without prompting. Monitor-Z asks the system only when you press Request.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Text(
+                            "Quá trình kiểm tra trước không hiển thị hộp thoại. Monitor-Z chỉ hỏi hệ thống khi bạn bấm Yêu cầu."
+                        )
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
-                    Button("Re-check") {
+                    Button("Kiểm tra lại") {
                         manager.recheck()
                     }
                     .controlSize(.small)
@@ -77,7 +79,7 @@ struct PermissionMatrixView: View {
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
                     Text(
-                        "Apple Events uses NSAppleEventsUsageDescription; Core Audio taps use NSAudioCaptureUsageDescription. Both prompts land in System Settings → Privacy & Security."
+                        "Apple Events dùng NSAppleEventsUsageDescription; các tap Core Audio dùng NSAudioCaptureUsageDescription. Cả hai hộp thoại đều xuất hiện trong Cài đặt hệ thống → Quyền riêng tư & Bảo mật."
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -132,19 +134,19 @@ private struct PermissionRow: View {
             if !status.isGranted {
                 HStack(spacing: 8) {
                     if permission.canRequestFromApp {
-                        Button("Request Access") {
+                        Button("Yêu cầu quyền") {
                             manager.request(permission)
                         }
                         .controlSize(.small)
                     }
 
-                    Button("Open System Settings") {
+                    Button("Mở Cài đặt hệ thống") {
                         manager.openSettings(for: permission)
                     }
                     .controlSize(.small)
 
                     if !permission.canRequestFromApp {
-                        Text("macOS asks automatically on first use.")
+                        Text("macOS sẽ tự hỏi trong lần sử dụng đầu tiên.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -169,7 +171,7 @@ private struct PermissionKindBadge: View {
 
     var body: some View {
         let tint = isRequired ? Color.orange : Color.secondary
-        Text(isRequired ? "Required" : "Optional")
+        Text(isRequired ? "Bắt buộc" : "Tuỳ chọn")
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(tint)
             .padding(.horizontal, 5)
@@ -215,7 +217,7 @@ struct BrowserAudioPermissionNotice: View {
     var body: some View {
         if !manager.isBrowserAudioAvailable {
             PermissionNotice(
-                title: "Browser-tab volume is off",
+                title: "Âm lượng tab trình duyệt đang tắt",
                 message: MonitorPermission.appleEvents.degradedExplanation,
                 systemImage: MonitorPermission.appleEvents.systemImage,
                 status: manager.status(for: .appleEvents),
@@ -234,7 +236,7 @@ struct ProcessAudioPermissionNotice: View {
     var body: some View {
         if !manager.isProcessAudioAvailable {
             PermissionNotice(
-                title: "Per-app volume is limited",
+                title: "Âm lượng từng ứng dụng bị hạn chế",
                 message: MonitorPermission.audioCapture.degradedExplanation,
                 systemImage: MonitorPermission.audioCapture.systemImage,
                 status: manager.status(for: .audioCapture),
@@ -272,10 +274,10 @@ private struct PermissionNotice: View {
 
             HStack(spacing: 8) {
                 if let onRequest {
-                    Button("Request Access", action: onRequest)
+                    Button("Yêu cầu quyền", action: onRequest)
                         .controlSize(.small)
                 }
-                Button("Open System Settings", action: onOpenSettings)
+                Button("Mở Cài đặt hệ thống", action: onOpenSettings)
                     .controlSize(.small)
             }
         }
@@ -317,7 +319,7 @@ final class PermissionOnboardingWindowController: NSWindowController, NSWindowDe
             backing: .buffered,
             defer: false
         )
-        window.title = "Monitor-Z Permissions"
+        window.title = "Quyền của Monitor-Z"
         window.isReleasedWhenClosed = false
         window.level = .floating
         window.contentViewController = hostingController

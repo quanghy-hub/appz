@@ -81,7 +81,7 @@ struct AudioMixerViewModelTests {
         vm.refreshAudioMixer()
         let done = await TestHelpers.eventually { await MainActor.run { !vm.isAudioMixerRefreshing } }
         #expect(done)
-        #expect(vm.audioMixerStatus == "No playing apps detected.")
+        #expect(vm.audioMixerStatus == "Không phát hiện ứng dụng đang phát.")
     }
 
     @Test("Set volume updates optimistically")
