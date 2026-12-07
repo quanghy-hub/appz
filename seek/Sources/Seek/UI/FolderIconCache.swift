@@ -25,8 +25,4 @@ enum FolderIconCache {
         cache.setObject(image, forKey: key)
         return image
     }
-
-    static func removeAll() {
-        cache.removeAllObjects()
-    }
 }

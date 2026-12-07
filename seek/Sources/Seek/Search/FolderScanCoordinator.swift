@@ -22,6 +22,8 @@ final class FolderScanCoordinator {
     private(set) var lastScanDate: Date?
     private(set) var isScanning = false
     private(set) var status: String?
+    private(set) var unreadableRoots: [URL] = []
+    private(set) var truncated = false
 
     var onChange: (@MainActor (Event) -> Void)?
 
@@ -95,6 +97,8 @@ final class FolderScanCoordinator {
         let generation = generation
         let roots = rootsProvider()
         isScanning = true
+        unreadableRoots = []
+        truncated = false
         onChange?(.state)
         task = Task { [weak self] in
             guard let self else { return }
@@ -109,6 +113,8 @@ final class FolderScanCoordinator {
         entries = result.entries
         lastScanDate = now()
         status = result.failure?.userMessage
+        unreadableRoots = result.unreadableRoots
+        truncated = result.truncated
         if !result.entries.isEmpty, !result.truncated, result.failure == nil {
             // A truncated or failed scan is not proof the rest is gone: keep the history.
             usage.prune(keeping: Set(result.entries.map(\.id)), roots: roots)

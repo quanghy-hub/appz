@@ -12,6 +12,8 @@ final class AppCatalog {
     private(set) var entries: [AppEntry] = []
     /// Time of the last completed scan; `nil` disables the cooldown (see `invalidateCooldown`).
     private(set) var lastScanDate: Date?
+    /// True while the app scan is in flight so the panel can show progress instead of an empty list.
+    private(set) var isScanning = false
 
     /// Called on the main actor after a scan superseded nothing and `entries` changed.
     var onUpdate: (@MainActor () -> Void)?
@@ -43,6 +45,7 @@ final class AppCatalog {
         }
         task?.cancel()
         generation &+= 1
+        isScanning = true
         let generation = generation
         task = Task { [weak self] in
             guard let self else { return }
@@ -64,9 +67,11 @@ final class AppCatalog {
         task?.cancel()
         task = nil
         generation &+= 1
+        isScanning = false
     }
 
     private func apply(_ found: [AppEntry]) {
+        isScanning = false
         entries = found
         lastScanDate = now()
         if !found.isEmpty {

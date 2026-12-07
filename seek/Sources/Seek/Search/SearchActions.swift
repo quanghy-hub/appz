@@ -24,6 +24,8 @@ struct SearchSelection: Equatable {
 @MainActor
 final class SearchActions {
     var onLaunched: (() -> Void)?
+    /// Reports a launch failure to the panel so it can stay open with an inline error.
+    var onError: ((String) -> Void)?
 
     private let launcher: @MainActor (AppEntry, @escaping (Error?) -> Void) -> Void
     private let folderOpener: @MainActor (URL) -> Void
@@ -97,12 +99,27 @@ final class SearchActions {
     }
 
     func launch(_ entry: AppEntry) {
-        launcher(entry) { error in
-            if let error {
-                launchLogger.error(
-                    "Launch failed for \(entry.fileName, privacy: .public): \(error.localizedDescription, privacy: .public)"
-                )
+        launcher(entry) { [weak self] error in
+            guard let self else { return }
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    self.handleLaunchCompletion(entry: entry, error: error)
+                }
+            } else {
+                Task { @MainActor in
+                    self.handleLaunchCompletion(entry: entry, error: error)
+                }
             }
+        }
+    }
+
+    private func handleLaunchCompletion(entry: AppEntry, error: Error?) {
+        if let error {
+            launchLogger.error(
+                "Launch failed for \(entry.fileName, privacy: .public): \(error.localizedDescription, privacy: .public)"
+            )
+            onError?(error.localizedDescription)
+            return
         }
         recentApps.record(entry.url.path)
         usage.recordLaunch(entry)

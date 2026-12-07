@@ -251,7 +251,7 @@ struct SearchViewModelLaunchTests {
         #expect(usageStore.counts[entry.id] == 2)
     }
 
-    @Test func launchFailureLogsButStillRecordsUsage() throws {
+    @Test func launchFailureDoesNotRecordUsageAndSurfacesError() throws {
         let suite = "seek.tests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -269,7 +269,8 @@ struct SearchViewModelLaunchTests {
         )
 
         vm.launch(entry)
-        #expect(usageStore.counts[entry.id] == 1)
+        #expect(usageStore.counts[entry.id] == nil)
+        #expect(vm.launchError != nil)
     }
 
     @Test func launchSelectedDoesNothingOnEmptyResults() throws {

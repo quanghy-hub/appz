@@ -73,6 +73,8 @@ struct SearchTextField: NSViewRepresentable {
         textView.textContainer?.widthTracksTextView = true
         textView.textContainer?.lineFragmentPadding = 0
         textView.setAccessibilityLabel(placeholder)
+        textView.setAccessibilityRole(.textField)
+        textView.setAccessibilitySubrole(.searchField)
 
         textView.onTextChange = { [weak coordinator = context.coordinator] value in
             coordinator?.textChanged(value)

@@ -41,13 +41,28 @@ final class SeekSettings: ObservableObject {
     }
 
     @Published private(set) var folderRoots: [String]
+    /// Last launch-at-login registration error, shown next to the toggle instead of snapping silently.
+    @Published private(set) var launchAtLoginError: String?
 
+    /// Mirrors the real `SMAppService` status rather than an optimistic local flag.
     var launchAtLogin: Bool {
-        get { LaunchAtLoginManager.shared.isEnabled }
-        set {
-            try? LaunchAtLoginManager.shared.setEnabled(newValue)
-            objectWillChange.send()
+        LaunchAtLoginManager.shared.isEnabled
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            try LaunchAtLoginManager.shared.setEnabled(enabled)
+            launchAtLoginError = nil
+        } catch {
+            Self.logger.error("SeekSettings: launch at login failed: \(error, privacy: .public)")
+            launchAtLoginError = error.localizedDescription
         }
+        objectWillChange.send()
+    }
+
+    func refreshLaunchAtLogin() {
+        LaunchAtLoginManager.shared.refresh()
+        objectWillChange.send()
     }
 
     init(defaults: UserDefaults = .standard) {

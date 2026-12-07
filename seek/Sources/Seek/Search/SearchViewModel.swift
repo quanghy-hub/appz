@@ -14,6 +14,9 @@ final class SearchViewModel: ObservableObject {
     @Published var query: String = "" {
         didSet {
             copiedPath = nil
+            copiedFolderID = nil
+            copiedQuoted = false
+            launchError = nil
             hoveredIndex = nil
             engine.queryChanged(query) { [weak self] in self?.isFolderMode ?? false }
             selectedIndex = 0
@@ -28,6 +31,12 @@ final class SearchViewModel: ObservableObject {
 
     @Published private(set) var folderResults: [FolderEntry] = []
     @Published private(set) var copiedPath: String?
+    /// Identity of the row that was copied, independent of the quoting used for the pasteboard.
+    @Published private(set) var copiedFolderID: String?
+    /// Whether the last copy wrote a shell-quoted path.
+    @Published private(set) var copiedQuoted = false
+    /// Inline launch failure shown in the panel; the panel stays open until a launch succeeds.
+    @Published private(set) var launchError: String?
 
     var isFolderMode: Bool {
         query.hasPrefix("/")
@@ -38,9 +47,22 @@ final class SearchViewModel: ObservableObject {
         coordinator.isScanning
     }
 
-    /// Non-fatal scan problem (timeout/cancel/crash) the footer shows to the user.
+    /// True while the first app scan is in flight.
+    var isAppScanning: Bool {
+        catalog.isScanning
+    }
+
+    /// Non-fatal scan problem (timeout/cancel/crash) the status row shows to the user.
     var folderScanStatus: String? {
         coordinator.status
+    }
+
+    var folderScanUnreadableRoots: [URL] {
+        coordinator.unreadableRoots
+    }
+
+    var isFolderScanTruncated: Bool {
+        coordinator.truncated
     }
 
     /// Cache of the last app scan (empty until the first scan lands).
@@ -82,6 +104,7 @@ final class SearchViewModel: ObservableObject {
         self.actions = actions
         engine.onApps = { [weak self] apps, runningIDs in self?.publish(apps, runningIDs: runningIDs) }
         engine.onFolders = { [weak self] folders in self?.publish(folders) }
+        actions.onError = { [weak self] message in self?.launchError = message }
     }
 
     @discardableResult
@@ -125,12 +148,19 @@ final class SearchViewModel: ObservableObject {
 
     func reset() {
         copiedPath = nil
+        copiedFolderID = nil
+        copiedQuoted = false
+        launchError = nil
         hoveredIndex = nil
         query = "" // didSet runs the engine, which rebuilds the browsing list
     }
 
     func launchSelected() {
-        actions.confirm(selection)
+        if isFolderMode {
+            openSelectedFolder()
+        } else {
+            actions.confirm(selection)
+        }
     }
 
     func launch(_ entry: AppEntry) {
@@ -138,7 +168,11 @@ final class SearchViewModel: ObservableObject {
     }
 
     func revealSelected() {
-        actions.reveal(selection)
+        if isFolderMode {
+            revealSelectedFolder()
+        } else {
+            actions.reveal(selection)
+        }
     }
 
     func openSelectedFolder() {
@@ -150,8 +184,12 @@ final class SearchViewModel: ObservableObject {
     }
 
     func copySelectedPath(quoted: Bool) {
-        guard let path = actions.copyPath(selectedFolder, quoted: quoted) else { return }
+        guard let folder = selectedFolder,
+              let path = actions.copyPath(folder, quoted: quoted)
+        else { return }
         copiedPath = path
+        copiedFolderID = folder.id
+        copiedQuoted = quoted
     }
 
     func icon(for entry: AppEntry) -> NSImage {

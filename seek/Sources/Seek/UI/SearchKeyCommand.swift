@@ -18,6 +18,19 @@ enum SearchKeyCommand: Equatable {
         static let cKey: UInt16 = 8
     }
 
+    /// Footer hints derived from the key map above: selection, confirm, reveal, copy quoting and cancel.
+    static func footerHints(isFolderMode: Bool) -> String {
+        var hints = ["↑↓ chọn"]
+        hints.append(isFolderMode ? "⏎ mở thư mục" : "⏎ mở")
+        hints.append("⌘⏎ hiện trong Finder")
+        if isFolderMode {
+            hints.append("⌘C chép đường dẫn")
+            hints.append("⇧⌘C chép đường dẫn đã trích dẫn")
+        }
+        hints.append("esc đóng")
+        return hints.joined(separator: " · ")
+    }
+
     /// Returns the command for a given key code and modifier state, or `nil` for
     /// unrecognised keys. Behaviour is identical to the original `handleKey` switch.
     static func command(
