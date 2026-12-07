@@ -1,3 +1,4 @@
+import AppzUI
 import SwiftUI
 import TapMouseCore
 
@@ -105,11 +106,11 @@ enum DebouncedIntCommit: Equatable {
     case value(Int)
 }
 
-/// Parses the digits out of the field text. Returns `nil` when the text has no usable number
-/// (empty, letters, or a value larger than `Int`), so callers never trap and never overwrite
-/// text the user is still typing.
+/// Parses the trimmed field text as a whole number. Returns `nil` when the text is not an integer
+/// (empty, letters, decimals like `1.5`, or a value larger than `Int`), so callers never trap and
+/// never commit a different number than the one the user typed.
 func parseDebouncedInt(text: String) -> Int? {
-    Int(text.filter(\.isNumber))
+    Int(text.trimmingCharacters(in: .whitespacesAndNewlines))
 }
 
 func clampDebouncedInt(_ value: Int, to range: ClosedRange<Int>) -> Int {
@@ -126,10 +127,22 @@ func debouncedIntCommit(text: String, range: ClosedRange<Int>, current: Int) -> 
 
 func parseAndClampDebouncedInt(text: String, range: ClosedRange<Int>, fallback: Int) -> Int {
     switch debouncedIntCommit(text: text, range: range, current: fallback) {
-    case .invalid, .unchanged:
-        fallback
+    case .invalid:
+        // Backward-compatible convenience for callers that pass a value with a unit suffix
+        // ("40 ms"): parse the leading token strictly instead of stripping every non-digit.
+        let leadingToken = text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: \.isWhitespace)
+            .first
+            .map(String.init)
+        guard let leadingToken, let number = Int(leadingToken) else {
+            return fallback
+        }
+        return clampDebouncedInt(number, to: range)
+    case .unchanged:
+        return fallback
     case let .value(value):
-        value
+        return value
     }
 }
 
@@ -150,6 +163,7 @@ struct DebouncedIntField: View {
     var suffix: String?
 
     @State private var text: String = ""
+    @State private var showsValidationHint = false
     @FocusState private var isFocused: Bool
     @State private var debounceWorkItem: DispatchWorkItem?
 
@@ -157,27 +171,37 @@ struct DebouncedIntField: View {
         HStack(alignment: .center, spacing: 6) {
             Text(title)
             Spacer()
-            TextField("", text: $text)
-                .textFieldStyle(.roundedBorder)
-                .frame(width: 58)
-                .multilineTextAlignment(.trailing)
-                .focused($isFocused)
-                .accessibilityLabel(Text(title))
-                .accessibilityValue(Text("\(value)"))
-                .onSubmit {
-                    commitValue(rewriteText: false)
-                }
-                .onChange(of: isFocused) { _, focused in
-                    if focused {
-                        scheduleDebouncedCommit()
-                    } else {
-                        commitValue(rewriteText: true)
+            VStack(alignment: .trailing, spacing: 2) {
+                TextField("", text: $text)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 58)
+                    .multilineTextAlignment(.trailing)
+                    .focused($isFocused)
+                    .accessibilityLabel(Text(title))
+                    .accessibilityValue(Text("\(value)"))
+                    .onSubmit {
+                        commitValue(rewriteText: false)
                     }
+                    .onChange(of: isFocused) { _, focused in
+                        if focused {
+                            scheduleDebouncedCommit()
+                        } else {
+                            commitValue(rewriteText: true)
+                        }
+                    }
+                    .onChange(of: text) {
+                        guard isFocused else { return }
+                        showsValidationHint = false
+                        scheduleDebouncedCommit()
+                    }
+
+                if showsValidationHint {
+                    Text("Enter a whole number")
+                        .font(AppzSettingsMetrics.captionFont)
+                        .foregroundColor(.orange)
+                        .accessibilityLabel(Text("Invalid number: enter a whole number"))
                 }
-                .onChange(of: text) {
-                    guard isFocused else { return }
-                    scheduleDebouncedCommit()
-                }
+            }
             if let suffix {
                 Text(suffix)
                     .font(.system(size: 11))
@@ -189,6 +213,7 @@ struct DebouncedIntField: View {
                 set: { newVal in
                     debounceWorkItem?.cancel()
                     debounceWorkItem = nil
+                    showsValidationHint = false
                     value = newVal
                     text = "\(newVal)"
                 }
@@ -232,16 +257,15 @@ struct DebouncedIntField: View {
 
         switch debouncedIntCommit(text: text, range: range, current: value) {
         case .invalid:
-            // Invalid intermediate text (e.g. empty or letters): keep it while editing,
-            // revert to the model value once the field lost focus.
-            if shouldRewrite {
-                text = "\(value)"
-            }
+            // Never commit a different number: keep the text as typed and explain what is wrong.
+            showsValidationHint = true
         case .unchanged:
+            showsValidationHint = false
             if shouldRewrite {
                 text = "\(value)"
             }
         case let .value(committed):
+            showsValidationHint = false
             value = committed
             if shouldRewrite {
                 text = "\(committed)"

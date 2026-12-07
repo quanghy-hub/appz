@@ -68,8 +68,8 @@ final class AppDelegateHelpersTests: XCTestCase {
             minimumSize,
             "Settings window must set the shared minimum size"
         )
-        XCTAssertGreaterThanOrEqual(minimumSize.width, AppzPanelMetrics.standardSettingsWidth)
-        XCTAssertGreaterThanOrEqual(minimumSize.height, AppzPanelMetrics.standardSettingsHeight)
+        XCTAssertEqual(minimumSize.width, AppzPanelMetrics.standardSettingsMinWidth)
+        XCTAssertEqual(minimumSize.height, AppzPanelMetrics.standardSettingsMinHeight)
     }
 
     func testResizedSettingsFrameDoesNotShrinkBelowMinimumSize() {

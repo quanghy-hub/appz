@@ -4,15 +4,30 @@ import TapMouseCore
 
 // MARK: - Row Components
 
+/// Shared widths for a settings row: the label can shrink, the action slot prefers its standard
+/// width but gives space back on narrow windows instead of clipping the row.
+private enum RowLayout {
+    static let labelMinWidth = AppzSettingsMetrics.rowLabelWidth * 2 / 3
+    static let labelIdealWidth = AppzSettingsMetrics.rowLabelWidth
+    static let labelMaxWidth = AppzSettingsMetrics.rowLabelWidth
+
+    static let actionSlotMinWidth = AppzSettingsMetrics.rowLabelWidth
+    static let actionSlotIdealWidth = AppzPanelMetrics.actionSlotWidth
+    static let actionSlotMaxWidth = AppzPanelMetrics.actionSlotWidth
+
+    static let horizontalPadding = AppzSettingsMetrics.rowSpacing
+    static let verticalPadding = AppzSettingsMetrics.rowSpacing
+}
+
 struct RowContainer<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: AppzSettingsMetrics.rowSpacing) {
             content()
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.horizontal, RowLayout.horizontalPadding)
+        .padding(.vertical, RowLayout.verticalPadding)
         .background(
             RoundedRectangle(cornerRadius: AppzSettingsMetrics.cardCornerRadius)
                 .fill(Color(nsColor: .controlBackgroundColor).opacity(0.35))
@@ -20,26 +35,44 @@ struct RowContainer<Content: View>: View {
     }
 }
 
-/// Fixed-size action/shortcut slot; the clear ("x") and disabled affordances live inside the slot.
+/// Action/shortcut slot; the clear, reset and disabled affordances live inside the slot.
 struct RowActionSlotView: View {
     let isEnabled: Bool
     let actionText: String?
+    var defaultText: String?
     let placeholder: String
     let onRecord: () -> Void
     let onClear: (() -> Void)?
+    var onReset: (() -> Void)?
 
     @State private var isHovered = false
 
     private var displayedText: String {
-        actionText ?? (isEnabled ? placeholder : "Off")
+        if let actionText {
+            return actionText
+        }
+        if let defaultText {
+            return defaultText
+        }
+        return isEnabled ? placeholder : "Off"
+    }
+
+    private var displayedIcon: String {
+        if actionText != nil {
+            return "keyboard"
+        }
+        if defaultText != nil {
+            return "arrow.counterclockwise"
+        }
+        return isEnabled ? "plus.circle" : "power"
     }
 
     var body: some View {
         HStack(spacing: 4) {
             Button(action: onRecord) {
                 HStack(spacing: 6) {
-                    Image(systemName: actionText == nil ? (isEnabled ? "plus.circle" : "power") : "keyboard")
-                        .font(.system(size: 11))
+                    Image(systemName: displayedIcon)
+                        .font(AppzSettingsMetrics.captionFont)
 
                     Text(displayedText)
                         .font(.system(size: 12, weight: actionText != nil ? .medium : .regular))
@@ -55,22 +88,32 @@ struct RowActionSlotView: View {
             .accessibilityLabel(Text(accessibilityLabel))
 
             if actionText != nil, let onClear {
-                Button(action: onClear) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
-                        .frame(width: 20, height: 20)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Clear Shortcut")
-                .accessibilityLabel(Text("Clear Shortcut"))
+                slotAffordance(
+                    icon: "xmark.circle.fill",
+                    help: "Clear Shortcut",
+                    accessibilityLabel: "Clear Shortcut",
+                    action: onClear
+                )
+            } else if defaultText != nil, let onReset {
+                slotAffordance(
+                    icon: "arrow.counterclockwise",
+                    help: "Reset to Default",
+                    accessibilityLabel: "Reset to Default",
+                    action: onReset
+                )
             }
         }
-        .padding(.horizontal, 10)
-        .frame(width: AppzPanelMetrics.actionSlotWidth, height: AppzPanelMetrics.actionSlotHeight)
+        .padding(.horizontal, RowLayout.horizontalPadding)
+        .frame(
+            minWidth: RowLayout.actionSlotMinWidth,
+            idealWidth: RowLayout.actionSlotIdealWidth,
+            maxWidth: RowLayout.actionSlotMaxWidth,
+            minHeight: AppzPanelMetrics.actionSlotHeight,
+            idealHeight: AppzPanelMetrics.actionSlotHeight,
+            maxHeight: AppzPanelMetrics.actionSlotHeight
+        )
         .background(
-            RoundedRectangle(cornerRadius: 6)
+            RoundedRectangle(cornerRadius: AppzSettingsMetrics.cardCornerRadius)
                 .fill(
                     isEnabled
                         ? Color(nsColor: .controlBackgroundColor).opacity(isHovered ? 0.95 : 0.75)
@@ -78,7 +121,7 @@ struct RowActionSlotView: View {
                 )
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 6)
+            RoundedRectangle(cornerRadius: AppzSettingsMetrics.cardCornerRadius)
                 .stroke(
                     isEnabled
                         ? (isHovered ? Color.accentColor.opacity(0.5) : Color(nsColor: .separatorColor).opacity(0.35))
@@ -92,9 +135,30 @@ struct RowActionSlotView: View {
         }
     }
 
+    private func slotAffordance(
+        icon: String,
+        help: String,
+        accessibilityLabel: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(AppzSettingsMetrics.captionFont)
+                .foregroundColor(.secondary)
+                .frame(width: 20, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(Text(accessibilityLabel))
+    }
+
     private var accessibilityLabel: String {
         if let actionText {
             return "Shortcut: \(actionText)"
+        }
+        if let defaultText {
+            return defaultText
         }
         return isEnabled ? placeholder : "Off"
     }
@@ -118,7 +182,12 @@ struct ShortcutMappingRowView: View {
                 Text(title)
                     .font(AppzSettingsMetrics.subtitleFont)
                     .lineLimit(1)
-                    .frame(width: AppzSettingsMetrics.rowLabelWidth, alignment: .leading)
+                    .frame(
+                        minWidth: RowLayout.labelMinWidth,
+                        idealWidth: RowLayout.labelIdealWidth,
+                        maxWidth: RowLayout.labelMaxWidth,
+                        alignment: .leading
+                    )
             }
             .toggleStyle(.checkbox)
 
@@ -147,14 +216,28 @@ struct TrackpadGestureRowView: View {
         RowContainer {
             Toggle(isOn: Binding(
                 get: { mapping.enabled },
-                set: toggleAction
+                set: { newValue in
+                    // Never turn the row on with a catalog default the user did not record.
+                    if newValue, mapping.effectiveAction == nil,
+                       TrackpadGestureCatalog.defaultAction(for: definition.gesture) != nil
+                    {
+                        recordAction()
+                    } else {
+                        toggleAction(newValue)
+                    }
+                }
             )) {
                 GestureCueView(
                     fingerCount: definition.gesture.fingerCount,
                     kind: definition.gesture.kind,
                     edgeScope: definition.gesture.edgeScope
                 )
-                .frame(width: AppzSettingsMetrics.rowLabelWidth, alignment: .leading)
+                .frame(
+                    minWidth: RowLayout.labelMinWidth,
+                    idealWidth: RowLayout.labelIdealWidth,
+                    maxWidth: RowLayout.labelMaxWidth,
+                    alignment: .leading
+                )
             }
             .toggleStyle(.checkbox)
             .accessibilityLabel(Text(accessibilityText))
@@ -171,14 +254,20 @@ struct TrackpadGestureRowView: View {
                     .accessibilityLabel(Text("Can't run: needs Private Raw Touch capture"))
             }
 
-            let action = mapping.effectiveAction ?? TrackpadGestureCatalog.defaultAction(for: definition.gesture)
+            let explicitAction = mapping.effectiveAction
+            let catalogDefault = explicitAction == nil
+                ? TrackpadGestureCatalog.defaultAction(for: definition.gesture)
+                : nil
+            let defaultText = catalogDefault.map { "Default: \($0.displayString())" }
 
             RowActionSlotView(
                 isEnabled: mapping.enabled,
-                actionText: action?.displayString(),
+                actionText: explicitAction?.displayString(),
+                defaultText: defaultText,
                 placeholder: "Add Shortcut",
                 onRecord: recordAction,
-                onClear: mapping.effectiveAction != nil ? clearAction : nil
+                onClear: explicitAction != nil ? clearAction : nil,
+                onReset: defaultText != nil ? clearAction : nil
             )
         }
     }

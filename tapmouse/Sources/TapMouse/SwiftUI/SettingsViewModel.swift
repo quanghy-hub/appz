@@ -20,6 +20,8 @@ final class SettingsViewModel: ObservableObject {
     @Published var selectedPrimaryButton: MouseButton = .button3
     @Published var selectedFingerCount: TrackpadFingerCount = .two
     @Published var selectedSpecialPosition: TrackpadGestureKind = .leftEdgeForceTop
+    /// Last non-blocking error shown as a banner in the settings window.
+    @Published var inlineErrorMessage: String?
 
     let actionRunner: ActionRunner
     private let trackpadGestureControllerProvider: (() -> TrackpadGestureController?)?
@@ -142,11 +144,16 @@ final class SettingsViewModel: ObservableObject {
             inlineErrorHandler(message)
             return
         }
-        let alert = NSAlert()
-        alert.messageText = "TapMouse"
-        alert.informativeText = message
-        alert.alertStyle = .warning
-        alert.runModal()
+        presentInlineError(message)
+    }
+
+    /// Publishes an error for the inline banner instead of blocking the app with an alert.
+    func presentInlineError(_ message: String) {
+        inlineErrorMessage = message
+    }
+
+    func dismissInlineError() {
+        inlineErrorMessage = nil
     }
 
     func gestureCanRunInSelectedMode(_ gesture: TrackpadGestureID) -> Bool {

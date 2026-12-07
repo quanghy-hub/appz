@@ -119,6 +119,7 @@ struct SettingsTuningView: View {
             switch viewModel.selectedSettingsDetailGroup {
             case .general:
                 generalSettings
+                holdModifierSettings
             case .mouse:
                 mouseSettings
             case .trackpad:
@@ -128,5 +129,22 @@ struct SettingsTuningView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// Global hold-modifier option, moved out of the per-button Mouse tab so it is not mistaken
+    /// for a setting of the selected button.
+    private var holdModifierSettings: some View {
+        Section(header: Text("Hold Modifier")) {
+            Toggle("All buttons: block original input while holding", isOn: Binding(
+                get: { viewModel.config.holdCombo.blockOriginalSecondaryInput },
+                set: { newValue in
+                    viewModel.mutateConfig { $0.holdCombo.blockOriginalSecondaryInput = newValue }
+                }
+            ))
+
+            Text("Global option: stops the original click or scroll from reaching the app while any hold modifier is active.")
+                .font(.system(size: 11))
+                .foregroundColor(.secondary)
+        }
     }
 }

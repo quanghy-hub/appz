@@ -54,15 +54,6 @@ struct SettingsMouseView: View {
                     }
                 ))
                 .toggleStyle(.switch)
-
-                Toggle("Block original input while holding", isOn: Binding(
-                    get: { viewModel.config.holdCombo.blockOriginalSecondaryInput },
-                    set: { newValue in
-                        viewModel.mutateConfig { $0.holdCombo.blockOriginalSecondaryInput = newValue }
-                    }
-                ))
-                .toggleStyle(.switch)
-                .help("Stops the original click or scroll from reaching the app while the hold combo is active.")
             }
             .font(AppzSettingsMetrics.subtitleFont)
         }

@@ -3,7 +3,7 @@ import AppzUI
 import SwiftUI
 import TapMouseCore
 
-enum SettingsSection: Int {
+enum SettingsSection: Int, CaseIterable {
     case mouse
     case trackpad
     case edge
@@ -36,6 +36,9 @@ final class SettingsWindowController: AppzSettingsWindowController {
             trackpadGestureController: trackpadGestureController,
             onChange: onChange
         )
+        viewModel.inlineErrorHandler = { [weak viewModel] message in
+            viewModel?.presentInlineError(message)
+        }
         self.viewModel = viewModel
         super.init(
             title: "TapMouse Settings",
@@ -44,7 +47,7 @@ final class SettingsWindowController: AppzSettingsWindowController {
                 height: AppzPanelMetrics.standardSettingsHeight
             )),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
-            // `minSize` là frame size (gồm titlebar); đừng mirror thành minHeight của SwiftUI.
+            // `minSize` is a frame size (titlebar included); don't mirror it as a SwiftUI minHeight.
             minSize: AppDelegateHelpers.defaultMinimumSettingsSize
         ) {
             SettingsView(viewModel: viewModel)

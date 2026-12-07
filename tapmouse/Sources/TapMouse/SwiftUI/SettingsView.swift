@@ -1,14 +1,15 @@
 import AppKit
 import AppzHub
+import AppzPermissions
 import AppzUI
 import SwiftUI
 
 /// Window/content sizing for the settings screen.
 ///
-/// `SettingsWindowController` pins `NSWindow.minSize` to `AppDelegateHelpers.defaultMinimumSettingsSize`
-/// while the SwiftUI root used to be a fixed 860×660 frame, which clipped at the window minimum.
-/// The root view now grows with the window and never demands less than the window allows, so the two
-/// sizes cannot disagree (`SettingsUIRegressionTests` checks this).
+/// `SettingsWindowController` pins `NSWindow.minSize` to the shared settings minimum
+/// (`AppzPanelMetrics.standardSettingsMinWidth` × `standardSettingsMinHeight`) while opening at the
+/// 860×660 ideal size. The root view grows with the window and never demands less than the window
+/// allows, so the two sizes cannot disagree (`SettingsUIRegressionTests` checks this).
 enum SettingsWindowLayout {
     /// Smallest content size = the smallest window size the controller allows.
     static var contentMinimumSize: CGSize {
@@ -53,22 +54,27 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !permissionManager.isAccessibilityGranted {
+            if !permissionManager.isAccessibilityGranted || !permissionManager.isInputMonitoringGranted {
                 PermissionWarningBanner(permissionManager: permissionManager)
+            }
+
+            if let message = viewModel.inlineErrorMessage {
+                InlineErrorBanner(message: message) {
+                    viewModel.dismissInlineError()
+                }
             }
 
             HStack {
                 Spacer()
-                CustomSegmentedPicker(
-                    selection: $viewModel.selectedSection,
-                    items: [
-                        .init(tag: .mouse, title: "Mouse", icon: "computermouse.fill"),
-                        .init(tag: .trackpad, title: "Trackpad", icon: "hand.point.up.left.fill"),
-                        .init(tag: .edge, title: "Edge Zones", icon: "square.split.diagonal.2x2"),
-                        .init(tag: .tuning, title: "Tuning", icon: "slider.horizontal.3"),
-                        .init(tag: .about, title: "About", icon: "info.circle")
-                    ]
-                )
+                Picker("Settings section", selection: $viewModel.selectedSection) {
+                    ForEach(SettingsSection.allCases, id: \.self) { section in
+                        Label(section.title, systemImage: section.icon)
+                            .tag(section)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
                 .accessibilityLabel("Settings section")
                 .accessibilityIdentifier("settings-section-picker")
                 Spacer()
@@ -130,6 +136,21 @@ struct SettingsView: View {
 private struct PermissionWarningBanner: View {
     @ObservedObject var permissionManager: PermissionManager
 
+    private var isAccessibilityGranted: Bool {
+        permissionManager.isAccessibilityGranted
+    }
+
+    private var isInputMonitoringGranted: Bool {
+        permissionManager.isInputMonitoringGranted
+    }
+
+    private var title: String {
+        if !isAccessibilityGranted {
+            return "Accessibility permission required"
+        }
+        return "Input Monitoring permission recommended"
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "exclamationmark.triangle.fill")
@@ -137,24 +158,29 @@ private struct PermissionWarningBanner: View {
                 .font(.system(size: 16))
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Accessibility permission required")
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.primary)
 
-                Text("TapMouse needs Accessibility access to recognize mouse buttons and trackpad gestures.")
+                Text("TapMouse needs these permissions to recognize mouse buttons and trackpad gestures.")
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
+
+                HStack(spacing: 14) {
+                    PermissionStatusLabel(title: "Accessibility", granted: isAccessibilityGranted, isRequired: true)
+                    PermissionStatusLabel(title: "Input Monitoring", granted: isInputMonitoringGranted, isRequired: false)
+                }
             }
 
             Spacer()
 
-            Button("Open System Settings") {
-                permissionManager.openAccessibilitySettings()
+            Button("Permissions Setup…") {
+                AppzPermissionWindowController.show(coordinator: permissionManager.coordinator)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.small)
-            .accessibilityLabel("Open Accessibility settings")
+            .accessibilityLabel("Open Permissions Setup")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -166,5 +192,95 @@ private struct PermissionWarningBanner: View {
             alignment: .bottom
         )
         .accessibilityElement(children: .contain)
+    }
+}
+
+private struct PermissionStatusLabel: View {
+    let title: String
+    let granted: Bool
+    let isRequired: Bool
+
+    private var statusText: String {
+        if granted {
+            return "Granted"
+        }
+        return isRequired ? "Missing" : "Not granted"
+    }
+
+    private var statusIcon: String {
+        if granted {
+            return "checkmark.circle.fill"
+        }
+        return isRequired ? "xmark.circle.fill" : "exclamationmark.circle.fill"
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: statusIcon)
+                .foregroundColor(granted ? .green : .orange)
+            Text("\(title): \(statusText)")
+        }
+        .font(.system(size: 11))
+        .foregroundColor(.secondary)
+    }
+}
+
+private struct InlineErrorBanner: View {
+    let message: String
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.circle.fill")
+                .foregroundColor(.orange)
+                .accessibilityHidden(true)
+
+            Text(message)
+                .font(.system(size: 12))
+                .foregroundColor(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 8)
+
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .semibold))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss error")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(Color.orange.opacity(0.12))
+        .overlay(
+            Rectangle()
+                .frame(height: 1)
+                .foregroundColor(Color.orange.opacity(0.25)),
+            alignment: .bottom
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Error: \(message)")
+    }
+}
+
+extension SettingsSection {
+    var title: String {
+        switch self {
+        case .mouse: "Mouse"
+        case .trackpad: "Trackpad"
+        case .edge: "Edge Zones"
+        case .tuning: "Tuning"
+        case .about: "About"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .mouse: "computermouse.fill"
+        case .trackpad: "hand.point.up.left.fill"
+        case .edge: "square.split.diagonal.2x2"
+        case .tuning: "slider.horizontal.3"
+        case .about: "info.circle"
+        }
     }
 }

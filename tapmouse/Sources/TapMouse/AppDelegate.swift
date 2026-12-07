@@ -277,8 +277,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 enum AppDelegateHelpers {
     static let defaultMinimumSettingsSize = NSSize(
-        width: AppzPanelMetrics.standardSettingsWidth,
-        height: AppzPanelMetrics.standardSettingsHeight
+        width: AppzPanelMetrics.standardSettingsMinWidth,
+        height: AppzPanelMetrics.standardSettingsMinHeight
     )
 
     static var guardedGestures: Set<TrackpadGestureID> {
