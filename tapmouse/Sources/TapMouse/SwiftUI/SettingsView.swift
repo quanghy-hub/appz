@@ -96,15 +96,7 @@ struct SettingsView: View {
                 case .tuning:
                     SettingsTuningView(viewModel: viewModel)
                 case .about:
-                    ScrollView {
-                        AppzAboutCard(
-                            metadata: AppMetadata.current(),
-                            owner: "quanghy-hub",
-                            repo: "appz",
-                            tagPrefix: "tapmouse-"
-                        )
-                        .padding(16)
-                    }
+                    SettingsAboutView()
                 }
             }
             .background(Color(NSColor.windowBackgroundColor))
@@ -129,6 +121,39 @@ struct SettingsView: View {
             // The settings window hiding must NOT stop monitoring: accessibility permission state is
             // app-wide and monitored for the whole app lifetime. Only flush a coalesced config write.
             viewModel.flushPendingConfig()
+        }
+    }
+}
+
+private enum SettingsAboutItem: String, CaseIterable, Hashable {
+    case about = "About TapMouse"
+}
+
+/// About tab, using the same split scaffold as the other four settings tabs.
+private struct SettingsAboutView: View {
+    @State private var selection: SettingsAboutItem? = .about
+
+    var body: some View {
+        AppzSettingsSplitLayout {
+            AppzSettingsSidebarList(items: SettingsAboutItem.allCases, selection: $selection) { item in
+                AppzSettingsSidebarRow(
+                    title: item.rawValue,
+                    subtitle: "Version \(AppMetadata.current().versionLine)",
+                    icon: "info.circle"
+                )
+            }
+        } detail: {
+            AppzSettingsDetailHeader(
+                title: "About TapMouse",
+                subtitle: "Version information, update check, and project links."
+            )
+
+            AppzAboutCard(
+                metadata: AppMetadata.current(),
+                owner: "quanghy-hub",
+                repo: "appz",
+                tagPrefix: "tapmouse-"
+            )
         }
     }
 }

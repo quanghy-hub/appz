@@ -187,12 +187,6 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
         }
     }
 
-    @objc private func clearAction() {
-        didFinish = true
-        completion(nil)
-        closeWindow?()
-    }
-
     @objc func cancel() {
         guard !didFinish else { return }
         didFinish = true
@@ -252,7 +246,6 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
         let appButton = NSButton(title: "Open App...", target: self, action: #selector(openAppAction))
         let urlButton = NSButton(title: "Open URL...", target: self, action: #selector(openURLAction))
         let scriptButton = NSButton(title: "Run Script...", target: self, action: #selector(shellCommandAction))
-        let clearButton = NSButton(title: "Clear Action", target: self, action: #selector(clearAction))
         let cancelButton = NSButton(title: "Cancel", target: self, action: #selector(cancel))
         cancelButton.keyEquivalent = "\u{1b}"
 
@@ -266,7 +259,7 @@ final class ActionPickerContentController: NSViewController, NSTableViewDataSour
 
         let spacer2 = NSView()
         spacer2.translatesAutoresizingMaskIntoConstraints = false
-        let row2 = NSStackView(views: [clearButton, spacer2, cancelButton, chooseButton])
+        let row2 = NSStackView(views: [spacer2, cancelButton, chooseButton])
         row2.orientation = .horizontal
         row2.alignment = .centerY
         row2.spacing = 8

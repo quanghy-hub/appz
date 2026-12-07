@@ -20,6 +20,7 @@ final class MenuBarItemManager {
             button.title = ""
             button.image = Self.menuBarMouseIcon()
             button.toolTip = "TapMouse"
+            button.setAccessibilityLabel("TapMouse")
         }
 
         let menu = NSMenu()
@@ -48,6 +49,7 @@ final class MenuBarItemManager {
     func updatePausedState(isPaused: Bool, pauseMenuItems: [NSMenuItem]) {
         pauseMenuItems.forEach { $0.title = isPaused ? "Resume" : "Pause" }
         statusItem?.setToolTip(isPaused ? "TapMouse Paused" : "TapMouse")
+        statusItem?.button?.setAccessibilityLabel(isPaused ? "TapMouse, paused" : "TapMouse")
         statusItem?.setAppearsDisabled(isPaused)
     }
 

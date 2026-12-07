@@ -1,4 +1,5 @@
 import AppzUI
+import Combine
 import SwiftUI
 import TapMouseCore
 
@@ -18,8 +19,29 @@ func handleTrackpadGestureToggle(
     applyGestureToggle(gesture: gesture, shouldEnable: shouldEnable, canRun: canRun, viewModel: viewModel)
 }
 
+/// Observable snapshot of the trackpad controller's runtime status.
+///
+/// `TrackpadGestureController` is not observable and the raw-touch recognizer changes state
+/// without posting notifications, so reading it directly from the header went stale. This view
+/// model is refreshed while the header is visible and publishes only when the text changes.
+final class TrackpadRuntimeStatusViewModel: ObservableObject {
+    @Published private(set) var statusText: String
+
+    init(statusText: String = "Trackpad runtime not started") {
+        self.statusText = statusText
+    }
+
+    func update(_ text: String) {
+        guard text != statusText else { return }
+        statusText = text
+    }
+}
+
 struct SettingsTrackpadView: View {
     @ObservedObject var viewModel: SettingsViewModel
+    @StateObject private var runtimeStatus = TrackpadRuntimeStatusViewModel()
+
+    private let statusRefreshTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         AppzSettingsSplitLayout {
@@ -37,6 +59,12 @@ struct SettingsTrackpadView: View {
             detailHeader
             detailContent
         }
+        .onAppear { refreshRuntimeStatus() }
+        .onReceive(statusRefreshTimer) { _ in refreshRuntimeStatus() }
+    }
+
+    private func refreshRuntimeStatus() {
+        runtimeStatus.update(viewModel.trackpadGestureController?.runtimeStatusText() ?? "Trackpad runtime not started")
     }
 
     private var sidebarSelection: Binding<TrackpadFingerCount?> {
@@ -76,13 +104,16 @@ struct SettingsTrackpadView: View {
     }
 
     private var infoText: String {
-        let status = viewModel.trackpadGestureController?.runtimeStatusText() ?? "Trackpad runtime not started"
-        return "\(status). Private raw touch handles taps, swipes, and edge gestures; gestures marked Later still need a dedicated recognizer before they can run."
+        "\(runtimeStatus.statusText). Private raw touch handles taps, swipes, and edge gestures."
     }
 
     @ViewBuilder
     private var detailContent: some View {
         let definitions = TrackpadGestureCatalog.basicDefinitions(for: viewModel.selectedFingerCount)
+
+        if !viewModel.config.trackpad.runtimeEnabled {
+            runtimeOffBanner
+        }
 
         ForEach(TrackpadGestureCategory.allCases, id: \.self) { category in
             if category != .edge {
@@ -99,6 +130,31 @@ struct SettingsTrackpadView: View {
                 }
             }
         }
+    }
+
+    private var runtimeOffBanner: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "pause.circle.fill")
+                .foregroundColor(.orange)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Trackpad gestures are off")
+                    .font(AppzSettingsMetrics.rowTitleFont)
+
+                Text("Rows stay editable, but nothing runs until you turn Trackpad gestures back on.")
+                    .font(AppzSettingsMetrics.captionFont)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: AppzSettingsMetrics.cardCornerRadius)
+                .fill(Color.orange.opacity(0.12))
+        )
+        .accessibilityElement(children: .combine)
     }
 
     private func trackpadGestureRow(for definition: TrackpadGestureDefinition) -> some View {

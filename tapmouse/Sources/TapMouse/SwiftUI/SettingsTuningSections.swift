@@ -233,12 +233,66 @@ extension SettingsTuningView {
     // MARK: Backup & Restore
 
     var backupRestoreSettings: some View {
-        Section {
+        BackupRestoreSettingsSection(viewModel: viewModel)
+    }
+}
+
+// MARK: - Backup & Restore section
+
+private struct BackupRestoreFeedback: Equatable {
+    let message: String
+    let isError: Bool
+}
+
+private struct BackupRestoreBanner: View {
+    let feedback: BackupRestoreFeedback
+    let onDismiss: () -> Void
+
+    private var tint: Color {
+        feedback.isError ? .orange : .green
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: feedback.isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                .foregroundColor(tint)
+                .accessibilityHidden(true)
+
+            Text(feedback.message)
+                .font(.system(size: 11))
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 8)
+
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss message")
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 6).fill(tint.opacity(0.12)))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(feedback.isError ? "Error: \(feedback.message)" : "Success: \(feedback.message)")
+    }
+}
+
+private struct BackupRestoreSettingsSection: View {
+    @ObservedObject var viewModel: SettingsViewModel
+    @State private var feedback: BackupRestoreFeedback?
+
+    var body: some View {
+        Section(header: Text("Configuration File")) {
             Button("Backup Config...") {
                 backupConfig()
             }
             Button("Restore Config...") {
                 restoreConfig()
+            }
+
+            if let feedback {
+                BackupRestoreBanner(feedback: feedback) { self.feedback = nil }
             }
         }
     }
@@ -254,8 +308,12 @@ extension SettingsTuningView {
 
             do {
                 try SettingsConfigArchive.encode(viewModel.config).write(to: url, options: [.atomic])
+                feedback = BackupRestoreFeedback(message: "Backup saved to \(url.lastPathComponent).", isError: false)
             } catch {
-                viewModel.showInlineError("Could not backup config: \(error.localizedDescription)")
+                feedback = BackupRestoreFeedback(
+                    message: "Could not backup config: \(error.localizedDescription)",
+                    isError: true
+                )
             }
         }
     }
@@ -271,26 +329,58 @@ extension SettingsTuningView {
                 let data = try Data(contentsOf: url)
                 let loadedConfig = try SettingsConfigArchive.decode(data)
 
-                let commands = SettingsConfigArchive.shellCommands(in: loadedConfig)
-                if !commands.isEmpty {
-                    let preview = commands.prefix(3).map { "• \($0)" }.joined(separator: "\n")
-                    let remainingCount = commands.count - min(commands.count, 3)
-                    let remainder = remainingCount > 0 ? "\n… and \(remainingCount) more." : ""
-                    let alert = NSAlert()
-                    alert.messageText = "Restored configuration contains shell scripts"
-                    alert.informativeText = "These scripts run with your user account when their mapping is triggered:\n\n\(preview)\(remainder)\n\nRestore only if you trust this file."
-                    alert.alertStyle = .warning
-                    alert.addButton(withTitle: "Restore")
-                    alert.addButton(withTitle: "Cancel")
-                    if alert.runModal() != .alertFirstButtonReturn {
-                        return
-                    }
-                }
+                guard confirmRestore(loadedConfig, fileName: url.lastPathComponent) else { return }
 
                 viewModel.config = loadedConfig
+                feedback = BackupRestoreFeedback(
+                    message: "Configuration restored from \(url.lastPathComponent).",
+                    isError: false
+                )
             } catch {
-                viewModel.showInlineError("Could not restore config: \(error.localizedDescription)")
+                feedback = BackupRestoreFeedback(
+                    message: "Could not restore config: \(error.localizedDescription)",
+                    isError: true
+                )
             }
         }
+    }
+
+    private func confirmRestore(_ config: AppConfig, fileName: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Restore Configuration?"
+        alert.informativeText = restoreSummary(for: config, fileName: fileName)
+        alert.alertStyle = SettingsConfigArchive.shellCommands(in: config).isEmpty ? .informational : .warning
+        alert.addButton(withTitle: "Restore")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    private func restoreSummary(for config: AppConfig, fileName: String) -> String {
+        let trackpadCount = config.trackpad.mappings.filter(\.isActive).count
+        let buttonCount = config.buttonActions.profiles.flatMap(\.mappings).filter(\.isActive).count
+        let holdCount = config.holdCombo.layers.flatMap(\.secondaryMappings).filter(\.isActive).count
+        let commands = SettingsConfigArchive.shellCommands(in: config)
+
+        var lines = [
+            "Restoring \(fileName) replaces all current TapMouse settings.",
+            "",
+            "This backup contains:",
+            "• \(trackpadCount) active trackpad gesture\(trackpadCount == 1 ? "" : "s")",
+            "• \(buttonCount) button action\(buttonCount == 1 ? "" : "s")",
+            "• \(holdCount) hold-modifier mapping\(holdCount == 1 ? "" : "s")",
+            "• \(commands.count) shell script\(commands.count == 1 ? "" : "s")"
+        ]
+
+        if !commands.isEmpty {
+            let preview = commands.prefix(3).map { "• \($0)" }.joined(separator: "\n")
+            let remainingCount = commands.count - min(commands.count, 3)
+            let remainder = remainingCount > 0 ? "\n… and \(remainingCount) more." : ""
+            lines.append("")
+            lines.append("These scripts run with your user account when their mapping is triggered:")
+            lines.append(preview + remainder)
+            lines.append("Restore only if you trust this file.")
+        }
+
+        return lines.joined(separator: "\n")
     }
 }
