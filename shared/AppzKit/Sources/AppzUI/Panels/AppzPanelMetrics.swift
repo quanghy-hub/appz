@@ -14,6 +14,11 @@ public enum AppzPanelMetrics {
     /// Kích thước chuẩn của popup Menu Bar
     public static let standardPopupSize = CGSize(width: standardPopupWidth, height: standardPopupHeight)
 
+    /// Bề rộng tối thiểu cho NSMenu mở từ status item: đủ cho item dài nhất cộng cột
+    /// phím tắt mà không trông trống. Popup nhiều nội dung (Monitor-Z) dùng
+    /// ``standardPopupWidth``; menu ngắn dùng hằng này để đồng đều giữa các app.
+    public static let statusMenuMinimumWidth: CGFloat = 300
+
     // MARK: - Floating Utility Panel (Quick Translate, Action Palette, Clipz)
 
     /// Chiều rộng floating panel gọn (HUD, Quick Translate)

@@ -24,7 +24,7 @@ final class MenuBarItemManager {
         }
 
         let menu = NSMenu()
-        menu.minimumWidth = AppzPanelMetrics.standardPopupWidth
+        menu.minimumWidth = AppzPanelMetrics.statusMenuMinimumWidth
         menu.addItem(configuredMenuItem(title: "Cài đặt", action: #selector(AppDelegate.showSettings), keyEquivalent: ",", target: target))
         let permissionItem = configuredMenuItem(
             title: "Thiết lập quyền",

@@ -16,7 +16,7 @@ struct AppMenuActions {
 enum AppMenuBuilder {
     static func makeMenu(target: AnyObject, actions: AppMenuActions) -> NSMenu {
         let menu = NSMenu()
-        menu.minimumWidth = AppzPanelMetrics.standardPopupWidth
+        menu.minimumWidth = AppzPanelMetrics.statusMenuMinimumWidth
 
         addItem(title: L10n.string("menu.quickTranslate"), action: actions.translate, target: target, to: menu)
         addItem(title: L10n.string("menu.actionPanel"), action: actions.actionPalette, target: target, to: menu)

@@ -136,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Icon/màu/tooltip do refreshStatusItem() quyết định theo state + quyền Accessibility.
 
         let menu = NSMenu()
-        menu.minimumWidth = AppzPanelMetrics.standardPopupWidth
+        menu.minimumWidth = AppzPanelMetrics.statusMenuMinimumWidth
         menu.delegate = self
         let title = NSMenuItem(title: hintText, action: nil, keyEquivalent: "")
         title.isEnabled = false
