@@ -151,9 +151,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let cancel = NSMenuItem(title: "Huỷ bản thu", action: #selector(cancelRecording), keyEquivalent: "")
         cancelItem = cancel
         menu.addItem(cancel)
-        menu.addItem(NSMenuItem(title: "Cài đặt…", action: #selector(openSettings), keyEquivalent: ","))
+        menu.addItem(NSMenuItem(title: "Cài đặt", action: #selector(openSettings), keyEquivalent: ","))
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quyền Accessibility…", action: #selector(openAccessibility), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Quyền Accessibility", action: #selector(openAccessibility), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Thoát Dictation-Z", action: #selector(quit), keyEquivalent: "q"))
 
         for menuItem in menu.items where menuItem.action != nil {

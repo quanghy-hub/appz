@@ -25,9 +25,9 @@ final class MenuBarItemManager {
 
         let menu = NSMenu()
         menu.minimumWidth = AppzPanelMetrics.standardPopupWidth
-        menu.addItem(configuredMenuItem(title: "Cài đặt...", action: #selector(AppDelegate.showSettings), keyEquivalent: ",", target: target))
+        menu.addItem(configuredMenuItem(title: "Cài đặt", action: #selector(AppDelegate.showSettings), keyEquivalent: ",", target: target))
         let permissionItem = configuredMenuItem(
-            title: "Thiết lập quyền...",
+            title: "Thiết lập quyền",
             action: #selector(AppDelegate.showPermissionsWindow),
             keyEquivalent: "",
             target: target
@@ -55,7 +55,7 @@ final class MenuBarItemManager {
     }
 
     func updatePermissionState(isGranted: Bool) {
-        permissionMenuItem?.title = isGranted ? "Quyền: Đã cấp ✓" : "⚠️ Cấp quyền..."
+        permissionMenuItem?.title = isGranted ? "Quyền: Đã cấp ✓" : "⚠️ Cấp quyền"
     }
 
     private func configuredMenuItem(

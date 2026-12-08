@@ -80,11 +80,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showItem.target = self
         menu.addItem(showItem)
 
-        let settingsItem = NSMenuItem(title: "Cài đặt…", action: #selector(showSettings), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: "Cài đặt", action: #selector(showSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
 
-        let permissionsItem = NSMenuItem(title: "Quyền hệ thống…", action: #selector(showPermissions), keyEquivalent: "")
+        let permissionsItem = NSMenuItem(title: "Quyền hệ thống", action: #selector(showPermissions), keyEquivalent: "")
         permissionsItem.target = self
         menu.addItem(permissionsItem)
 

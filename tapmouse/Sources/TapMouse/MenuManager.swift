@@ -27,9 +27,9 @@ final class MenuManager {
 
     private func makeAppMenu(target: AppDelegate) -> (menu: NSMenu, pauseItem: NSMenuItem) {
         let menu = NSMenu(title: "TapMouse")
-        menu.addItem(configuredMenuItem(title: "Cài đặt...", action: #selector(AppDelegate.showSettings), keyEquivalent: ",", target: target))
+        menu.addItem(configuredMenuItem(title: "Cài đặt", action: #selector(AppDelegate.showSettings), keyEquivalent: ",", target: target))
         menu.addItem(configuredMenuItem(
-            title: "Thiết lập quyền...",
+            title: "Thiết lập quyền",
             action: #selector(AppDelegate.showPermissionsWindow),
             keyEquivalent: "",
             target: target
