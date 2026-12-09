@@ -40,7 +40,7 @@ final class SystemCarbonHotKeyPort: CarbonHotKeyPort {
         // Callback C không capture được: manager sở hữu được lấy lại từ `refcon` (userData) do
         // `InstallEventHandler` truyền vào, nên mỗi instance chỉ dispatch hotkey của chính nó.
         let callback: EventHandlerUPP = { _, inEvent, userData in
-            guard let inEvent, let userData else { return noErr }
+            guard let inEvent, let userData else { return OSStatus(eventNotHandledErr) }
             var hotKeyID = EventHotKeyID()
             let status = GetEventParameter(
                 inEvent,
@@ -52,8 +52,14 @@ final class SystemCarbonHotKeyPort: CarbonHotKeyPort {
                 &hotKeyID
             )
             guard status == noErr else { return status }
-            AppzGlobalHotKeyManager.handlePress(refcon: userData, id: hotKeyID.id)
-            return noErr
+            // Chỉ trả `noErr` khi đúng instance này xử lý: `noErr` khiến Carbon dừng chuỗi handler,
+            // còn `eventNotHandledErr` chuyển tiếp sự kiện cho handler của manager sở hữu.
+            let handled = AppzGlobalHotKeyManager.handlePress(
+                refcon: userData,
+                id: hotKeyID.id,
+                signature: hotKeyID.signature
+            )
+            return handled ? noErr : OSStatus(eventNotHandledErr)
         }
 
         let status = InstallEventHandler(
@@ -130,7 +136,8 @@ public final class AppzGlobalHotKeyManager {
     /// process, nên instance thứ hai không bị `eventHotKeyExistsErr` khi cũng bắt đầu từ id 1.
     private static var instanceCounter: UInt32 = 0
 
-    private let signature: OSType
+    /// Signature Carbon của instance; đọc được từ callback C (nonisolated) để lọc sự kiện đồng bộ.
+    nonisolated let signature: OSType
     private var registeredHotKeys: [UInt32: RegisteredHotKey] = [:]
     private var nextHotKeyID: UInt32 = 1
     private var eventHandlerInstalled = false
@@ -205,11 +212,21 @@ public final class AppzGlobalHotKeyManager {
 
     /// Nhận sự kiện `kEventHotKeyPressed` từ callback Carbon và chuyển về main actor.
     /// `refcon` là con trỏ tới manager đã cài handler — nhờ vậy không dispatch nhầm sang `shared`.
-    nonisolated static func handlePress(refcon: UnsafeMutableRawPointer, id: UInt32) {
+    /// `signature` phải khớp instance sở hữu `refcon`: nếu không, trả `false` và không dispatch gì
+    /// (hai manager trong cùng process đều đánh ID từ 1, nên chỉ signature phân biệt được chúng).
+    /// - Returns: `true` khi sự kiện thuộc instance này và đã được đưa về main actor.
+    @discardableResult
+    nonisolated static func handlePress(
+        refcon: UnsafeMutableRawPointer,
+        id: UInt32,
+        signature: OSType
+    ) -> Bool {
         let manager = Unmanaged<AppzGlobalHotKeyManager>.fromOpaque(refcon).takeUnretainedValue()
+        guard manager.signature == signature else { return false }
         Task { @MainActor in
             manager.dispatchHotKey(id: id)
         }
+        return true
     }
 
     @discardableResult

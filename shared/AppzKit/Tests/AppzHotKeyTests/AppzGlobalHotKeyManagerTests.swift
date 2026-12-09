@@ -44,8 +44,14 @@ final class SpyCarbonPort: CarbonHotKeyPort {
     }
 
     /// Giả lập sự kiện `kEventHotKeyPressed` mà Carbon sẽ giao cho manager đã cài handler tại `refcon`.
-    func simulatePress(refconIndex: Int, id: UInt32) {
-        AppzGlobalHotKeyManager.handlePress(refcon: refcons[refconIndex], id: id)
+    /// - Returns: `true` khi handler đó nhận sự kiện (Carbon dừng chuỗi), `false` khi nó từ chối.
+    @discardableResult
+    func simulatePress(refconIndex: Int, id: UInt32, signature: OSType) -> Bool {
+        AppzGlobalHotKeyManager.handlePress(
+            refcon: refcons[refconIndex],
+            id: id,
+            signature: signature
+        )
     }
 }
 
@@ -115,6 +121,64 @@ struct AppzGlobalHotKeyManagerTests {
         #expect(fired == 0)
     }
 
+    /// Regression: hai manager trong cùng process đều đánh ID từ 1, chỉ khác signature Carbon.
+    /// Callback từng bỏ qua signature nên handler của manager B nuốt sự kiện của A và chạy nhầm action B.
+    @Test @MainActor
+    func crossManagerDeliveryDoesNotFireWrongAction() async throws {
+        let port = SpyCarbonPort()
+        let first = AppzGlobalHotKeyManager(port: port)
+        let second = AppzGlobalHotKeyManager(port: port)
+
+        var firstFired = 0
+        var secondFired = 0
+        let firstID = try #require(first.register(shortcut: Self.shortcut) { firstFired += 1 })
+        let secondID = try #require(second.register(shortcut: Self.shortcut) { secondFired += 1 })
+        // ID trùng nhau ở cả hai instance: chỉ signature phân biệt được chúng.
+        #expect(firstID == secondID)
+
+        // Sự kiện mang signature+ID của A nhưng Carbon giao cho handler/refcon của B: B phải từ chối
+        // để chuỗi handler đi tiếp, và không action nào của B được chạy.
+        let handledByWrongManager = port.simulatePress(
+            refconIndex: 1,
+            id: firstID,
+            signature: port.registeredSignatures[0]
+        )
+        #expect(handledByWrongManager == false)
+        try await Task.sleep(for: .milliseconds(50)) // sub-allow fixed sleep: let the Carbon callback reach the main queue
+        #expect(secondFired == 0)
+        #expect(firstFired == 0)
+
+        // Giao đúng handler của A: nhận sự kiện và chạy action A đúng một lần.
+        let handledByOwner = port.simulatePress(
+            refconIndex: 0,
+            id: firstID,
+            signature: port.registeredSignatures[0]
+        )
+        #expect(handledByOwner)
+        try await Task.sleep(for: .milliseconds(50)) // sub-allow fixed sleep: let the Carbon callback reach the main queue
+        #expect(firstFired == 1)
+        #expect(secondFired == 0)
+    }
+
+    /// Signature khớp nhưng ID chưa từng đăng ký: nhận sự kiện (chuỗi dừng đúng chỗ) nhưng không chạy gì.
+    @Test @MainActor
+    func ownSignatureWithUnregisteredIDFiresNothing() async throws {
+        let port = SpyCarbonPort()
+        let manager = AppzGlobalHotKeyManager(port: port)
+        var fired = 0
+        let id = try #require(manager.register(shortcut: Self.shortcut) { fired += 1 })
+        manager.unregister(id: id)
+
+        let handled = port.simulatePress(
+            refconIndex: 0,
+            id: id,
+            signature: port.registeredSignatures[0]
+        )
+        #expect(handled)
+        try await Task.sleep(for: .milliseconds(50)) // sub-allow fixed sleep: let the Carbon callback reach the main queue
+        #expect(fired == 0)
+    }
+
     /// Regression: callback Carbon từng dispatch cứng vào `AppzGlobalHotKeyManager.shared`,
     /// nên instance thứ hai tạo bằng init công khai không bao giờ chạy action của nó.
     @Test @MainActor
@@ -133,12 +197,23 @@ struct AppzGlobalHotKeyManagerTests {
         // Hai instance dùng signature khác nhau: (signature, id) không đụng nhau ở tầng Carbon.
         #expect(Set(port.registeredSignatures).count == 2)
 
-        port.simulatePress(refconIndex: 1, id: secondID)
+        // Signature của từng instance do Spy ghi lại theo thứ tự đăng ký.
+        let handledSecond = port.simulatePress(
+            refconIndex: 1,
+            id: secondID,
+            signature: port.registeredSignatures[1]
+        )
+        #expect(handledSecond)
         try await Task.sleep(for: .milliseconds(50)) // sub-allow fixed sleep: let the Carbon callback reach the main queue
         #expect(secondFired == 1)
         #expect(firstFired == 0)
 
-        port.simulatePress(refconIndex: 0, id: firstID)
+        let handledFirst = port.simulatePress(
+            refconIndex: 0,
+            id: firstID,
+            signature: port.registeredSignatures[0]
+        )
+        #expect(handledFirst)
         try await Task.sleep(for: .milliseconds(50)) // sub-allow fixed sleep: let the Carbon callback reach the main queue
         #expect(firstFired == 1)
         #expect(secondFired == 1)
