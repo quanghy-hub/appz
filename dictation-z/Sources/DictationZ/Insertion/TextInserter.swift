@@ -54,13 +54,17 @@ enum TextInserter {
             return .blocked("Không ghi được clipboard nên chưa dán được. Hãy thử lại.")
         }
 
-        if await !AppzPasteboard.waitForModifiersReleased() {
+        // Ân hạn ngắn (~50ms) cho phím còn giữ thật; quá hạn đó thì coi là cờ kẹt của
+        // phím tắt tổng hợp và xoá ngay thay vì chờ hết 400ms mặc định dùng chung.
+        if await !AppzPasteboard.waitForModifiersReleased(pollCount: 5, interval: .milliseconds(10)) {
             // Phím tắt tổng hợp (TapMouse) đôi khi để lại cờ modifier trong session state dù
             // không còn ai giữ. Nếu không xoá, app đích nhận ⌥⌘V thay vì ⌘V và không dán.
             let flags = CGEventSource.flagsState(.combinedSessionState).rawValue
             DebugLog.write("insert: modifiers still held flags=0x\(String(flags, radix: 16)), clearing")
             AppzPasteboard.releaseStuckModifiers()
-            try? await Task.sleep(for: .milliseconds(40))
+            // Chờ cờ nhả thật sau khi xoá (thường đọc được ngay) thay vì ngủ cố định 40ms;
+            // vẫn không qua được thì giữ nguyên thái độ cũ: không chặn dán vô hạn.
+            _ = await AppzPasteboard.waitForModifiersReleased(pollCount: 5, interval: .milliseconds(10))
             let after = CGEventSource.flagsState(.combinedSessionState).rawValue
             DebugLog.write("insert: flags after clearing=0x\(String(after, radix: 16))")
         }
@@ -70,15 +74,20 @@ enum TextInserter {
         }
 
         AppzPasteboard.postCommandV()
-        // Chờ không thể cancel: task bị cancel thì `try? await Task.sleep` trả về ngay và clipboard
-        // bị khôi phục đúng lúc app đích còn đang dán.
-        await Task.detached { try? await Task.sleep(for: restoreDelay) }.value
-        // Clipboard manager thường ghi lại nội dung và làm mất dấu: lúc đó không được khôi phục.
-        guard AppzPasteboard.owns(pasteboard, changeCount: marker, marker: transcriptMarker) else {
-            DebugLog.write("insert: clipboard replaced after paste, skip restore")
-            return .pasted
+        // Khôi phục clipboard ở nền sau khi app đích kịp tiêu thụ lệnh dán: kết quả phải về
+        // controller ngay để hiện overlay/đo latency tại thời điểm dán, không chờ 600ms.
+        // Task thừa hưởng MainActor; clipboard manager ghi đè trong lúc chờ thì `owns`
+        // mất dấu và bỏ khôi phục như trước. Task không ai giữ handle nên không bị huỷ.
+        Task {
+            try? await Task.sleep(for: restoreDelay)
+            guard AppzPasteboard.owns(pasteboard, changeCount: marker, marker: transcriptMarker) else {
+                DebugLog.write("insert: clipboard replaced after paste, skip restore")
+                return
+            }
+            if !AppzPasteboard.restore(savedItems, to: pasteboard) {
+                DebugLog.write("insert: clipboard restore failed after paste")
+            }
         }
-        AppzPasteboard.restore(savedItems, to: pasteboard)
         return .pasted
     }
 

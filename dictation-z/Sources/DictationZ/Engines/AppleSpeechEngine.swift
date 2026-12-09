@@ -24,6 +24,8 @@ final class AppleSpeechEngine: TranscriptionEngine {
     private var format: AVAudioFormat?
     /// Tăng mỗi phiên; callback của phiên cũ (đã huỷ/bị thay) bị bỏ qua.
     private var generation = 0
+    /// Waiter đang chờ kết quả cuối; được đánh thức khi final/lỗi/huỷ (không polling).
+    private var finalWaiters: [CheckedContinuation<Void, Never>] = []
 
     init(locale: Locale = Locale(identifier: "vi_VN")) {
         recognizer = SFSpeechRecognizer(locale: locale)
@@ -95,13 +97,13 @@ final class AppleSpeechEngine: TranscriptionEngine {
 
     func end() async throws -> String {
         request?.endAudio()
-        for _ in 0 ..< 60 where !finished {
-            // Bị huỷ (thả phím/đổi phiên) thì dừng ngay, không quay 60 vòng chờ vô ích.
-            guard !Task.isCancelled else {
-                stopSession()
-                throw DictationError.cancelled
-            }
-            try? await Task.sleep(for: .milliseconds(50))
+        if !finished {
+            await waitForFinal()
+        }
+        // Bị huỷ (thả phím/đổi phiên) thì dừng ngay thay vì trả partial của lượt đã huỷ.
+        if !finished, Task.isCancelled {
+            stopSession()
+            throw DictationError.cancelled
         }
         // Hết thời gian chờ: chốt phiên nhưng vẫn giữ partial cuối làm kết quả dự phòng.
         stopSession()
@@ -135,6 +137,51 @@ final class AppleSpeechEngine: TranscriptionEngine {
         task?.cancel()
         task = nil
         request = nil
+        // Không để waiter treo khi phiên đã dừng.
+        resumeFinalWaiters()
+    }
+
+    /// Chờ kết quả cuối bằng continuation; trần 3s như polling trước đây để không bao giờ treo.
+    private func waitForFinal() async {
+        if finished {
+            return
+        }
+
+        let timeoutTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(3))
+            } catch {
+                // Bị huỷ: đã có tín hiệu khác đánh thức waiter.
+                return
+            }
+            guard let self, !finished else { return }
+            resumeFinalWaiters()
+        }
+        defer { timeoutTask.cancel() }
+
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                // Kết quả cuối có thể tới giữa lúc kiểm tra và lúc đăng ký waiter.
+                if finished {
+                    continuation.resume()
+                } else {
+                    finalWaiters.append(continuation)
+                }
+            }
+        } onCancel: {
+            // Handler không ở MainActor: hop sang MainActor để resume waiter.
+            Task { @MainActor [weak self] in self?.resumeFinalWaiters() }
+        }
+    }
+
+    /// Đánh thức mọi waiter đang chờ kết quả cuối (final, lỗi, timeout hoặc dừng phiên).
+    private func resumeFinalWaiters() {
+        guard !finalWaiters.isEmpty else { return }
+        let waiters = finalWaiters
+        finalWaiters.removeAll()
+        for waiter in waiters {
+            waiter.resume()
+        }
     }
 
     private func handle(text: String?, isFinal: Bool, failure: RecognitionFailure?, generation: Int) {
@@ -151,10 +198,12 @@ final class AppleSpeechEngine: TranscriptionEngine {
         if let failure {
             self.failure = failure
             finished = true
+            resumeFinalWaiters()
             return
         }
         if isFinal {
             finished = true
+            resumeFinalWaiters()
         }
     }
 

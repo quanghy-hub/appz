@@ -12,6 +12,8 @@ final class DictationController {
 
     /// Trần bộ nhớ cho audio chờ engine: khớp với DictationSession.maxSamples.
     private static let maxPendingSamples = AudioPCM.sampleRate * 300
+    /// Trần chờ startup ở lượt dừng: quá hạn thì finish() tự chạy lại audio đã đệm.
+    private static let startupAwaitTimeout = Duration.milliseconds(500)
 
     private let preferences: DictationPreferences
     private let recorder = AudioRecorder()
@@ -171,8 +173,9 @@ final class DictationController {
         finishTask?.cancel()
         finishTask = Task { [weak self] in
             guard let self else { return }
-            // Chờ phần khởi động đã lưu (có thể chưa có engine) rồi mới chốt audio.
-            await startup?.value
+            // Chờ phần khởi động đã lưu (có thể chưa có engine) rồi mới chốt audio;
+            // chờ có trần để await nào không đáp ứng huỷ cũng không treo lượt chốt.
+            await awaitStartup(startup)
             await finish(session: session, token: token)
         }
     }
@@ -203,6 +206,17 @@ final class DictationController {
 
 /// Chốt lượt thu và chèn kết quả; tách khỏi thân class cho gọn.
 private extension DictationController {
+    /// Chạy đua startup với trần: bên nào xong trước thắng, startup treo không treo lượt chốt.
+    func awaitStartup(_ startup: Task<Void, Never>?) async {
+        guard let startup else { return }
+        let box = OnceResumeBox()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            box.store(continuation)
+            Task { await startup.value; box.resume() }
+            Task { try? await Task.sleep(for: Self.startupAwaitTimeout); box.resume() }
+        }
+    }
+
     func finish(session: DictationSession, token: Int) async {
         guard isProcessing(token, session: session) else { return }
         // Audio đã bắt phải tới engine trước khi chốt; nếu không sẽ mất chunk cuối.

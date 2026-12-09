@@ -105,15 +105,19 @@ final class GeminiLiveEngine: TranscriptionEngine {
 
     func end() async throws -> String {
         sessionActive = false
-        // Manual VAD: đóng lượt nói để server chốt transcript.
-        try? await send(["realtimeInput": ["activityEnd": [String: Any]()]])
+        // Manual VAD: đóng lượt nói để server chốt transcript. Gửi có trần ngắn: socket
+        // khoẻ thì đi ngay, socket chết không được treo lượt chốt.
+        try? await send(
+            ["realtimeInput": ["activityEnd": [String: Any]()]],
+            timeout: .milliseconds(1000)
+        )
 
-        for _ in 0 ..< 40 where !turnComplete {
-            if failure != nil {
-                break
-            }
-            try? await Task.sleep(for: .milliseconds(50))
-        }
+        // Transcript đã stream đủ trong lúc nói (SMART mode trả bản luỹ kế) nên chỉ cần
+        // ân hạn ngắn cho delta cuối; chờ cả turnComplete như trước tốn ~2s vô ích.
+        // Chưa có transcript thì chờ lâu hơn một chút để chốt kịp về trước khi fallback.
+        let grace: Duration = transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? .milliseconds(800) : .milliseconds(250)
+        await waitForTurnCompleteOrFailure(grace: grace)
         teardown()
 
         let finalText = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -157,13 +161,25 @@ final class GeminiLiveEngine: TranscriptionEngine {
         "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta"
             + ".GenerativeService.BidiGenerateContent"
 
-    private func send(_ object: [String: Any]) async throws {
+    private func send(_ object: [String: Any], timeout: Duration = .seconds(10)) async throws {
         guard let socket else { throw DictationError.cancelled }
         let data = try JSONSerialization.data(withJSONObject: object)
         guard let json = String(data: data, encoding: .utf8) else {
             throw DictationError.decoding("Không mã hoá được message")
         }
-        try await socket.send(.string(json))
+        // `URLSessionWebSocketTask.send` không đáp ứng huỷ Task: quá trần hoặc bị huỷ
+        // thì phải tự đóng socket để send đang chờ dứt ra ngay thay vì treo hàng chục giây.
+        let timeoutTask = Task {
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled else { return }
+            socket.cancel(with: .goingAway, reason: nil)
+        }
+        defer { timeoutTask.cancel() }
+        try await withTaskCancellationHandler {
+            try await socket.send(.string(json))
+        } onCancel: {
+            socket.cancel(with: .goingAway, reason: nil)
+        }
     }
 
     private func receiveLoop(generation token: Int) async {
@@ -332,6 +348,16 @@ private extension GeminiLiveEngine {
 
         if token != generation || Task.isCancelled {
             throw DictationError.cancelled
+        }
+    }
+
+    /// Chờ tối đa `grace` cho `turnComplete` sau activityEnd; lỗi thì thoát ngay.
+    private func waitForTurnCompleteOrFailure(grace: Duration) async {
+        let step = Duration.milliseconds(10)
+        var waited: Duration = .zero
+        while !turnComplete, failure == nil, waited < grace {
+            try? await Task.sleep(for: step)
+            waited += step
         }
     }
 

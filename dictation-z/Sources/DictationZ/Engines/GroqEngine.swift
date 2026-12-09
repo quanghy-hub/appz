@@ -92,6 +92,8 @@ final class GroqEngine: TranscriptionEngine {
             throw DictationError.http(status: 0, message: "Endpoint Groq không hợp lệ")
         }
         var request = URLRequest(url: url)
+        // Trần tường minh thay vì mặc định 60s của URLSession: quá hạn thì fallback Apple.
+        request.timeoutInterval = 20
         request.httpMethod = "POST"
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
