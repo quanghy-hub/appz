@@ -34,6 +34,7 @@ enum UIConstants {
         static let panelFit: UInt64 = 80_000_000
         static let copiedReset: TimeInterval = 1.2
         static let actionPanelAutoHide: TimeInterval = 8
+        static let linkToastDuration: TimeInterval = 10
         static let capturePrep: UInt64 = 120_000_000
         static let buttonStateDeadline: TimeInterval = 0.4
         static let longPress: TimeInterval = 0.45

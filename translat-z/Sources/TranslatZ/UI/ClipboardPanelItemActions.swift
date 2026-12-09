@@ -85,6 +85,15 @@ extension ClipboardPanelView {
             else {
                 return
             }
+            if let link = SearchURLBuilder.webURL(for: text) {
+                if let opener {
+                    _ = opener(link)
+                } else {
+                    NSWorkspace.shared.open(link)
+                }
+                panel?.orderOut(nil)
+                return
+            }
             if let opener {
                 _ = openSearch(for: text, opener: opener)
             } else {

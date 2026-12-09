@@ -14,4 +14,16 @@ enum SearchURLBuilder {
             .replacingOccurrences(of: "+", with: "%2B")
         return components.url
     }
+
+    /// The URL itself when the whole text is a web link, so a row can offer "open link" instead of a
+    /// Google search. Only explicit http(s) links count: plain text containing dots stays a search.
+    static func webURL(for text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              url.host?.isEmpty == false
+        else { return nil }
+        return url
+    }
 }

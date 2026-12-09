@@ -20,4 +20,23 @@ final class SearchURLBuilderTests: XCTestCase {
         let url = try XCTUnwrap(SearchURLBuilder.googleSearchURL(for: "swift language"))
         XCTAssertEqual(url.absoluteString, "https://www.google.com/search?q=swift%20language")
     }
+
+    func testWebURLDetectsHTTPAndHTTPSLinks() {
+        XCTAssertEqual(
+            SearchURLBuilder.webURL(for: "  https://example.com/path?q=1  ")?.absoluteString,
+            "https://example.com/path?q=1"
+        )
+        XCTAssertEqual(
+            SearchURLBuilder.webURL(for: "http://example.com")?.absoluteString,
+            "http://example.com"
+        )
+    }
+
+    func testWebURLRejectsNonLinks() {
+        XCTAssertNil(SearchURLBuilder.webURL(for: ""))
+        XCTAssertNil(SearchURLBuilder.webURL(for: "swift language"))
+        XCTAssertNil(SearchURLBuilder.webURL(for: "example.com"))
+        XCTAssertNil(SearchURLBuilder.webURL(for: "mailto:someone@example.com"))
+        XCTAssertNil(SearchURLBuilder.webURL(for: "file:///tmp/notes.txt"))
+    }
 }

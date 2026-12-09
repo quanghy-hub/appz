@@ -737,6 +737,22 @@
         }
       }
     },
+    "clipz.row.openLink": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open link"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở liên kết"
+          }
+        }
+      }
+    },
     "clipz.row.pin": {
       "localizations": {
         "en": {

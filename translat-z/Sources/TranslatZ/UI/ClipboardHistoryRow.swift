@@ -270,6 +270,9 @@ extension ClipboardHistoryRow {
         if item.kind == .file || item.kind == .folder {
             return SecondaryRowAction(icon: "folder", help: L10n.string("clipz.row.revealInFinder"), perform: searchAction)
         }
+        if item.kind == .text, SearchURLBuilder.webURL(for: item.text ?? "") != nil {
+            return SecondaryRowAction(icon: "arrow.up.right", help: L10n.string("clipz.row.openLink"), perform: searchAction)
+        }
         return SecondaryRowAction(icon: "magnifyingglass", help: L10n.string("clipz.row.search"), perform: searchAction)
     }
 

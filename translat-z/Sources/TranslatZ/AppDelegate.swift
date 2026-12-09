@@ -16,6 +16,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var manager = TranslationManager()
     var appSettings = AppSettings()
     var clipboardManager = ClipboardManager()
+    var clipboardLinkToastController = ClipboardLinkToastController()
     var clipboardHistoryStore: ClipboardHistoryStore!
     var hotKeyCoordinator = AppHotKeyCoordinator()
     var frontAppTracker = AppzFrontmostAppTracker()
@@ -124,6 +125,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
 
             clipboardHistoryStore.add(content)
+            clipboardLinkToastController.handleClipboardChange(content)
         }
 
         clipboardManager.startMonitoring()
