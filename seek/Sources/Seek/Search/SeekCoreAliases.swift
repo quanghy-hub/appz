@@ -8,3 +8,5 @@ typealias FolderEntry = SeekCore.FolderEntry
 typealias AppMatcher = SeekCore.AppMatcher
 typealias FolderMatcher = SeekCore.FolderMatcher
 typealias SearchRanker = SeekCore.SearchRanker
+typealias SearchExecutor = SeekCore.SearchExecutor
+typealias QueryRanker = SeekCore.QueryRanker
