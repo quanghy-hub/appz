@@ -212,9 +212,9 @@ final class ClipboardLinkToastTests: XCTestCase {
 
     // MARK: - Replacement and dismissal
 
-    func testNewerLinkReplacesToastAndRestartsTimeout() {
+    func testNewerLinkReplacesToastAndRestartsTimeout() throws {
         let f = makeFixture()
-        let second = URL(string: "https://swift.org")!
+        let second = try XCTUnwrap(URL(string: "https://swift.org"))
 
         f.controller.handleClipboardChange(.text(link.absoluteString))
         let firstTask = f.scheduler.lastTask

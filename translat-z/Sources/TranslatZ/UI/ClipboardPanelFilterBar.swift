@@ -42,7 +42,7 @@ struct ClipboardPanelFilterBar: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(isSelected ? .white : .secondary)
                 .padding(.horizontal, 9)
-                .frame(height: 22)
+                .frame(height: UIConstants.Layout.minimumHitTarget)
                 .background(isSelected ? Color.accentColor : Color.primary.opacity(0.055))
                 .cornerRadius(7)
         }
@@ -62,7 +62,7 @@ struct ClipboardPanelFilterBar: View {
             }
             .foregroundColor(selectedCount > 0 ? .white : .secondary)
             .padding(.horizontal, 9)
-            .frame(height: 22)
+            .frame(height: UIConstants.Layout.minimumHitTarget)
             .background(selectedCount > 0 ? Color.accentColor : Color.primary.opacity(0.055))
             .cornerRadius(7)
         }

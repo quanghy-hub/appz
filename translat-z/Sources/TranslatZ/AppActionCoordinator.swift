@@ -14,16 +14,23 @@ struct AppActionCoordinatorDependencies: @unchecked Sendable {
     var beep: @Sendable () -> Void
     var openURL: @Sendable (URL) -> Void
 
+    /// Builds the live dependency set from injected providers. The app wires the shared
+    /// `ScreenCaptureService`/OCR entry point in here (`AppDelegate`); tests inject stubs.
     @MainActor
-    static let live = AppActionCoordinatorDependencies(
-        captureRegionImage: { await ScreenCaptureService.shared.captureScreenRegionImage() },
-        recognizeText: { image in try await OCRManager.recognizeText(in: image) },
-        captureSelection: { await SelectionManager.captureSelection() },
-        captureRegionContent: { await ScreenCaptureService.shared.captureScreenRegionContent(prefix: "TranslatZ-Capture") },
-        captureWindowContent: { await ScreenCaptureService.shared.captureWindowContent(prefix: "TranslatZ-Capture") },
-        beep: { NSSound.beep() },
-        openURL: { url in _ = NSWorkspace.shared.open(url) }
-    )
+    static func makeLive(
+        screenCaptureService: ScreenCaptureService,
+        recognizeText: @escaping @Sendable (NSImage) async throws -> String
+    ) -> AppActionCoordinatorDependencies {
+        AppActionCoordinatorDependencies(
+            captureRegionImage: { await screenCaptureService.captureScreenRegionImage() },
+            recognizeText: recognizeText,
+            captureSelection: { await SelectionManager.captureSelection() },
+            captureRegionContent: { await screenCaptureService.captureScreenRegionContent(prefix: "TranslatZ-Capture") },
+            captureWindowContent: { await screenCaptureService.captureWindowContent(prefix: "TranslatZ-Capture") },
+            beep: { NSSound.beep() },
+            openURL: { url in _ = NSWorkspace.shared.open(url) }
+        )
+    }
 }
 
 // MARK: - Region OCR Result
@@ -50,7 +57,7 @@ final class AppActionCoordinator {
         clipboardManager: ClipboardManager,
         clipboardHistoryStore: ClipboardHistoryStore,
         windowManager: PanelWindowManager,
-        dependencies: AppActionCoordinatorDependencies = .live
+        dependencies: AppActionCoordinatorDependencies = .appLive
     ) {
         self.appSettings = appSettings
         self.clipboardManager = clipboardManager

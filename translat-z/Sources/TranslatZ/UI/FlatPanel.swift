@@ -5,10 +5,22 @@ import SwiftUI
 public class FlatPanel: AppzPopupPanel {
     private let outsideClickDismissalMonitor = PanelOutsideClickDismissalMonitor()
 
-    public init(contentRect: NSRect, manager: TranslationManager, appSettings: AppSettings) {
+    init(
+        contentRect: NSRect,
+        manager: TranslationManager,
+        appSettings: AppSettings,
+        permissionManager: PermissionManager = .shared,
+        panelNotifier: TranslationPanelNotifier = .shared
+    ) {
         super.init(contentRect: contentRect, resizable: true, movableByWindowBackground: true)
 
-        let hostingView = NSHostingView(rootView: FlatPanelView(manager: manager, appSettings: appSettings, panel: self))
+        let hostingView = NSHostingView(rootView: FlatPanelView(
+            manager: manager,
+            appSettings: appSettings,
+            panel: self,
+            permissionManager: permissionManager,
+            panelNotifier: panelNotifier
+        ))
         contentView = hostingView
     }
 

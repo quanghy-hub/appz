@@ -19,8 +19,10 @@ struct AppHotKeyActions {
     let clipzCapture: () -> Void
     let clipzWindowCapture: () -> Void
     let clipzOCR: () -> Void
-    let uiDebugCapture: () -> Void
-    let uiDebugWindowCapture: () -> Void
+    #if DEBUG
+        let uiDebugCapture: () -> Void
+        let uiDebugWindowCapture: () -> Void
+    #endif
     let screenRecordWindow: () -> Void
 }
 
@@ -129,7 +131,7 @@ final class AppHotKeyCoordinator {
 
     private func clipzCandidates(appSettings: AppSettings, actions: AppHotKeyActions) -> [AppHotKeyCandidate] {
         let clipz = appSettings.enableClipboardHistory
-        return [
+        var candidates: [AppHotKeyCandidate] = [
             .init(
                 isEnabled: clipz,
                 name: "Clipz",
@@ -157,22 +159,25 @@ final class AppHotKeyCoordinator {
                 shortcut: appSettings.clipzOCRShortcut,
                 shortcutText: appSettings.clipzOCRShortcutText,
                 action: actions.clipzOCR
-            ),
-            .init(
+            )
+        ]
+        #if DEBUG
+            candidates.append(AppHotKeyCandidate(
                 isEnabled: clipz,
                 name: "AI UI debug",
                 shortcut: appSettings.uiDebugCaptureShortcut,
                 shortcutText: appSettings.uiDebugCaptureShortcutText,
                 action: actions.uiDebugCapture
-            ),
-            .init(
+            ))
+            candidates.append(AppHotKeyCandidate(
                 isEnabled: clipz,
                 name: "AI UI debug window",
                 shortcut: appSettings.uiDebugWindowCaptureShortcut,
                 shortcutText: appSettings.uiDebugWindowCaptureShortcutText,
                 action: actions.uiDebugWindowCapture
-            )
-        ]
+            ))
+        #endif
+        return candidates
     }
 }
 

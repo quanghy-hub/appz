@@ -1,4 +1,5 @@
 import AppzTranslation
+import AppzUI
 import SwiftUI
 
 struct APISettingsTab: View {
@@ -19,79 +20,76 @@ struct APISettingsTab: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                SettingsSectionTitle(title: L10n.string("settings.api.accountTitle"))
+        VStack(alignment: .leading, spacing: AppzSettingsMetrics.sectionSpacing) {
+            SettingsSectionTitle(title: L10n.string("settings.api.accountTitle"))
 
-                Text(L10n.string("settings.api.blankInfo"))
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
-                    .lineLimit(nil)
-                    .fixedSize(horizontal: false, vertical: true)
+            Text(L10n.string("settings.api.blankInfo"))
+                .font(.system(size: 11))
+                .foregroundColor(.secondary)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
 
-                credentialField(title: L10n.string("settings.api.appId")) {
-                    TextField(L10n.string("settings.api.appId"), text: $appIdDraft.text)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit { saveAll() }
-                }
+            credentialField(title: L10n.string("settings.api.appId")) {
+                TextField(L10n.string("settings.api.appId"), text: $appIdDraft.text)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { saveAll() }
+            }
 
-                credentialField(title: L10n.string("settings.api.appKey")) {
-                    HStack(spacing: 6) {
-                        Group {
-                            if isKeyRevealed {
-                                TextField(L10n.string("settings.api.appKey"), text: $appKeyDraft.text)
-                            } else {
-                                SecureField(L10n.string("settings.api.appKey"), text: $appKeyDraft.text)
-                            }
+            credentialField(title: L10n.string("settings.api.appKey")) {
+                HStack(spacing: 6) {
+                    Group {
+                        if isKeyRevealed {
+                            TextField(L10n.string("settings.api.appKey"), text: $appKeyDraft.text)
+                        } else {
+                            SecureField(L10n.string("settings.api.appKey"), text: $appKeyDraft.text)
                         }
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit { saveAll() }
-
-                        Button {
-                            isKeyRevealed.toggle()
-                        } label: {
-                            Image(systemName: isKeyRevealed ? "eye.slash" : "eye")
-                                .font(.system(size: 12, weight: .semibold))
-                                .frame(width: 22, height: 22)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help(L10n.string(isKeyRevealed ? "settings.api.hideKey" : "settings.api.showKey"))
-                        .accessibilityLabel(L10n.string(isKeyRevealed ? "settings.api.hideKey" : "settings.api.showKey"))
                     }
-                }
-
-                HStack(spacing: 8) {
-                    Button {
-                        saveAll()
-                    } label: {
-                        Text(L10n.string("settings.api.save"))
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(!isDirty)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { saveAll() }
 
                     Button {
-                        testConnection()
+                        isKeyRevealed.toggle()
                     } label: {
-                        Text(L10n.string("settings.api.test"))
+                        Image(systemName: isKeyRevealed ? "eye.slash" : "eye")
+                            .font(.system(size: 12, weight: .semibold))
+                            .frame(width: UIConstants.Layout.minimumHitTarget, height: UIConstants.Layout.minimumHitTarget)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(status == .testing)
-
-                    if status == .testing {
-                        ProgressView()
-                            .scaleEffect(0.55)
-                            .frame(width: 14, height: 14)
-                    }
-
-                    statusLabel
+                    .buttonStyle(.plain)
+                    .help(L10n.string(isKeyRevealed ? "settings.api.hideKey" : "settings.api.showKey"))
+                    .accessibilityLabel(L10n.string(isKeyRevealed ? "settings.api.hideKey" : "settings.api.showKey"))
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
+
+            HStack(spacing: 8) {
+                Button {
+                    saveAll()
+                } label: {
+                    Text(L10n.string("settings.api.save"))
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .disabled(!isDirty)
+
+                Button {
+                    testConnection()
+                } label: {
+                    Text(L10n.string("settings.api.test"))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(status == .testing)
+
+                if status == .testing {
+                    ProgressView()
+                        .scaleEffect(0.55)
+                        .frame(width: 14, height: 14)
+                }
+
+                statusLabel
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
             appIdDraft = CredentialDraft(committed: manager.youdaoAppId)
             appKeyDraft = CredentialDraft(committed: manager.youdaoAppKey)

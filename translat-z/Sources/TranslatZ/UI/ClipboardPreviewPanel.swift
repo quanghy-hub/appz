@@ -147,7 +147,7 @@ struct ClipboardPreviewPanelView: View {
                                 .font(.system(size: 11, weight: .semibold))
                         }
                     }
-                    .frame(minWidth: 22, minHeight: 22)
+                    .frame(minWidth: UIConstants.Layout.minimumHitTarget, minHeight: UIConstants.Layout.minimumHitTarget)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -158,7 +158,7 @@ struct ClipboardPreviewPanelView: View {
                 Button(action: closeAction) {
                     Image(systemName: "xmark")
                         .font(.system(size: 12, weight: .semibold))
-                        .frame(width: 22, height: 22)
+                        .frame(width: UIConstants.Layout.minimumHitTarget, height: UIConstants.Layout.minimumHitTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

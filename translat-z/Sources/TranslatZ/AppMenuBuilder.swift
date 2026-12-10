@@ -6,7 +6,9 @@ struct AppMenuActions {
     let translate: Selector
     let actionPalette: Selector
     let clipboardHistory: Selector
-    let uiDebugCapture: Selector
+    #if DEBUG
+        let uiDebugCapture: Selector
+    #endif
     let recordWindow: Selector
     let permissions: Selector
     let settings: Selector
@@ -21,8 +23,10 @@ enum AppMenuBuilder {
         addItem(title: L10n.string("menu.quickTranslate"), action: actions.translate, target: target, to: menu)
         addItem(title: L10n.string("menu.actionPanel"), action: actions.actionPalette, target: target, to: menu)
         addItem(title: L10n.string("menu.clipz"), action: actions.clipboardHistory, target: target, to: menu)
-        // Developer tooling: the AI UI debug menu titles intentionally stay untranslated.
-        addItem(title: UIDebugCaptureSource.region.menuTitle, action: actions.uiDebugCapture, target: target, to: menu)
+        #if DEBUG
+            // Developer tooling: the AI UI debug menu titles intentionally stay untranslated.
+            addItem(title: UIDebugCaptureSource.region.menuTitle, action: actions.uiDebugCapture, target: target, to: menu)
+        #endif
         addItem(title: L10n.string("menu.recordWindow"), action: actions.recordWindow, target: target, to: menu)
         addItem(title: L10n.string("menu.permissions"), action: actions.permissions, target: target, to: menu)
         addItem(title: L10n.string("menu.settings"), action: actions.settings, target: target, to: menu)

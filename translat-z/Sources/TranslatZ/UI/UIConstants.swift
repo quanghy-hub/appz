@@ -16,8 +16,8 @@ enum UIConstants {
         static let clipboardMinHeight: CGFloat = 320
         static let debugWidth: CGFloat = 980
         static let debugHeight: CGFloat = 620
-        static let settingsWidth: CGFloat = 560
-        static let settingsHeight: CGFloat = 560
+        static let settingsWidth: CGFloat = AppzPanelMetrics.standardSettingsWidth
+        static let settingsHeight: CGFloat = AppzPanelMetrics.standardSettingsHeight
         static let actionWidth: CGFloat = 166
         static let actionHeight: CGFloat = 48
         static let actionErrorWidth: CGFloat = 260
@@ -46,5 +46,7 @@ enum UIConstants {
     enum Layout {
         static let cornerRadius: CGFloat = 12
         static let smallRadius: CGFloat = 8
+        /// Smallest tappable control: the shared 24pt minimum hit target for icon buttons and chips.
+        static let minimumHitTarget: CGFloat = 24
     }
 }

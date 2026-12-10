@@ -54,7 +54,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             appSettings: appSettings,
             clipboardManager: clipboardManager,
             clipboardHistoryStore: clipboardHistoryStore,
-            windowManager: windowManager
+            windowManager: windowManager,
+            dependencies: .appLive
         )
 
         // 3. Monitor the clipboard
@@ -93,9 +94,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func createMenu() -> NSMenu {
-        AppMenuBuilder.makeMenu(
-            target: self,
-            actions: AppMenuActions(
+        #if DEBUG
+            let actions = AppMenuActions(
                 translate: #selector(handleMenuTranslate),
                 actionPalette: #selector(handleMenuActionPalette),
                 clipboardHistory: #selector(handleMenuClipboardHistory),
@@ -105,7 +105,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 settings: #selector(showSettings),
                 quit: #selector(quitApp)
             )
-        )
+        #else
+            let actions = AppMenuActions(
+                translate: #selector(handleMenuTranslate),
+                actionPalette: #selector(handleMenuActionPalette),
+                clipboardHistory: #selector(handleMenuClipboardHistory),
+                recordWindow: #selector(handleMenuRecordWindow),
+                permissions: #selector(showPermissions),
+                settings: #selector(showSettings),
+                quit: #selector(quitApp)
+            )
+        #endif
+        return AppMenuBuilder.makeMenu(target: self, actions: actions)
     }
 
     /// Save the panel size when the user resizes it.
@@ -132,11 +143,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func setupGlobalHotkey() {
-        hotKeyCoordinator.registerAll(
-            manager: manager,
-            appSettings: appSettings,
-            screenRecordingSettings: .shared,
-            actions: AppHotKeyActions(
+        #if DEBUG
+            let actions = AppHotKeyActions(
                 selectionTranslate: { [weak self] in self?.actionCoordinator.handleSelectionTranslate() },
                 searchSelection: { [weak self] in self?.actionCoordinator.handleSearchSelection() },
                 hoverTranslate: { [weak self] in self?.actionCoordinator.handleHoverTranslate() },
@@ -148,6 +156,23 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 uiDebugWindowCapture: { [weak self] in self?.startUIDebugCapture(source: .window) },
                 screenRecordWindow: { [weak self] in self?.actionCoordinator.startScreenRecording() }
             )
+        #else
+            let actions = AppHotKeyActions(
+                selectionTranslate: { [weak self] in self?.actionCoordinator.handleSelectionTranslate() },
+                searchSelection: { [weak self] in self?.actionCoordinator.handleSearchSelection() },
+                hoverTranslate: { [weak self] in self?.actionCoordinator.handleHoverTranslate() },
+                showClipz: { [weak self] in self?.showClipboardHistoryPanel() },
+                clipzCapture: { [weak self] in self?.actionCoordinator.handleClipzCapture() },
+                clipzWindowCapture: { [weak self] in self?.actionCoordinator.handleClipzWindowCapture() },
+                clipzOCR: { [weak self] in self?.actionCoordinator.handleClipzOCR() },
+                screenRecordWindow: { [weak self] in self?.actionCoordinator.startScreenRecording() }
+            )
+        #endif
+        hotKeyCoordinator.registerAll(
+            manager: manager,
+            appSettings: appSettings,
+            screenRecordingSettings: .shared,
+            actions: actions
         )
     }
 
@@ -222,20 +247,22 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
     }
 
-    @objc func handleMenuUIDebugCapture() {
-        windowManager.showUIDebugCapturePanel(
-            store: clipboardHistoryStore,
-            clipboardManager: clipboardManager
-        )
-    }
+    #if DEBUG
+        @objc func handleMenuUIDebugCapture() {
+            windowManager.showUIDebugCapturePanel(
+                store: clipboardHistoryStore,
+                clipboardManager: clipboardManager
+            )
+        }
 
-    func startUIDebugCapture(source: UIDebugCaptureSource) {
-        windowManager.startUIDebugCapture(
-            store: clipboardHistoryStore,
-            clipboardManager: clipboardManager,
-            source: source
-        )
-    }
+        func startUIDebugCapture(source: UIDebugCaptureSource) {
+            windowManager.startUIDebugCapture(
+                store: clipboardHistoryStore,
+                clipboardManager: clipboardManager,
+                source: source
+            )
+        }
+    #endif
 
     @objc func handleMenuRecordWindow() {
         actionCoordinator.startScreenRecording()
@@ -302,3 +329,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 }
 
 extension AppDelegate: PanelActions {}
+
+@MainActor
+extension AppActionCoordinatorDependencies {
+    /// Live providers wired at the app root: the shared screen-capture service and the OCR engine.
+    static let appLive = AppActionCoordinatorDependencies.makeLive(
+        screenCaptureService: .shared,
+        recognizeText: { image in try await OCRManager.recognizeText(in: image) }
+    )
+}

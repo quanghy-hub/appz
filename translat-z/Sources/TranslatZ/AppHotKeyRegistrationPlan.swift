@@ -14,8 +14,10 @@ struct AppHotKeyRegistrationPlan: Equatable {
     let clipzCapture: AppHotKeySnapshot
     let clipzWindowCapture: AppHotKeySnapshot
     let clipzOCR: AppHotKeySnapshot
-    let uiDebugCapture: AppHotKeySnapshot
-    let uiDebugWindowCapture: AppHotKeySnapshot
+    #if DEBUG
+        let uiDebugCapture: AppHotKeySnapshot
+        let uiDebugWindowCapture: AppHotKeySnapshot
+    #endif
     let screenRecordWindow: AppHotKeySnapshot
 
     @MainActor
@@ -24,47 +26,30 @@ struct AppHotKeyRegistrationPlan: Equatable {
         screenRecordingSettings: ScreenRecordingSettings
     ) -> AppHotKeyRegistrationPlan {
         let clipzEnabled = appSettings.enableClipboardHistory
-        return AppHotKeyRegistrationPlan(
-            selectionTranslate: AppHotKeySnapshot(
-                shortcut: appSettings.selectionTranslateShortcut,
-                isEnabled: appSettings.enableSelectionTranslateHotkey
-            ),
-            searchSelection: AppHotKeySnapshot(
-                shortcut: appSettings.searchSelectionShortcut,
-                isEnabled: true
-            ),
-            hoverTranslate: AppHotKeySnapshot(
-                shortcut: appSettings.hoverTranslateShortcut,
-                isEnabled: appSettings.enableHoverTranslateHotkey
-            ),
-            showClipz: AppHotKeySnapshot(
-                shortcut: appSettings.clipzShortcut,
-                isEnabled: clipzEnabled
-            ),
-            clipzCapture: AppHotKeySnapshot(
-                shortcut: appSettings.clipzCaptureShortcut,
-                isEnabled: clipzEnabled
-            ),
-            clipzWindowCapture: AppHotKeySnapshot(
-                shortcut: appSettings.clipzWindowCaptureShortcut,
-                isEnabled: clipzEnabled
-            ),
-            clipzOCR: AppHotKeySnapshot(
-                shortcut: appSettings.clipzOCRShortcut,
-                isEnabled: clipzEnabled
-            ),
-            uiDebugCapture: AppHotKeySnapshot(
-                shortcut: appSettings.uiDebugCaptureShortcut,
-                isEnabled: clipzEnabled
-            ),
-            uiDebugWindowCapture: AppHotKeySnapshot(
-                shortcut: appSettings.uiDebugWindowCaptureShortcut,
-                isEnabled: clipzEnabled
-            ),
-            screenRecordWindow: AppHotKeySnapshot(
-                shortcut: screenRecordingSettings.windowShortcut,
-                isEnabled: true
+        #if DEBUG
+            return AppHotKeyRegistrationPlan(
+                selectionTranslate: AppHotKeySnapshot(shortcut: appSettings.selectionTranslateShortcut, isEnabled: appSettings.enableSelectionTranslateHotkey),
+                searchSelection: AppHotKeySnapshot(shortcut: appSettings.searchSelectionShortcut, isEnabled: true),
+                hoverTranslate: AppHotKeySnapshot(shortcut: appSettings.hoverTranslateShortcut, isEnabled: appSettings.enableHoverTranslateHotkey),
+                showClipz: AppHotKeySnapshot(shortcut: appSettings.clipzShortcut, isEnabled: clipzEnabled),
+                clipzCapture: AppHotKeySnapshot(shortcut: appSettings.clipzCaptureShortcut, isEnabled: clipzEnabled),
+                clipzWindowCapture: AppHotKeySnapshot(shortcut: appSettings.clipzWindowCaptureShortcut, isEnabled: clipzEnabled),
+                clipzOCR: AppHotKeySnapshot(shortcut: appSettings.clipzOCRShortcut, isEnabled: clipzEnabled),
+                uiDebugCapture: AppHotKeySnapshot(shortcut: appSettings.uiDebugCaptureShortcut, isEnabled: clipzEnabled),
+                uiDebugWindowCapture: AppHotKeySnapshot(shortcut: appSettings.uiDebugWindowCaptureShortcut, isEnabled: clipzEnabled),
+                screenRecordWindow: AppHotKeySnapshot(shortcut: screenRecordingSettings.windowShortcut, isEnabled: true)
             )
-        )
+        #else
+            return AppHotKeyRegistrationPlan(
+                selectionTranslate: AppHotKeySnapshot(shortcut: appSettings.selectionTranslateShortcut, isEnabled: appSettings.enableSelectionTranslateHotkey),
+                searchSelection: AppHotKeySnapshot(shortcut: appSettings.searchSelectionShortcut, isEnabled: true),
+                hoverTranslate: AppHotKeySnapshot(shortcut: appSettings.hoverTranslateShortcut, isEnabled: appSettings.enableHoverTranslateHotkey),
+                showClipz: AppHotKeySnapshot(shortcut: appSettings.clipzShortcut, isEnabled: clipzEnabled),
+                clipzCapture: AppHotKeySnapshot(shortcut: appSettings.clipzCaptureShortcut, isEnabled: clipzEnabled),
+                clipzWindowCapture: AppHotKeySnapshot(shortcut: appSettings.clipzWindowCaptureShortcut, isEnabled: clipzEnabled),
+                clipzOCR: AppHotKeySnapshot(shortcut: appSettings.clipzOCRShortcut, isEnabled: clipzEnabled),
+                screenRecordWindow: AppHotKeySnapshot(shortcut: screenRecordingSettings.windowShortcut, isEnabled: true)
+            )
+        #endif
     }
 }

@@ -15,6 +15,22 @@ struct FlatPanelView: View {
     @ObservedObject var manager: TranslationManager
     @ObservedObject var appSettings: AppSettings
     var panel: NSPanel?
+    var permissionManager: PermissionManager
+    var panelNotifier: TranslationPanelNotifier
+
+    init(
+        manager: TranslationManager,
+        appSettings: AppSettings,
+        panel: NSPanel? = nil,
+        permissionManager: PermissionManager,
+        panelNotifier: TranslationPanelNotifier
+    ) {
+        self.manager = manager
+        self.appSettings = appSettings
+        self.panel = panel
+        self.permissionManager = permissionManager
+        self.panelNotifier = panelNotifier
+    }
 
     @MacroFreeState private var sourceText: String = ""
     @MacroFreeState private var translatedText: String = ""
@@ -54,7 +70,7 @@ struct FlatPanelView: View {
 
             translationSections
 
-            if !manager.hasAccessibilityAccess || PermissionManager.shared.anyMissing {
+            if !manager.hasAccessibilityAccess || permissionManager.anyMissing {
                 AccessibilityPermissionBanner(manager: manager)
             }
         }
@@ -62,14 +78,14 @@ struct FlatPanelView: View {
         .frame(minWidth: 280, maxWidth: .infinity, minHeight: 180, maxHeight: .infinity)
         .background(MacVisualEffectView().cornerRadius(14))
         .onHover { isHovering in
-            TranslationPanelNotifier.shared.hoverChanged(isHovering)
+            panelNotifier.hoverChanged(isHovering)
         }
         .onAppear {
             manager.checkAccessibilityAccess()
-            PermissionManager.shared.checkPermissions()
+            permissionManager.checkPermissions()
             syncDisplayedLanguages()
         }
-        .onReceive(TranslationPanelNotifier.shared.triggerSubject) { request in
+        .onReceive(panelNotifier.triggerSubject) { request in
             replaceSourceTextAndTranslate(request.text)
         }
         .onReceive(NotificationCenter.default.publisher(for: .flatPanelDidHide)) { notification in
