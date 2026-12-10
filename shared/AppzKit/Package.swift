@@ -111,6 +111,10 @@ let package = Package(
         .testTarget(
             name: "AppzTranslationTests",
             dependencies: ["AppzTranslation", "AppzFoundation"]
+        ),
+        .testTarget(
+            name: "AppzClipboardTests",
+            dependencies: ["AppzClipboard"]
         )
     ],
     swiftLanguageModes: [.v6]
