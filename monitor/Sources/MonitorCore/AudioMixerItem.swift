@@ -1,25 +1,51 @@
 import Foundation
 
-enum AudioMixerTargetKind: String, Hashable {
+public enum AudioMixerTargetKind: String, Hashable, Sendable {
     case app
     case browserTab
 }
 
-struct AudioMixerItem: Identifiable, Hashable {
-    let id: String
-    let kind: AudioMixerTargetKind
-    let processID: pid_t?
-    let bundleIdentifier: String?
-    let title: String
-    let subtitle: String
-    let isAudible: Bool
-    let canSetVolume: Bool
-    var volume: Double
-    let maxVolume: Double
-    let audioObjectIDs: [UInt32]
+public struct AudioMixerItem: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let kind: AudioMixerTargetKind
+    public let processID: pid_t?
+    public let bundleIdentifier: String?
+    public let title: String
+    public let subtitle: String
+    public let isAudible: Bool
+    public let canSetVolume: Bool
+    public var volume: Double
+    public let maxVolume: Double
+    public let audioObjectIDs: [UInt32]
+
+    public init(
+        id: String,
+        kind: AudioMixerTargetKind,
+        processID: pid_t?,
+        bundleIdentifier: String?,
+        title: String,
+        subtitle: String,
+        isAudible: Bool,
+        canSetVolume: Bool,
+        volume: Double,
+        maxVolume: Double,
+        audioObjectIDs: [UInt32]
+    ) {
+        self.id = id
+        self.kind = kind
+        self.processID = processID
+        self.bundleIdentifier = bundleIdentifier
+        self.title = title
+        self.subtitle = subtitle
+        self.isAudible = isAudible
+        self.canSetVolume = canSetVolume
+        self.volume = volume
+        self.maxVolume = maxVolume
+        self.audioObjectIDs = audioObjectIDs
+    }
 
     /// Whether volume is at default (100% passthrough); threshold avoids floating-point noise
-    var isDefaultVolume: Bool {
+    public var isDefaultVolume: Bool {
         abs(volume - 1) < 0.005
     }
 
@@ -38,7 +64,7 @@ struct AudioMixerItem: Identifiable, Hashable {
     ]
 
     /// Display title optimized for menu presentation
-    var displayTitle: String {
+    public var displayTitle: String {
         if kind == .browserTab, let bundleIdentifier {
             return Self.browserDisplayNames[bundleIdentifier] ?? "Trình duyệt"
         }
@@ -46,7 +72,7 @@ struct AudioMixerItem: Identifiable, Hashable {
     }
 
     /// Returns a copy of this item with only the volume replaced.
-    func withVolume(_ newVolume: Double) -> AudioMixerItem {
+    public func withVolume(_ newVolume: Double) -> AudioMixerItem {
         AudioMixerItem(
             id: id, kind: kind, processID: processID,
             bundleIdentifier: bundleIdentifier, title: title,
@@ -57,26 +83,26 @@ struct AudioMixerItem: Identifiable, Hashable {
     }
 }
 
-struct BrowserAudioTab: Identifiable, Hashable {
-    let id: String
-    let browserName: String
-    let windowIndex: Int
-    let tabIndex: Int
-    let processID: pid_t?
-    let title: String
-    let url: String
-    let mediaElementCount: Int
-    let audibleMediaElementCount: Int
+public struct BrowserAudioTab: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let browserName: String
+    public let windowIndex: Int
+    public let tabIndex: Int
+    public let processID: pid_t?
+    public let title: String
+    public let url: String
+    public let mediaElementCount: Int
+    public let audibleMediaElementCount: Int
 
-    var canSetVolume: Bool {
+    public var canSetVolume: Bool {
         mediaElementCount > 0
     }
 
-    var isAudible: Bool {
+    public var isAudible: Bool {
         audibleMediaElementCount > 0
     }
 
-    var browserBundleIdentifier: String? {
+    public var browserBundleIdentifier: String? {
         switch browserName {
         case "Safari":
             "com.apple.Safari"
@@ -87,7 +113,7 @@ struct BrowserAudioTab: Identifiable, Hashable {
         }
     }
 
-    init?(line: String, browserName: String) {
+    public init?(line: String, browserName: String) {
         let fields = line.components(separatedBy: "\t")
         guard fields.count >= 7,
               let windowIndex = Int(fields[0]),

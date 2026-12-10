@@ -1,6 +1,6 @@
 import Foundation
 
-enum SpeedFormatter {
+public enum SpeedFormatter {
     private static let outputLocale = Locale(identifier: "en_US_POSIX")
     private static let autoUnitLetters: [Character] = ["B", "K", "M", "G", "T"]
 
@@ -14,7 +14,7 @@ enum SpeedFormatter {
     ///   - download: Download speed to format.
     ///   - unit: The speed unit mapping to use.
     /// - Returns: A formatted string containing both upload and download speeds.
-    static func format(upload: Double, download: Double, unit: SpeedUnit) -> String {
+    public static func format(upload: Double, download: Double, unit: SpeedUnit) -> String {
         var displayDownload = download
         var displayUpload = upload
 

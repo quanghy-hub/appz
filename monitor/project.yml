@@ -41,6 +41,7 @@ targets:
         MARKETING_VERSION: "1.1.0"
         CURRENT_PROJECT_VERSION: "2"
     dependencies:
+      - target: MonitorCore
       - package: AppzKit
         product: AppzPermissions
       - package: AppzKit
@@ -49,6 +50,17 @@ targets:
         product: AppzUI
       - package: AppzKit
         product: AppzHub
+
+  MonitorCore:
+    type: library.static
+    platform: macOS
+    deploymentTarget: "14.4"
+    sources:
+      - path: Sources/MonitorCore
+        name: MonitorCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.elegracer.MonitorCore
 
   Monitor-ZTests:
     type: bundle.unit-test
@@ -64,6 +76,7 @@ targets:
           - Info.plist
           - Monitor-Z.entitlements
     dependencies:
+      - target: MonitorCore
       - package: AppzKit
         product: AppzPermissions
       - package: AppzKit
