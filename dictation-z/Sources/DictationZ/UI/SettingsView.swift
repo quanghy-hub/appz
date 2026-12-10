@@ -5,8 +5,62 @@ import AppzHub
 import AppzUI
 import SwiftUI
 
+/// Mục sidebar của scaffold dùng chung; mỗi mục hiện một card ở cột detail.
+enum DictationSettingsSection: String, CaseIterable, Hashable {
+    case shortcut
+    case launch
+    case engine
+    case keys
+    case vocabulary
+    case permission
+    case about
+
+    var title: String {
+        switch self {
+        case .shortcut: "Phím tắt"
+        case .launch: "Khởi động"
+        case .engine: "Thứ tự engine"
+        case .keys: "API key"
+        case .vocabulary: "Thuật ngữ"
+        case .permission: "Quyền"
+        case .about: "Dùng & thông tin"
+        }
+    }
+
+    var subtitle: String? {
+        switch self {
+        case .shortcut: "Cách kích hoạt"
+        case .launch: "Mở khi đăng nhập"
+        case .engine: "Ưu tiên xử lý"
+        case .keys: "Keychain"
+        case .vocabulary: "Từ tiếng Anh"
+        case .permission: "Hệ thống"
+        case .about: "Cách dùng & phiên bản"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .shortcut: "keyboard"
+        case .launch: "power"
+        case .engine: "arrow.up.arrow.down"
+        case .keys: "key"
+        case .vocabulary: "textformat"
+        case .permission: "lock.shield"
+        case .about: "info.circle"
+        }
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var preferences: DictationPreferences
+    /// Coordinator quyền dùng chung (AppzPermissions), giữ sống suốt đời app.
+    let permissions: DictationPermissions
+
+    init(preferences: DictationPreferences, permissions: DictationPermissions) {
+        _preferences = ObservedObject(wrappedValue: preferences)
+        self.permissions = permissions
+    }
 
     @State private var geminiKey = ""
     @State private var groqKey = ""
@@ -21,27 +75,34 @@ struct SettingsView: View {
     // Không `private`: card Khởi động và card Quyền nằm ở SettingsSections.swift.
     @State var accessibilityGranted = AppzShortcutMonitor.accessibilityGranted()
     @State var microphoneAccess = AudioRecorder.microphoneAuthorization()
-    @State var speechAccess = PermissionGate.speechAccess()
+    @State var speechAccess = DictationPermissionMapping.speechAccess()
     @State var launchAtLogin = LaunchAtLoginManager.isAppServiceEnabled
     @State var launchError: String?
-
-    let gate = PermissionGate()
+    @State private var selectedSection: DictationSettingsSection? = .shortcut
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: AppzSettingsMetrics.sectionSpacing) {
+        AppzSettingsSplitLayout {
+            AppzSettingsSidebarList(items: DictationSettingsSection.allCases, selection: $selectedSection) { section in
+                AppzSettingsSidebarRow(title: section.title, subtitle: section.subtitle, icon: section.icon)
+            }
+        } detail: {
+            switch selectedSection ?? .shortcut {
+            case .shortcut:
                 triggerSection
+            case .launch:
                 launchSection
+            case .engine:
                 engineSection
+            case .keys:
                 keySection
+            case .vocabulary:
                 vocabularySection
+            case .permission:
                 permissionSection
+            case .about:
                 aboutSection
                 appInfoSection
             }
-            .padding(AppzSettingsMetrics.detailPadding)
-            // Cửa sổ quyết định kích thước (resizable, xem SettingsWindowController): nội dung chỉ giãn theo.
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onAppear {
             loadKeys()
@@ -155,7 +216,7 @@ struct SettingsView: View {
         let stored = storedKeys[kind] ?? ""
         let trimmed = text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
         return AppzSettingsRow(title: title) {
-            HStack(spacing: 8) {
+            HStack(spacing: AppzSettingsMetrics.rowSpacing) {
                 SecureField("dán key vào đây", text: text)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(.callout, design: .monospaced))
@@ -231,7 +292,7 @@ struct SettingsView: View {
 
     private var aboutSection: some View {
         AppzSettingsCard(title: "Dùng", icon: "mic") {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing / 2) {
                 Text(preferences.triggerMode == .toggle
                     ? "\(hotkeyLabel): bấm để bắt đầu · bấm lần nữa để dừng · Esc huỷ"
                     : "\(hotkeyLabel): giữ để nói · thả để chèn · Esc huỷ")

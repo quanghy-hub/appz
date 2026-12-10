@@ -19,8 +19,11 @@ extension SettingsView {
                     .foregroundStyle(.secondary)
                 TextEditor(text: $vocabularyText)
                     .font(.system(.callout, design: .monospaced))
-                    .frame(height: 110)
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
+                    .frame(height: DictationMetrics.vocabularyEditorHeight)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: DictationMetrics.vocabularyBorderCornerRadius)
+                            .strokeBorder(.quaternary)
+                    )
                     .accessibilityLabel("Thuật ngữ tiếng Anh, mỗi dòng một từ")
                     .accessibilityHint("Mỗi dòng một thuật ngữ")
                 HStack {
@@ -98,12 +101,12 @@ extension SettingsView {
     var permissionSection: some View {
         AppzSettingsCard(title: "Quyền", icon: "lock.shield") {
             VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
-                permissionRow(title: "Accessibility", state: accessibilityState, action: gate.openAccessibilitySettings)
+                permissionRow(title: "Accessibility", state: accessibilityState, action: permissions.openAccessibilitySettings)
                 Text("Cần Accessibility để bắt phím tắt toàn hệ thống và dán ⌘V.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                permissionRow(title: "Microphone", state: microphoneState, action: gate.openMicrophoneSettings)
-                permissionRow(title: "Speech Recognition", state: speechState, action: gate.openSpeechSettings)
+                permissionRow(title: "Microphone", state: microphoneState, action: permissions.openMicrophoneSettings)
+                permissionRow(title: "Speech Recognition", state: speechState, action: permissions.openSpeechSettings)
                 if speechState == .denied {
                     Text("Speech Recognition bị từ chối nên engine Apple không chạy được. "
                         + "Bật lại trong System Settings › Privacy & Security › Speech Recognition.")
@@ -129,7 +132,7 @@ extension SettingsView {
         action: @escaping () -> Void
     ) -> some View {
         AppzSettingsRow(title: title) {
-            HStack(spacing: 6) {
+            HStack(spacing: AppzSettingsMetrics.rowSpacing - 2) {
                 Image(systemName: state.icon)
                     .foregroundStyle(state.color)
                     .accessibilityHidden(true)
@@ -149,29 +152,22 @@ extension SettingsView {
 
     /// Accessibility là quyền nhị phân: chưa cấp thì coi như bị chặn.
     var accessibilityState: SettingsPermissionState {
-        accessibilityGranted ? .granted : .denied
+        DictationPermissionMapping.accessibilityState(granted: accessibilityGranted)
     }
 
     var microphoneState: SettingsPermissionState {
-        switch microphoneAccess {
-        case .granted: .granted
-        case .denied: .denied
-        case .undetermined: .notDetermined
-        }
+        DictationPermissionMapping.microphoneState(microphoneAccess)
     }
 
     var speechState: SettingsPermissionState {
-        switch speechAccess {
-        case .authorized: .granted
-        case .denied: .denied
-        case .notDetermined: .notDetermined
-        }
+        DictationPermissionMapping.speechState(speechAccess)
     }
 
     func refreshPermissions() {
-        accessibilityGranted = AppzShortcutMonitor.accessibilityGranted()
+        permissions.refresh()
+        accessibilityGranted = permissions.accessibilityGranted
         microphoneAccess = AudioRecorder.microphoneAuthorization()
-        speechAccess = PermissionGate.speechAccess()
+        speechAccess = DictationPermissionMapping.speechAccess()
         launchAtLogin = LaunchAtLoginManager.isAppServiceEnabled
     }
 }

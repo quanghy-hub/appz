@@ -91,13 +91,13 @@ struct OverlayView: View {
     @ObservedObject var model: OverlayModel
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: AppzSettingsMetrics.rowSpacing + 2) {
             Circle()
                 .fill(model.tint)
-                .frame(width: 9, height: 9)
-                .padding(.top, 6)
+                .frame(width: DictationMetrics.overlayDotSize, height: DictationMetrics.overlayDotSize)
+                .padding(.top, DictationMetrics.overlayDotTopPadding)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing / 2) {
                 Text(model.title)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
@@ -112,11 +112,11 @@ struct OverlayView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, AppzSettingsMetrics.detailPadding - 6)
+        .padding(.vertical, AppzSettingsMetrics.rowSpacing + 4)
         .frame(width: model.width, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.08)))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: DictationMetrics.overlayCornerRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DictationMetrics.overlayCornerRadius, style: .continuous).strokeBorder(.white.opacity(0.08)))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(model.state.accessibilityDescription)
     }
@@ -139,7 +139,7 @@ struct OverlayView: View {
     }
 
     private var actions: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: AppzSettingsMetrics.rowSpacing) {
             if !model.text.isEmpty {
                 Button(model.copied ? "Đã copy" : "Copy") { model.copyToPasteboard() }
                     .controlSize(.small)
@@ -150,7 +150,7 @@ struct OverlayView: View {
                 .accessibilityLabel("Đóng overlay")
             Spacer()
         }
-        .padding(.top, 2)
+        .padding(.top, AppzSettingsMetrics.rowSpacing / 4)
     }
 }
 

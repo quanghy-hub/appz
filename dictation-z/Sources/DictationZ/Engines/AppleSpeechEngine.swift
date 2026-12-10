@@ -87,11 +87,13 @@ final class AppleSpeechEngine: TranscriptionEngine {
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))
         else { return }
         buffer.frameLength = AVAudioFrameCount(samples.count)
-        if let channel = buffer.floatChannelData?[0] {
-            samples.withUnsafeBufferPointer { source in
-                channel.update(from: source.baseAddress!, count: samples.count)
-            }
+        guard let channel = buffer.floatChannelData?[0] else { return }
+        let copied = samples.withUnsafeBufferPointer { source -> Bool in
+            guard let baseAddress = source.baseAddress else { return false }
+            channel.update(from: baseAddress, count: samples.count)
+            return true
         }
+        guard copied else { return }
         request.append(buffer)
     }
 

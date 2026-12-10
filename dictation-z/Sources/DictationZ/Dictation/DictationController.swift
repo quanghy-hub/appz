@@ -16,9 +16,14 @@ final class DictationController {
     private static let startupAwaitTimeout = Duration.milliseconds(500)
 
     private let preferences: DictationPreferences
-    private let recorder = AudioRecorder()
-    private let overlay = OverlayController()
-    private let gate = PermissionGate()
+    private let recorder: any AudioRecording
+    private let overlay: any OverlayControlling
+    private let textInserter: any TextInserting
+    private let engineFactory: DictationSession.Factory
+    private let hasKey: (EngineKind) -> Bool
+    private let microphoneAuthorization: () -> AudioRecorder.MicrophoneAuthorization
+    private let requestMicrophonePermission: () async -> Bool
+    private let openMicrophoneSettings: () -> Void
 
     private var session: DictationSession?
     /// Tăng ở mỗi begin()/end()/cancel(); task của lượt cũ không được sửa state/session nữa.
@@ -36,8 +41,26 @@ final class DictationController {
     private var finishStart: ContinuousClock.Instant?
     @Published private(set) var state: State = .idle
 
-    init(preferences: DictationPreferences) {
+    init(
+        preferences: DictationPreferences,
+        recorder: any AudioRecording,
+        overlay: any OverlayControlling,
+        textInserter: any TextInserting,
+        engineFactory: @escaping DictationSession.Factory,
+        hasKey: @escaping (EngineKind) -> Bool,
+        microphoneAuthorization: @escaping () -> AudioRecorder.MicrophoneAuthorization,
+        requestMicrophonePermission: @escaping () async -> Bool,
+        openMicrophoneSettings: @escaping () -> Void
+    ) {
         self.preferences = preferences
+        self.recorder = recorder
+        self.overlay = overlay
+        self.textInserter = textInserter
+        self.engineFactory = engineFactory
+        self.hasKey = hasKey
+        self.microphoneAuthorization = microphoneAuthorization
+        self.requestMicrophonePermission = requestMicrophonePermission
+        self.openMicrophoneSettings = openMicrophoneSettings
         recorder.onSamples = { [weak self] samples in
             Task { @MainActor in self?.handle(samples) }
         }
@@ -54,7 +77,7 @@ final class DictationController {
 
     func begin() {
         guard state == .idle else { return }
-        let candidates = preferences.resolvedOrder(hasKey: KeychainStore.hasKey)
+        let candidates = preferences.resolvedOrder(hasKey: hasKey)
         DebugLog.write("begin candidates=\(candidates.map(\.rawValue))")
         guard !candidates.isEmpty else {
             overlay.showError("Chưa có engine nào dùng được. Thêm API key trong Settings.")
@@ -73,7 +96,7 @@ final class DictationController {
         let session = DictationSession(
             candidates: candidates,
             autoFallback: preferences.autoFallback,
-            factory: { [weak self] kind in self?.makeEngine(kind) }
+            factory: { [weak self] kind in self?.engineFactory(kind) }
         )
         session.onPartial = { [weak self, weak session] text in
             guard let self, let session else { return }
@@ -91,14 +114,14 @@ final class DictationController {
 
     /// Xin quyền, mở micro, rồi đẩy audio đã thu trong lúc chờ vào engine.
     private func startAudio(for session: DictationSession, engine: String?, token: Int) async {
-        DebugLog.write("mic auth=\(AudioRecorder.microphoneAuthorization())")
-        guard await AudioRecorder.requestMicrophonePermission() else {
-            let status = AudioRecorder.microphoneAuthorization()
+        DebugLog.write("mic auth=\(microphoneAuthorization())")
+        guard await requestMicrophonePermission() else {
+            let status = microphoneAuthorization()
             DebugLog.write("mic permission denied status=\(status)")
             guard isCurrent(token, session: session) else { return }
             if status == .undetermined {
                 overlay.showError("Chưa cấp quyền Micro. Bật Dictation-Z trong System Settings → Privacy → Microphone.")
-                gate.openMicrophoneSettings()
+                openMicrophoneSettings()
             } else {
                 overlay.showError("Quyền Micro bị từ chối. Bật lại trong System Settings → Privacy → Microphone.")
             }
@@ -259,7 +282,7 @@ private extension DictationController {
             overlay.showError("Không nhận được nội dung")
             return
         }
-        let outcome = await TextInserter.insert(cleaned)
+        let outcome = await textInserter.insert(cleaned)
         guard isProcessing(token, session: session) else { return }
         let latency = latencyMilliseconds
         DebugLog.write("insert outcome=\(outcome) latencyMs=\(latency ?? -1)")
@@ -269,14 +292,16 @@ private extension DictationController {
                 cleaned,
                 engine: result.engine.displayName,
                 pasted: true,
-                latencyMilliseconds: latency
+                latencyMilliseconds: latency,
+                needsAccessibility: false
             )
         case .copiedOnly:
             overlay.showResult(
                 cleaned,
                 engine: result.engine.displayName,
                 pasted: false,
-                latencyMilliseconds: latency
+                latencyMilliseconds: latency,
+                needsAccessibility: false
             )
         case .copiedOnlyNeedsAccessibility:
             overlay.showResult(
@@ -380,21 +405,5 @@ private extension DictationController {
         finishStart = nil
         pendingSamples.removeAll(keepingCapacity: false)
         state = .idle
-    }
-}
-
-/// Tạo engine từ key đã lưu; tách khỏi thân class cho gọn.
-private extension DictationController {
-    func makeEngine(_ kind: EngineKind) -> TranscriptionEngine? {
-        switch kind {
-        case .gemini:
-            guard let key = KeychainStore.read(KeychainStore.account(for: .gemini)), !key.isEmpty else { return nil }
-            return GeminiLiveEngine(apiKey: key, model: preferences.geminiModel)
-        case .groq:
-            guard let key = KeychainStore.read(KeychainStore.account(for: .groq)), !key.isEmpty else { return nil }
-            return GroqEngine(apiKey: key)
-        case .apple:
-            return AppleSpeechEngine()
-        }
     }
 }

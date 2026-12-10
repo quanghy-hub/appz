@@ -13,7 +13,7 @@ struct DictationResult: Sendable, Equatable {
 /// Giữ toàn bộ audio để có thể chạy lại bằng engine kế tiếp (Groq/Apple cần cả câu).
 @MainActor
 final class DictationSession {
-    typealias Factory = (EngineKind) -> TranscriptionEngine?
+    typealias Factory = @MainActor (EngineKind) -> TranscriptionEngine?
 
     /// Trần bộ nhớ cho một lượt: 5 phút audio 16 kHz là quá đủ cho một câu dictation.
     static let maxSamples = AudioPCM.sampleRate * 300

@@ -20,14 +20,14 @@ final class SettingsWindowController: AppzSettingsWindowController {
         height: AppzPanelMetrics.standardSettingsMinHeight
     )
 
-    init(preferences: DictationPreferences) {
+    init(preferences: DictationPreferences, permissions: DictationPermissions) {
         super.init(
             title: "Dictation-Z",
             sizing: .fixed(Self.initialSize),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             minSize: Self.minimumSize
         ) {
-            SettingsView(preferences: preferences)
+            SettingsView(preferences: preferences, permissions: permissions)
         }
     }
 

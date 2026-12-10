@@ -22,14 +22,14 @@ extension SettingsView {
                     Button("Mặc định") { preferences.resetOrder() }
                         .controlSize(.small)
                 }
-                .padding(.top, 4)
+                .padding(.top, AppzSettingsMetrics.rowSpacing / 2)
             }
         }
     }
 
     private func engineRow(index: Int, kind: EngineKind) -> some View {
         AppzSettingsRow(title: "\(index + 1). \(kind.displayName)", subtitle: kind.detail) {
-            HStack(spacing: 8) {
+            HStack(spacing: AppzSettingsMetrics.rowSpacing) {
                 if kind.requiresAPIKey {
                     keyStatus(kind)
                 }
@@ -55,10 +55,10 @@ extension SettingsView {
     /// Engine thiếu key bị ``DictationPreferences/resolvedOrder(hasKey:)`` loại khỏi lượt chạy nên ghi rõ "sẽ bỏ qua".
     private func keyStatus(_ kind: EngineKind) -> some View {
         let hasKey = !(storedKeys[kind] ?? "").isEmpty
-        return HStack(spacing: 4) {
+        return HStack(spacing: AppzSettingsMetrics.rowSpacing / 2) {
             Circle()
                 .fill(hasKey ? Color.green : Color.orange)
-                .frame(width: 6, height: 6)
+                .frame(width: DictationMetrics.statusDotSize, height: DictationMetrics.statusDotSize)
                 .accessibilityHidden(true)
             Text(hasKey ? "có key" : "thiếu key · sẽ bỏ qua")
         }
@@ -69,7 +69,7 @@ extension SettingsView {
 
     /// Chú giải chấm trạng thái: xanh là chạy được, cam là bị bỏ qua.
     private var engineLegend: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: AppzSettingsMetrics.rowSpacing + 4) {
             legendItem(color: .green, text: "có key")
             legendItem(color: .orange, text: "thiếu key · sẽ bỏ qua")
         }
@@ -81,10 +81,10 @@ extension SettingsView {
     }
 
     private func legendItem(color: Color, text: String) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: AppzSettingsMetrics.rowSpacing / 2) {
             Circle()
                 .fill(color)
-                .frame(width: 6, height: 6)
+                .frame(width: DictationMetrics.statusDotSize, height: DictationMetrics.statusDotSize)
                 .accessibilityHidden(true)
             Text(text)
         }
@@ -100,7 +100,7 @@ extension SettingsView {
     ) -> some View {
         Button { preferences.move(kind, by: offset) } label: {
             Image(systemName: symbol)
-                .frame(width: 22, height: 22)
+                .frame(width: DictationMetrics.engineMoveButtonSize, height: DictationMetrics.engineMoveButtonSize)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)

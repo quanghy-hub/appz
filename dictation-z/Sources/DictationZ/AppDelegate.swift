@@ -8,10 +8,23 @@ import Combine
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: AppzStatusItem?
     private let preferences = DictationPreferences.shared
-    private lazy var controller = DictationController(preferences: preferences)
+    private let permissions = DictationPermissions.shared
+    private lazy var controller = DictationController(
+        preferences: preferences,
+        recorder: AudioRecorder(),
+        overlay: OverlayController(),
+        textInserter: LiveTextInserter(),
+        engineFactory: { [weak self] kind in
+            guard let self else { return nil }
+            return DefaultEngineFactory.makeEngine(kind, geminiModel: preferences.geminiModel)
+        },
+        hasKey: KeychainStore.hasKey,
+        microphoneAuthorization: AudioRecorder.microphoneAuthorization,
+        requestMicrophonePermission: AudioRecorder.requestMicrophonePermission,
+        openMicrophoneSettings: { [weak self] in self?.permissions.openMicrophoneSettings() }
+    )
     private lazy var monitor = AppzShortcutMonitor(log: { DebugLog.write($0) })
-    private lazy var settingsWindow = SettingsWindowController(preferences: preferences)
-    private let gate = PermissionGate()
+    private lazy var settingsWindow = SettingsWindowController(preferences: preferences, permissions: permissions)
     private var hintItem: NSMenuItem?
     private var toggleItem: NSMenuItem?
     private var cancelItem: NSMenuItem?
@@ -177,7 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openAccessibility() {
-        gate.openAccessibilitySettings()
+        permissions.openAccessibilitySettings()
     }
 
     @objc private func quit() {
@@ -189,7 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func requestPermissionsIfNeeded() {
         Task {
             _ = await AudioRecorder.requestMicrophonePermission()
-            _ = await PermissionGate.requestSpeechPermission()
+            _ = await DictationPermissionMapping.requestSpeechPermission()
         }
 
         guard !AppzShortcutMonitor.accessibilityGranted(), !didPromptAccessibility else { return }

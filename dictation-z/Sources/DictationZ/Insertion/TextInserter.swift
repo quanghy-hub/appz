@@ -158,8 +158,11 @@ enum TextInserter {
     // MARK: - Paste target
 
     /// Lý do chỉ copy được: chưa được cấp accessibility, hoặc không có app đích an toàn để dán.
+    /// Đọc qua coordinator dùng chung (`DictationPermissions`) với checker trực tiếp,
+    /// cùng ngữ nghĩa live như phép kiểm tra quyền trước đây.
+    @MainActor
     private static func copyOnlyReason(targetPID: pid_t?) -> String? {
-        guard AXIsProcessTrusted() else { return "no accessibility trust" }
+        guard DictationPermissions.shared.accessibilityGranted else { return "no accessibility trust" }
         return pasteBlockReason(targetPID: targetPID)
     }
 
