@@ -1,4 +1,5 @@
 import AppKit
+import AppzUI
 import TapMouseCore
 import UniformTypeIdentifiers
 
@@ -22,7 +23,7 @@ final class ActionPickerWindowController: NSWindowController, NSWindowDelegate {
             completion: completion
         )
         let window = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 440, height: 540),
+            contentRect: NSRect(x: 0, y: 0, width: AppzPanelMetrics.utilityPanelWidth, height: AppzPanelMetrics.utilityPanelHeight),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false

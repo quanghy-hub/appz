@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import AppzFoundation
 import AppzPermissions
 import Darwin
 import Foundation
@@ -101,20 +102,37 @@ final class EventTapController {
     var buttonClickRecognizer: ButtonClickActionRecognizer
     let mappingEngine: MappingEngine
     let actionRunner: ActionRunner
-    var activeSessions: [MouseButton: PrimaryPressSession] = [:]
-    // Bounce/chatter tracking (shared với path recognizer qua setting minimumDoubleClickInterval)
-    var lastPrimaryUp: [MouseButton: (date: Date, location: CGPoint)] = [:]
-    var bounceIgnoredPresses: Set<MouseButton> = []
-    var inputNormalizer: MouseInputNormalizer
-    var pendingReleaseEvents: [MouseButton: CGEvent] = [:]
-    var pendingReleaseWorkItems: [MouseButton: ScheduledTask] = [:]
-    var pendingReleaseDecisions: [MouseButton: MappingDecision] = [:]
-    var pendingReleaseWasActivePrimary: Set<MouseButton> = []
-    // Replay DOWN đã post nhưng UP hoãn 40ms (I2) chưa kịp chạy.
-    // Session đã xóa khỏi activeSessions nên releaseSuppressedButtons
-    // không thấy được — phải track riêng để stop/reset flush đồng bộ,
-    // nếu không process chết trước 40ms sẽ để lại DOWN mồ côi → drag dính.
-    var pendingReplayUps: [CGEvent] = []
+    let eventInputNormalizer: EventTapInputNormalizer
+    let sessionCoordinator: EventTapSessionCoordinator
+    /// Passthroughs (đọc/ghi qua owned types) để giữ nguyên bề mặt truy cập cũ của controller.
+    var activeSessions: [MouseButton: PrimaryPressSession] {
+        get { sessionCoordinator.activeSessions }
+        set { sessionCoordinator.activeSessions = newValue }
+    }
+
+    var lastPrimaryUp: [MouseButton: (date: Date, location: CGPoint)] {
+        get { sessionCoordinator.lastPrimaryUp }
+        set { sessionCoordinator.lastPrimaryUp = newValue }
+    }
+
+    var bounceIgnoredPresses: Set<MouseButton> {
+        get { sessionCoordinator.bounceIgnoredPresses }
+        set { sessionCoordinator.bounceIgnoredPresses = newValue }
+    }
+
+    var inputNormalizer: MouseInputNormalizer {
+        get { eventInputNormalizer.normalizer }
+        set { eventInputNormalizer.normalizer = newValue }
+    }
+
+    var pendingReleaseEvents: [MouseButton: CGEvent] {
+        eventInputNormalizer.pendingReleaseEvents
+    }
+
+    var pendingReplayUps: [CGEvent] {
+        eventInputNormalizer.pendingReplayUps
+    }
+
     // I12: app đã nhận DOWN của cú bấm hiện tại hay chưa, theo từng nút. Chốt ở settlePress.
     var pressLedger = PressLedger()
     /// Cache quyền Accessibility — làm mới định kỳ, không gọi IPC trên mỗi event.
@@ -153,8 +171,16 @@ final class EventTapController {
         self.replayScheduler = replayScheduler
         self.sessionScheduler = sessionScheduler
         // Filter bounce của normalizer lấy từ settings (trước đây là hằng số nằm cứng trong code).
-        self.inputNormalizer = MouseInputNormalizer(
-            configuration: Self.normalizerConfiguration(timing: buttonActionSettings.timing)
+        eventInputNormalizer = EventTapInputNormalizer(
+            normalizer: MouseInputNormalizer(
+                configuration: Self.normalizerConfiguration(timing: buttonActionSettings.timing)
+            ),
+            mappingEngine: mappingEngine
+        )
+        sessionCoordinator = EventTapSessionCoordinator(
+            buttonClickRecognizer: buttonClickRecognizer,
+            mappingEngine: mappingEngine,
+            actionRunner: actionRunner
         )
         // eventPoster default: post vào cgSessionEventTap.
         // Chỉ chạy trên main thread (cùng run loop event tap), không có data race.
@@ -164,6 +190,51 @@ final class EventTapController {
             scheduler: trustCacheScheduler,
             provider: { MacPermissionType.accessibility.isGranted }
         )
+        wireOwnedComponents()
+    }
+
+    /// Nối các provider closure cho owned types (input normalizer + session coordinator)
+    /// để chúng đọc scheduler/poster/settings **hiện tại** của controller (test có thể thay sau init).
+    private func wireOwnedComponents() {
+        eventInputNormalizer.replaySchedulerProvider = { [weak self] in
+            self?.replayScheduler ?? MainQueueScheduler.shared
+        }
+        eventInputNormalizer.eventPosterProvider = { [weak self] in
+            self?.eventPoster ?? { _ in }
+        }
+        eventInputNormalizer.recordSyntheticPress = { [weak self] phase, button in
+            self?.pressLedger.recordSynthetic(phase, button: button)
+        }
+        eventInputNormalizer.processDelayedButtonUpProvider = { [weak self] button, event, decision in
+            self?.processDelayedButtonUp(button, event: event, mappingDecision: decision)
+        }
+        eventInputNormalizer.settleUpDeliveryProvider = { [weak self] button, fsmPasses in
+            self?.settlePressDelivery(.up, button: button, fsmPasses: fsmPasses) ?? fsmPasses
+        }
+        eventInputNormalizer.activeSessionsProvider = { [weak self] in
+            self?.sessionCoordinator.activeSessions ?? [:]
+        }
+        eventInputNormalizer.shouldNormalizeProvider = { [weak self] button in
+            self?.shouldNormalize(button) ?? false
+        }
+        eventInputNormalizer.holdComboSettingsProvider = { [weak self] in
+            self?.holdComboSettings ?? .default
+        }
+        sessionCoordinator.sessionSchedulerProvider = { [weak self] in
+            self?.sessionScheduler ?? MainQueueScheduler.shared
+        }
+        sessionCoordinator.holdComboSettingsProvider = { [weak self] in
+            self?.holdComboSettings ?? .default
+        }
+        sessionCoordinator.maximumBounceDistanceProvider = { [weak self] in
+            self?.eventInputNormalizer.normalizer.configuration.maximumBounceDistance ?? 0
+        }
+        sessionCoordinator.postNativeClickTransactionProvider = { [weak self] down, up in
+            self?.eventInputNormalizer.postNativeClickTransaction(down: down, up: up)
+        }
+        sessionCoordinator.postNativeUpProvider = { [weak self] down, button in
+            self?.eventInputNormalizer.postNativeUp(down, button: button)
+        }
     }
 
     deinit {
@@ -175,11 +246,11 @@ final class EventTapController {
         buttonActions: ButtonActionSettings,
         mouseScroll: MouseScrollSettings
     ) {
-        flushPendingReleases()
+        eventInputNormalizer.flushPendingReleases()
         holdComboSettings = holdCombo
         mouseScrollSettings = mouseScroll
         buttonClickRecognizer.updateSettings(buttonActions)
-        inputNormalizer.updateConfiguration(Self.normalizerConfiguration(timing: buttonActions.timing))
+        eventInputNormalizer.normalizer.updateConfiguration(Self.normalizerConfiguration(timing: buttonActions.timing))
     }
 
     /// Ngưỡng bounce của normalizer lấy từ settings (0 = tắt filter, xem `STATE_MACHINE.md` I4).
@@ -247,7 +318,7 @@ final class EventTapController {
 
     func stop() {
         removeWorkspaceObservers()
-        flushPendingReleases()
+        eventInputNormalizer.flushPendingReleases()
         resetInputState()
         trustCache.stop()
         if let eventTap {
@@ -348,7 +419,7 @@ final class EventTapController {
         }
 
         guard trustCache.isGranted else {
-            if !activeSessions.isEmpty {
+            if !sessionCoordinator.activeSessions.isEmpty {
                 resetInputState()
             }
             pressLedger.reset()
@@ -370,7 +441,7 @@ final class EventTapController {
             return Unmanaged.passUnretained(event)
         }
 
-        if normalizesInput(mappingEvent, event: event) {
+        if eventInputNormalizer.normalizesInput(mappingEvent, event: event) {
             // Normalizer giữ UP lại (chống chatter) rồi tự giao qua deliverPendingRelease, chốt I12 ở đó.
             return nil
         }
@@ -426,7 +497,7 @@ final class EventTapController {
             }
             button = resolvedButton
         }
-        if let session = activeSessions[button] {
+        if let session = sessionCoordinator.activeSessions[button] {
             guard !PressGestureExclusion.blocks(
                 incoming: .drag,
                 dragForwarded: session.dragForwarded,
@@ -451,7 +522,7 @@ final class EventTapController {
             session.didDrag = true
             session.dragForwarded = true
             session.lastActivity = Date()
-            postNativeDown(session.nativeDownEvent)
+            eventInputNormalizer.postNativeDown(session.nativeDownEvent)
             return Unmanaged.passUnretained(event)
         }
         if mappingEngine.activePrimaryButton == button || mappingEngine.isConsumedSecondary(button) {
@@ -469,41 +540,235 @@ final class EventTapController {
         // Nếu ghi UP của left drag rồi user click lại < 80ms ở cùng vị trí → bounce-suppress DOWN,
         // UP sau đó cũng bị nuốt → NSDraggingSession không nhận mouseUp → drag dính, chỉ Esc hủy.
         if case let .buttonUp(button) = mappingEvent,
-           activeSessions[button]?.didDrag != true,
-           activeSessions[button] != nil || buttonClickRecognizer.handles(button)
+           sessionCoordinator.activeSessions[button]?.didDrag != true,
+           sessionCoordinator.activeSessions[button] != nil || buttonClickRecognizer.handles(button)
         {
-            lastPrimaryUp[button] = (date: Date(), location: event.location)
+            sessionCoordinator.lastPrimaryUp[button] = (date: Date(), location: event.location)
         }
 
         // B1 DOWN đến quá nhanh sau UP cuối ở cùng vị trí → nhiễu contact, bỏ qua cú bấm này
         if case let .buttonDown(button) = mappingEvent {
-            bounceIgnoredPresses.remove(button)
-            if shouldSuppressBounceDown(button, event: event) {
-                bounceIgnoredPresses.insert(button)
+            sessionCoordinator.bounceIgnoredPresses.remove(button)
+            if sessionCoordinator.shouldSuppressBounceDown(button, event: event) {
+                sessionCoordinator.bounceIgnoredPresses.insert(button)
                 TapMouseFileLog.shared.write("FSM bounce-skip DOWN \(button.displayName)")
                 return nil
             }
         }
 
         // B1 UP with active session → session state machine
-        if case let .buttonUp(button) = mappingEvent, let session = activeSessions[button] {
+        if case let .buttonUp(button) = mappingEvent, let session = sessionCoordinator.activeSessions[button] {
             TapMouseFileLog.shared.write(
                 "FSM UP \(button.displayName) state=\(session.state) drag=\(session.didDrag)"
                     + " dragForwarded=\(session.dragForwarded) longHold=\(session.longHoldFired)"
             )
-            return handleSessionButtonUp(button, session: session, event: event)
+            return sessionCoordinator.handleSessionButtonUp(button, session: session, event: event)
         }
 
         // B1 DOWN with active session → only meaningful for clickPending (second click)
-        if case let .buttonDown(button) = mappingEvent, let session = activeSessions[button] {
+        if case let .buttonDown(button) = mappingEvent, let session = sessionCoordinator.activeSessions[button] {
             TapMouseFileLog.shared.write("FSM DOWN \(button.displayName) state=\(session.state)")
-            return handleSessionButtonDown(button, session: session, event: event)
+            return sessionCoordinator.handleSessionButtonDown(button, session: session, event: event)
         }
 
         // No session for this button → route through MappingEngine
         let activePrimaryBeforeDecision = mappingEngine.activePrimaryButton
         let decision = mappingEngine.handle(mappingEvent, settings: holdComboSettings)
         return processDecision(mappingEvent, event: event, decision: decision, activePrimaryBeforeDecision: activePrimaryBeforeDecision)
+    }
+
+    // MARK: - MappingEngine decision routing
+
+    func processDelayedButtonUp(
+        _ button: MouseButton,
+        event: CGEvent,
+        mappingDecision: MappingDecision
+    ) -> Unmanaged<CGEvent>? {
+        processDecision(
+            .buttonUp(button),
+            event: event,
+            decision: mappingDecision,
+            activePrimaryBeforeDecision: nil
+        )
+    }
+
+    func processDecision(
+        _ mappingEvent: MappingEvent,
+        event: CGEvent,
+        decision: MappingDecision,
+        activePrimaryBeforeDecision: MouseButton?
+    ) -> Unmanaged<CGEvent>? {
+        if decision.consumesButtonAction || decision.shouldBlockOriginalInput {
+            return processComboDecision(
+                mappingEvent,
+                event: event,
+                decision: decision,
+                activePrimaryBeforeDecision: activePrimaryBeforeDecision
+            )
+        }
+        return routeButtonEvent(mappingEvent, event: event)
+    }
+
+    /// Combo đã khớp (chiếm action của nút hoặc chặn input gốc).
+    private func processComboDecision(
+        _ mappingEvent: MappingEvent,
+        event: CGEvent,
+        decision: MappingDecision,
+        activePrimaryBeforeDecision: MouseButton?
+    ) -> Unmanaged<CGEvent>? {
+        let primary = activePrimaryBeforeDecision ?? mappingEngine.activePrimaryButton
+        if let primary, let session = sessionCoordinator.activeSessions[primary] {
+            if PressGestureExclusion.blocks(
+                incoming: .combo,
+                dragForwarded: session.dragForwarded,
+                comboConsumed: session.state == .consumedByCombo,
+                longHoldFired: session.longHoldFired
+            ) {
+                // Một cơ chế khác đã chiếm cú bấm → KHÔNG chạy combo,
+                // event chạy native (vd. cuộn menu đang mở). Một cú = một kết quả.
+                TapMouseFileLog.shared
+                    .write("FSM combo suppressed — gesture already claimed (drag=\(session.dragForwarded) longHold=\(session.longHoldFired))")
+                return Unmanaged.passUnretained(event)
+            }
+            session.cancelAllTimers()
+            session.transition(to: .consumedByCombo)
+            buttonClickRecognizer.suppressAllActionsForCurrentPress(button: primary)
+        }
+
+        if case let .executeAction(action, _) = decision {
+            buttonClickRecognizer.cancelAllTimers()
+            MainQueue.async { [weak self] in
+                self?.actionRunner.run(action)
+            }
+            if action.alwaysBlocksOriginalScrollInput {
+                return nil
+            }
+        }
+
+        switch mappingEvent {
+        case let .buttonDown(button), let .buttonUp(button):
+            if sessionCoordinator.activeSessions[button] == nil {
+                buttonClickRecognizer.suppressAllActionsForCurrentPress(button: button)
+                // Để lại dấu vết: DOWN/UP nút phụ bị combo nuốt (kèm dragged
+                // cũng bị nuốt ở nhánh dragged). Không log sẽ không bao giờ
+                // thấy được cú bấm này khi soi dính drag.
+                TapMouseFileLog.shared.write("FSM combo consumed \(button.displayName) (\(mappingEvent)) — swallowed")
+            }
+        default: break
+        }
+
+        return decision.shouldBlockOriginalInput ? nil : Unmanaged.passUnretained(event)
+    }
+
+    /// Không có combo: DOWN/UP đi vào session của nút primary hoặc bộ nhận diện click.
+    private func routeButtonEvent(_ mappingEvent: MappingEvent, event: CGEvent) -> Unmanaged<CGEvent>? {
+        switch mappingEvent {
+        case let .buttonDown(button):
+            let isHoldComboPrimary = holdComboSettings.layer(for: button)?.enabled == true && button.canBeHoldComboPrimary
+
+            if isHoldComboPrimary {
+                guard let downCopy = event.copy() else {
+                    tapMouseLog("EventTapController: failed to copy down event")
+                    return Unmanaged.passUnretained(event)
+                }
+                let session = PrimaryPressSession(button: button, downEvent: downCopy)
+                sessionCoordinator.activeSessions[button] = session
+                _ = mappingEngine.handle(.buttonDown(button), settings: holdComboSettings)
+                sessionCoordinator.scheduleT1(for: session)
+                sessionCoordinator.scheduleLongHold(for: session)
+                sessionCoordinator.scheduleWatchdog(for: session)
+                TapMouseFileLog.shared.write("FSM DOWN \(button.displayName) new session (blocked)")
+                return nil
+            } else {
+                let recognized = buttonClickRecognizer.buttonDown(button, event: event, defersLongHoldForCombo: false)
+                TapMouseFileLog.shared.write("FSM DOWN \(button.displayName) no-session path pass=\(!recognized)")
+                return recognized ? nil : Unmanaged.passUnretained(event)
+            }
+
+        case let .buttonUp(button):
+            // UP của cú DOWN vừa bị bỏ qua vì nhiễu → nuốt luôn, không chạy action nào
+            if sessionCoordinator.bounceIgnoredPresses.remove(button) != nil {
+                TapMouseFileLog.shared.write("FSM UP \(button.displayName) swallowed (bounce pair)")
+                return nil
+            }
+            if let session = sessionCoordinator.activeSessions[button] {
+                return sessionCoordinator.handleSessionButtonUp(button, session: session, event: event)
+            } else {
+                let handled = buttonClickRecognizer.buttonUp(button, event: event)
+                TapMouseFileLog.shared.write("FSM UP \(button.displayName) no-session handled=\(handled)")
+                return handled ? nil : Unmanaged.passUnretained(event)
+            }
+
+        case .scroll:
+            return Unmanaged.passUnretained(event)
+        }
+    }
+
+    // MARK: - Reset & delegating passthroughs (owned types)
+
+    func resetInputState() {
+        // I10/I12: UP đang bị normalizer giữ lại phải được giao **trước** khi xoá state.
+        // `pendingReleaseEvents.removeAll()` không giao UP sẽ biến DOWN đã tới app thành DOWN mồ côi
+        // (drag dính, chỉ Esc hủy).
+        eventInputNormalizer.flushPendingReleases()
+        eventInputNormalizer.flushPendingReplayUps()
+        eventInputNormalizer.releaseSuppressedButtons()
+        for button in MouseButton.allCases {
+            eventInputNormalizer.cancelPendingRelease(for: button)
+            buttonClickRecognizer.cancel(button: button)
+        }
+        for session in sessionCoordinator.activeSessions.values {
+            session.cancelAllTimers()
+            session.transition(to: .closed)
+        }
+        eventInputNormalizer.clearPendingReleases()
+        sessionCoordinator.clearAll()
+        eventInputNormalizer.normalizer.reset()
+        mappingEngine.reset()
+        pressLedger.reset()
+    }
+
+    func shouldNormalize(_ button: MouseButton) -> Bool {
+        if holdComboSettings.layer(for: button)?.enabled == true, button.canBeHoldComboPrimary {
+            return false
+        }
+        return buttonClickRecognizer.handles(button)
+    }
+
+    func shouldSuppressBounceDown(_ button: MouseButton, event: CGEvent) -> Bool {
+        sessionCoordinator.shouldSuppressBounceDown(button, event: event)
+    }
+
+    func closeSession(_ button: MouseButton) {
+        sessionCoordinator.closeSession(button)
+    }
+
+    func postNativeDown(_ down: CGEvent) {
+        eventInputNormalizer.postNativeDown(down)
+    }
+
+    func postNativeUp(_ down: CGEvent, button: MouseButton) {
+        eventInputNormalizer.postNativeUp(down, button: button)
+    }
+
+    func postNativeClickTransaction(down: CGEvent, up: CGEvent) {
+        eventInputNormalizer.postNativeClickTransaction(down: down, up: up)
+    }
+
+    func flushPendingReplayUps() {
+        eventInputNormalizer.flushPendingReplayUps()
+    }
+
+    func flushPendingReleases() {
+        eventInputNormalizer.flushPendingReleases()
+    }
+
+    func clearStalePrimary(_ button: MouseButton) {
+        sessionCoordinator.clearStalePrimary(button)
+    }
+
+    func releaseSuppressedButtons() {
+        eventInputNormalizer.releaseSuppressedButtons()
     }
 }
 

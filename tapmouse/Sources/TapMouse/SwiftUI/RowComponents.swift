@@ -17,6 +17,9 @@ private enum RowLayout {
 
     static let horizontalPadding = AppzSettingsMetrics.rowSpacing
     static let verticalPadding = AppzSettingsMetrics.rowSpacing
+
+    /// Hit target tối thiểu cho icon button trong slot (AGENTS.md: >= 24pt).
+    static let affordanceHitSize: CGFloat = 24
 }
 
 struct RowContainer<Content: View>: View {
@@ -145,7 +148,7 @@ struct RowActionSlotView: View {
             Image(systemName: icon)
                 .font(AppzSettingsMetrics.captionFont)
                 .foregroundColor(.secondary)
-                .frame(width: 20, height: 20)
+                .frame(width: RowLayout.affordanceHitSize, height: RowLayout.affordanceHitSize)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
