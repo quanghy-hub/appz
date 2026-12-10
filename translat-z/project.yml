@@ -37,6 +37,7 @@ targets:
         CURRENT_PROJECT_VERSION: "2"
         SWIFT_EMIT_LOC_STRINGS: "YES"
     dependencies:
+      - target: TranslatZCore
       - package: AppzKit
         product: AppzPermissions
       - package: AppzKit
@@ -51,6 +52,17 @@ targets:
         product: AppzClipboard
       - package: AppzKit
         product: AppzTranslation
+
+  TranslatZCore:
+    type: library.static
+    platform: macOS
+    deploymentTarget: "14.4"
+    sources:
+      - path: Sources/TranslatZCore
+        name: TranslatZCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.best.TranslatZCore
 
   TranslatZTests:
     type: bundle.unit-test
@@ -69,6 +81,7 @@ targets:
           - Info.plist
           - Assets.xcassets
     dependencies:
+      - target: TranslatZCore
       - package: AppzKit
         product: AppzPermissions
       - package: AppzKit

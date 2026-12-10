@@ -12,17 +12,17 @@ private final class L10nBundleToken {}
 /// Keys are stable, dotted identifiers that live in `Resources/Localizable.xcstrings`
 /// (English is the source language, Vietnamese is translated). Never inline user-facing
 /// copy: add a key to the catalog and look it up here instead.
-enum L10n {
+public enum L10n {
     /// Bundle that contains the compiled string catalog (app or test bundle).
-    static let bundle = Bundle(for: L10nBundleToken.self)
+    public static let bundle = Bundle(for: L10nBundleToken.self)
 
     /// Localized value for `key`. Falls back to the key when a translation is missing.
-    static func string(_ key: String.LocalizationValue) -> String {
+    public static func string(_ key: String.LocalizationValue) -> String {
         String(localized: key, bundle: bundle)
     }
 
     /// Localized format string filled with `arguments` (keys carry the placeholders).
-    static func format(_ key: String.LocalizationValue, _ arguments: CVarArg...) -> String {
+    public static func format(_ key: String.LocalizationValue, _ arguments: CVarArg...) -> String {
         String(format: string(key), arguments: arguments)
     }
 }

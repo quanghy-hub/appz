@@ -1,19 +1,21 @@
-enum ClipboardPanelToggleAction: Equatable {
+public enum ClipboardPanelToggleAction: Equatable {
     case show
     case hide
 }
 
-struct ClipboardPanelToggleState {
-    private(set) var isTransitioning = false
+public struct ClipboardPanelToggleState {
+    public private(set) var isTransitioning = false
 
-    mutating func beginToggle(isVisible: Bool) -> ClipboardPanelToggleAction? {
+    public init() {}
+
+    public mutating func beginToggle(isVisible: Bool) -> ClipboardPanelToggleAction? {
         guard !isTransitioning else { return nil }
 
         isTransitioning = true
         return isVisible ? .hide : .show
     }
 
-    mutating func finish() {
+    public mutating func finish() {
         isTransitioning = false
     }
 }

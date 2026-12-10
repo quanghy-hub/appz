@@ -2,10 +2,10 @@ import Foundation
 
 /// Builds web search URLs through `URLComponents` so query characters such as `&`, `+`, `=` and `#`
 /// are percent-encoded instead of being interpreted as query syntax.
-enum SearchURLBuilder {
-    static let googleSearchBase = "https://www.google.com/search"
+public enum SearchURLBuilder {
+    public static let googleSearchBase = "https://www.google.com/search"
 
-    static func googleSearchURL(for query: String) -> URL? {
+    public static func googleSearchURL(for query: String) -> URL? {
         guard var components = URLComponents(string: googleSearchBase) else { return nil }
         components.queryItems = [URLQueryItem(name: "q", value: query)]
         // `URLComponents` leaves a literal `+` unescaped inside a query, but search engines decode it as a
@@ -17,7 +17,7 @@ enum SearchURLBuilder {
 
     /// The URL itself when the whole text is a web link, so a row can offer "open link" instead of a
     /// Google search. Only explicit http(s) links count: plain text containing dots stays a search.
-    static func webURL(for text: String) -> URL? {
+    public static func webURL(for text: String) -> URL? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed),
               let scheme = url.scheme?.lowercased(),

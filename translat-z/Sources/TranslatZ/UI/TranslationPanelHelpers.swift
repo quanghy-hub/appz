@@ -1,29 +1,6 @@
 import Foundation
 
 @MainActor
-final class TranslationRequestGuard {
-    private(set) var currentRequestID: Int = 0
-
-    init(initialRequestID: Int = 0) {
-        currentRequestID = initialRequestID
-    }
-
-    @discardableResult
-    func nextRequestID() -> Int {
-        currentRequestID += 1
-        return currentRequestID
-    }
-
-    func isValid(requestID: Int, isCancelled: Bool = false) -> Bool {
-        !isCancelled && requestID == currentRequestID
-    }
-
-    func invalidate() {
-        currentRequestID += 1
-    }
-}
-
-@MainActor
 final class TranslationPanelCopiedState {
     private(set) var isCopied: Bool = false
     private var resetTask: Task<Void, Never>?
