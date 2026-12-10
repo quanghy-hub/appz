@@ -1,4 +1,5 @@
 import AppKit
+import AppzUI
 import Combine
 
 /// Presentation layer: published state plus thin intent forwarders. The app index, the folder
@@ -87,7 +88,7 @@ final class SearchViewModel: ObservableObject {
     private let coordinator: FolderScanCoordinator
     private let engine: SearchResultsEngine
     private let actions: SearchActions
-    private let icons = AppIconCache(limit: SearchViewModel.iconCacheLimit)
+    private let icons = AppzFileIconCache(limit: SearchViewModel.iconCacheLimit)
 
     private var selection: SearchSelection {
         SearchSelection(apps: results, folders: folderResults, isFolderMode: isFolderMode, index: selectedIndex)
@@ -193,7 +194,7 @@ final class SearchViewModel: ObservableObject {
     }
 
     func icon(for entry: AppEntry) -> NSImage {
-        icons.icon(for: entry)
+        icons.icon(forPath: entry.url.path)
     }
 
     /// Results arrive off the main actor, so the selection may now point past the last row.

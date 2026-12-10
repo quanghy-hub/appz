@@ -5,14 +5,14 @@ import SwiftUI
 
 @MainActor
 final class SearchPanelController {
-    private static let maxWidth: CGFloat = 680
+    private static let maxWidth: CGFloat = PanelGeometry.maxPanelWidth
 
     private let viewModel: SearchViewModel
     private let panel = SearchPanel()
     private let hostingView: NSHostingView<SearchView>
     private var cancellables = Set<AnyCancellable>()
     private var keyMonitor: Any?
-    private var panelWidth: CGFloat = 680
+    private var panelWidth: CGFloat = PanelGeometry.maxPanelWidth
     private var topY: CGFloat = 0
     /// Tracks whether a dismissal is in progress so that `hide()` is idempotent.
     private var isDismissing = false

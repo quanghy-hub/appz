@@ -37,6 +37,7 @@ targets:
         CURRENT_PROJECT_VERSION: "2"
         SWIFT_EMIT_LOC_STRINGS: "YES"
     dependencies:
+      - target: SeekCore
       - package: AppzKit
         product: AppzFoundation
       - package: AppzKit
@@ -47,6 +48,8 @@ targets:
         product: AppzPermissions
       - package: AppzKit
         product: AppzHub
+      - package: AppzKit
+        product: AppzPasteboard
     postBuildScripts:
       - name: Embed fd
         # Always run: the earlier version of this step was skipped when an fd from a previous
@@ -111,6 +114,17 @@ targets:
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)/fd
 
+  SeekCore:
+    type: library.static
+    platform: macOS
+    deploymentTarget: "14.4"
+    sources:
+      - path: Sources/SeekCore
+        name: SeekCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.best.SeekCore
+
   SeekTests:
     type: bundle.unit-test
     platform: macOS
@@ -126,6 +140,7 @@ targets:
           - Info.plist
           - Assets.xcassets
     dependencies:
+      - target: SeekCore
       - package: AppzKit
         product: AppzFoundation
       - package: AppzKit
@@ -136,6 +151,8 @@ targets:
         product: AppzPermissions
       - package: AppzKit
         product: AppzHub
+      - package: AppzKit
+        product: AppzPasteboard
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.best.SeekTests

@@ -6,6 +6,60 @@ import AppzPermissions
 import AppzUI
 import SwiftUI
 
+/// Sections of the Seek settings sidebar, mirroring the cards the single scroll used to show.
+private enum SettingsSection: String, CaseIterable {
+    case shortcut
+    case general
+    case folders
+    case terminal
+    case about
+
+    var title: String {
+        switch self {
+        case .shortcut:
+            "Phím tắt"
+        case .general:
+            "Chung"
+        case .folders:
+            "Thư mục tìm kiếm"
+        case .terminal:
+            "Terminal"
+        case .about:
+            "Giới thiệu"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .shortcut:
+            "Mở thanh tìm kiếm"
+        case .general:
+            "Mở cùng macOS"
+        case .folders:
+            "Thư mục được tìm kiếm"
+        case .terminal:
+            "Dán ảnh cho CLI"
+        case .about:
+            "Phiên bản và dự án"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .shortcut:
+            "keyboard"
+        case .general:
+            "gearshape"
+        case .folders:
+            "folder"
+        case .terminal:
+            "terminal"
+        case .about:
+            "info.circle"
+        }
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var settings: SeekSettings
     @ObservedObject var permissionCoordinator: PermissionCoordinator
@@ -14,6 +68,7 @@ struct SettingsView: View {
     @State private var spotlightConflict = false
     @State private var folderFeedback: String?
     @State private var pendingFolderAction: PendingFolderAction?
+    @State private var selection: SettingsSection? = .shortcut
 
     private let home = NSHomeDirectory()
 
@@ -42,92 +97,38 @@ struct SettingsView: View {
         )
     }
 
-    /// Never let the settings sheet grow past the usable screen height.
-    private var maxContentHeight: CGFloat {
-        (NSScreen.main?.visibleFrame.height ?? 900) - 80
-    }
-
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                AppzSettingsCard(title: "Phím tắt", icon: "keyboard") {
-                    AppzSettingsRow(title: "Mở thanh tìm kiếm", subtitle: "Bấm để gán · Esc huỷ") {
-                        AppzShortcutRecorderField(shortcut: shortcutBinding)
-                    }
-
-                    if let errorText {
-                        Text(errorText)
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 4)
-                    }
-
-                    if spotlightConflict {
-                        spotlightBanner
-                            .padding(.vertical, 6)
-                    }
-                }
-
-                AppzSettingsCard(title: "Chung", icon: "gearshape") {
-                    AppzSettingsRow(title: "Mở cùng macOS", subtitle: "Tự chạy Seek khi đăng nhập") {
-                        Toggle("Mở cùng macOS", isOn: Binding(
-                            get: { settings.launchAtLogin },
-                            set: { settings.setLaunchAtLogin($0) }
-                        ))
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .accessibilityLabel("Mở cùng macOS")
-                    }
-
-                    if let launchError = settings.launchAtLoginError {
-                        launchAtLoginErrorRow(launchError)
-                    }
-                }
-
-                FolderRootsCard(
-                    settings: settings,
-                    folderFeedback: $folderFeedback,
-                    pendingFolderAction: $pendingFolderAction,
-                    home: home
-                )
-
-                AppzSettingsCard(title: "Terminal", icon: "terminal") {
-                    AppzSettingsRow(title: "⌘V dán ảnh cho CLI", subtitle: "Zentty, Terminal: clipboard chỉ có ảnh thì gửi ⌃V") {
-                        Toggle("⌘V dán ảnh cho CLI", isOn: $settings.smartPasteEnabled)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .accessibilityLabel("⌘V dán ảnh cho CLI")
-                    }
-
-                    AppzSettingsRow(
-                        title: "Quyền Trợ năng",
-                        subtitle: accessibilityGranted ? "Đã cấp: ⌘V hoạt động" : "Chưa cấp: ⌘V chưa đổi được"
-                    ) {
-                        Button(accessibilityGranted ? "Xem quyền…" : "Cấp quyền…") {
-                            AppzPermissionWindowController.show(coordinator: permissionCoordinator)
-                        }
-                    }
-                }
-
-                AppzAboutCard(
-                    metadata: AppMetadata.current(),
-                    owner: "quanghy-hub",
-                    repo: "appz",
-                    tagPrefix: "seek-"
-                )
+        AppzSettingsSplitLayout {
+            AppzSettingsSidebarList(items: SettingsSection.allCases, selection: $selection) { section in
+                AppzSettingsSidebarRow(title: section.title, subtitle: section.subtitle, icon: section.icon)
             }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        } detail: {
+            switch selection ?? .shortcut {
+            case .shortcut:
+                shortcutSection
+            case .general:
+                generalSection
+            case .folders:
+                foldersSection
+            case .terminal:
+                terminalSection
+            case .about:
+                aboutSection
+            }
         }
+        // Same sizing contract as the other apps: the window (frame) minimum is the shared
+        // settings minimum, so the root demands no height of its own — `AppzSettingsWindowController`
+        // owns the frame and the split layout scrolls its detail column.
         .frame(
-            minWidth: 440,
-            idealWidth: 480,
-            maxWidth: .infinity,
-            minHeight: 320,
+            minWidth: AppzPanelMetrics.standardSettingsMinWidth,
+            idealWidth: AppzPanelMetrics.standardSettingsWidth,
+            maxWidth: .infinity
+        )
+        .frame(
+            minHeight: 0,
+            idealHeight: AppzPanelMetrics.standardSettingsHeight,
             maxHeight: .infinity
         )
-        .frame(maxHeight: maxContentHeight)
         .onAppear { refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refresh()
@@ -167,34 +168,121 @@ struct SettingsView: View {
         }
     }
 
+    @ViewBuilder
+    private var shortcutSection: some View {
+        AppzSettingsDetailHeader(title: "Phím tắt", subtitle: "Phím tắt mở thanh tìm kiếm.")
+        AppzSettingsCard(title: "Phím tắt", icon: "keyboard") {
+            AppzSettingsRow(title: "Mở thanh tìm kiếm", subtitle: "Bấm để gán · Esc huỷ") {
+                AppzShortcutRecorderField(shortcut: shortcutBinding)
+            }
+
+            if let errorText {
+                Text(errorText)
+                    .font(AppzSettingsMetrics.captionFont)
+                    .foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, AppzSettingsMetrics.rowSpacing)
+            }
+
+            if spotlightConflict {
+                spotlightBanner
+                    .padding(.vertical, AppzSettingsMetrics.rowSpacing)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var generalSection: some View {
+        AppzSettingsDetailHeader(title: "Chung", subtitle: "Hành vi khởi động của Seek.")
+        AppzSettingsCard(title: "Chung", icon: "gearshape") {
+            AppzSettingsRow(title: "Mở cùng macOS", subtitle: "Tự chạy Seek khi đăng nhập") {
+                Toggle("Mở cùng macOS", isOn: Binding(
+                    get: { settings.launchAtLogin },
+                    set: { settings.setLaunchAtLogin($0) }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .accessibilityLabel("Mở cùng macOS")
+            }
+
+            if let launchError = settings.launchAtLoginError {
+                launchAtLoginErrorRow(launchError)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var foldersSection: some View {
+        AppzSettingsDetailHeader(title: "Thư mục tìm kiếm", subtitle: "Các thư mục được quét khi gõ “/”.")
+        FolderRootsCard(
+            settings: settings,
+            folderFeedback: $folderFeedback,
+            pendingFolderAction: $pendingFolderAction,
+            home: home
+        )
+    }
+
+    @ViewBuilder
+    private var terminalSection: some View {
+        AppzSettingsDetailHeader(title: "Terminal", subtitle: "Dán trong terminal và CLI.")
+        AppzSettingsCard(title: "Terminal", icon: "terminal") {
+            AppzSettingsRow(title: "⌘V dán ảnh cho CLI", subtitle: "Zentty, Terminal: clipboard chỉ có ảnh thì gửi ⌃V") {
+                Toggle("⌘V dán ảnh cho CLI", isOn: $settings.smartPasteEnabled)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .accessibilityLabel("⌘V dán ảnh cho CLI")
+            }
+
+            AppzSettingsRow(
+                title: "Quyền Trợ năng",
+                subtitle: accessibilityGranted ? "Đã cấp: ⌘V hoạt động" : "Chưa cấp: ⌘V chưa đổi được"
+            ) {
+                Button(accessibilityGranted ? "Xem quyền…" : "Cấp quyền…") {
+                    AppzPermissionWindowController.show(coordinator: permissionCoordinator)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var aboutSection: some View {
+        AppzSettingsDetailHeader(title: "Giới thiệu", subtitle: "Thông tin phiên bản và liên kết dự án.")
+        AppzAboutCard(
+            metadata: AppMetadata.current(),
+            owner: "quanghy-hub",
+            repo: "appz",
+            tagPrefix: "seek-"
+        )
+    }
+
     private func launchAtLoginErrorRow(_ launchError: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .top, spacing: AppzSettingsMetrics.rowSpacing) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.red)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
                 Text(launchError)
-                    .font(.caption)
+                    .font(AppzSettingsMetrics.captionFont)
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Mở cài đặt Đăng nhập…") {
                     LaunchAtLoginManager.shared.openSystemLoginItemsSettings()
                 }
-                .font(.caption)
+                .font(AppzSettingsMetrics.captionFont)
             }
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, AppzSettingsMetrics.rowSpacing)
     }
 
     private var spotlightBanner: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: AppzSettingsMetrics.rowSpacing) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
                 Text("Spotlight đang giữ ⌘ Space. Tắt nó ở System Settings › Bàn phím › Phím tắt bàn phím › Spotlight.")
                     .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack {
+                HStack(spacing: AppzSettingsMetrics.rowSpacing) {
                     Button("Mở cài đặt Bàn phím") {
                         SpotlightConflict.openKeyboardShortcutsSettings()
                     }
@@ -204,10 +292,10 @@ struct SettingsView: View {
                 }
             }
         }
-        .padding(10)
+        .padding(AppzSettingsMetrics.rowSpacing)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: AppzSettingsMetrics.cardCornerRadius, style: .continuous)
                 .fill(Color.orange.opacity(0.12))
         )
     }
@@ -228,48 +316,48 @@ private struct FolderRootsCard: View {
         AppzSettingsCard(title: "Thư mục tìm kiếm", icon: "folder") {
             if settings.folderRoots.isEmpty {
                 Text("Chưa có thư mục nào.")
-                    .font(.system(size: 12))
+                    .font(AppzSettingsMetrics.subtitleFont)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 7)
+                    .padding(.vertical, AppzSettingsMetrics.rowSpacing)
                 AppzSettingsDivider()
             } else {
                 ForEach(settings.folderRoots, id: \.self) { root in
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: AppzSettingsMetrics.rowSpacing) {
+                        VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing / 4) {
                             Text(folderTitle(root))
-                                .font(.system(size: 12, weight: .medium))
+                                .font(AppzSettingsMetrics.rowTitleFont)
                                 .foregroundColor(.primary)
                                 .lineLimit(1)
                             Text(abbreviatedParentPath(of: root, home: home))
-                                .font(.system(size: 10))
+                                .font(AppzSettingsMetrics.rowSubtitleFont)
                                 .foregroundColor(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
 
-                        Spacer(minLength: 16)
+                        Spacer(minLength: AppzSettingsMetrics.detailPadding)
 
                         Button {
                             pendingFolderAction = .remove(root)
                         } label: {
                             Image(systemName: "trash")
-                                .font(.system(size: 12))
+                                .font(AppzSettingsMetrics.subtitleFont)
                                 .foregroundStyle(.secondary)
-                                .frame(width: 24, height: 24)
+                                .frame(width: PanelGeometry.copyButtonSize, height: PanelGeometry.copyButtonSize)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .help("Xoá thư mục")
                         .accessibilityLabel("Xoá thư mục \(folderTitle(root))")
                     }
-                    .padding(.vertical, 7)
+                    .padding(.vertical, AppzSettingsMetrics.rowSpacing)
 
                     AppzSettingsDivider()
                 }
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: AppzSettingsMetrics.rowSpacing) {
                 Button("Thêm thư mục…") {
                     addFolder()
                 }
@@ -279,14 +367,14 @@ private struct FolderRootsCard: View {
                 .accessibilityLabel("Khôi phục thư mục mặc định")
                 Spacer()
             }
-            .padding(.vertical, 7)
+            .padding(.vertical, AppzSettingsMetrics.rowSpacing)
 
             if let folderFeedback {
                 Text(folderFeedback)
-                    .font(.caption)
+                    .font(AppzSettingsMetrics.captionFont)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, AppzSettingsMetrics.rowSpacing)
             }
         }
     }

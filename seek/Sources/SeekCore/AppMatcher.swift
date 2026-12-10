@@ -1,19 +1,19 @@
 import Foundation
 
-enum AppMatcher {
+public enum AppMatcher {
     /// Maximum usage count considered for ranking (beyond this, additional launches add no weight).
-    static let usageCap = 50
+    public static let usageCap = 50
     /// Points added per launch, up to `usageCap`. A capped app gains 200 pts (50×4), which is
     /// less than a prefix-match bonus (800) but enough to surface a heavily used app above a
     /// weaker substring match (300) even when the usage is moderate.
-    static let usageWeight = 4
+    public static let usageWeight = 4
 
     private struct Scored {
         let entry: AppEntry
         let score: Int
     }
 
-    static func rank(query: String, entries: [AppEntry], usage: [String: Int], limit: Int = 8) -> [AppEntry] {
+    public static func rank(query: String, entries: [AppEntry], usage: [String: Int], limit: Int = 8) -> [AppEntry] {
         let needle = normalize(query.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !needle.isEmpty, limit > 0 else { return [] }
 
@@ -37,7 +37,7 @@ enum AppMatcher {
             .map(\.entry)
     }
 
-    static func normalize(_ text: String) -> String {
+    public static func normalize(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .replacingOccurrences(of: "đ", with: "d")
             .replacingOccurrences(of: "Đ", with: "d")

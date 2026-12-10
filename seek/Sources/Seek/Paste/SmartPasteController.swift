@@ -1,6 +1,29 @@
 import AppKit
 import AppzHotKey
+import AppzPasteboard
 import os.log
+
+extension AppzPasteboard {
+    /// ⌃V down/up tại session tap — bản Ctrl của `postCommandV`.
+    ///
+    /// `AppzPasteboard.postCommandV` posts ⌘V (maskCommand, HID tap), which is exactly the
+    /// gesture SmartPaste intercepts; re-posting it would let the terminal do a plain paste
+    /// and never read the clipboard image. SmartPaste needs the Ctrl variant, posted the way
+    /// it always was (private-state source, cgSessionEventTap) so behaviour is unchanged.
+    /// - Returns: `false` when either CGEvent could not be created.
+    static func postControlV(keyCode: CGKeyCode = 9) -> Bool {
+        let source = CGEventSource(stateID: .privateState)
+        guard
+            let down = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true),
+            let up = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false)
+        else { return false }
+        down.flags = .maskControl
+        up.flags = .maskControl
+        down.post(tap: .cgSessionEventTap)
+        up.post(tap: .cgSessionEventTap)
+        return true
+    }
+}
 
 // MARK: - Seam protocols
 
@@ -78,16 +101,7 @@ final class SmartPasteController {
             return NSImage.canInit(with: pb) && pb.string(forType: .string) == nil
         }
         postControlV = {
-            let source = CGEventSource(stateID: .privateState)
-            guard
-                let down = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(SmartPasteRule.keyCodeV), keyDown: true),
-                let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(SmartPasteRule.keyCodeV), keyDown: false)
-            else { return false }
-            down.flags = .maskControl
-            up.flags = .maskControl
-            down.post(tap: .cgSessionEventTap)
-            up.post(tap: .cgSessionEventTap)
-            return true
+            AppzPasteboard.postControlV(keyCode: CGKeyCode(SmartPasteRule.keyCodeV))
         }
     }
 

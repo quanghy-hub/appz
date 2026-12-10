@@ -355,7 +355,7 @@ private struct FolderRow: View {
     }
 
     private var icon: NSImage {
-        FolderIconCache.icon(forPath: folder.url.path)
+        AppzFileIconCache.shared.icon(forPath: folder.url.path)
     }
 
     private var displayPath: String {

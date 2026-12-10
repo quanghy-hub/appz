@@ -1,10 +1,10 @@
 import Foundation
 
-enum FolderMatcher {
+public enum FolderMatcher {
     /// Maximum usage count considered (mirrors AppMatcher.usageCap).
-    static let usageCap = AppMatcher.usageCap
+    public static let usageCap = AppMatcher.usageCap
     /// Points added per use (mirrors AppMatcher.usageWeight).
-    static let usageWeight = AppMatcher.usageWeight
+    public static let usageWeight = AppMatcher.usageWeight
 
     private struct Scored {
         let entry: FolderEntry
@@ -29,7 +29,7 @@ enum FolderMatcher {
     /// - Otherwise                   → match against `entry.name`.
     /// - Empty `query` returns `[]`.
     /// - Ties: shorter path first, then alphabetical.
-    static func rank(
+    public static func rank(
         query: String,
         entries: [FolderEntry],
         usage: [String: Int],

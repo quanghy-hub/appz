@@ -1,21 +1,30 @@
 import AppKit
+import AppzUI
 
 /// Pure functions for search-panel frame arithmetic.
-/// All numbers match the constants in `SearchPanelController`.
+///
+/// Seek-specific panel metrics (header/row heights) stay local: `AppzPanelMetrics` has no
+/// equivalents for them and their values are pinned by `PanelGeometryTests`. Values that do
+/// have a shared token are backed by it (`AppzPanelMetrics` / `AppzSettingsMetrics`).
 enum PanelGeometry {
     static let headerHeight: CGFloat = 56
     static let rowHeight: CGFloat = 44
-    static let footerHeight: CGFloat = 28
+    /// Shared 28pt action-row height (`AppzPanelMetrics.actionSlotHeight`).
+    static let footerHeight: CGFloat = AppzPanelMetrics.actionSlotHeight
     static let rowListPadding: CGFloat = 12 // bottom padding inside the list
     static let dividerHeight: CGFloat = 1
     static let maxVisibleRows: Int = 10
-    static let statusRowHeight: CGFloat = 28
+    /// Shared 28pt action-row height (`AppzPanelMetrics.actionSlotHeight`).
+    static let statusRowHeight: CGFloat = AppzPanelMetrics.actionSlotHeight
     static let contentHorizontalPadding: CGFloat = 16
     static let rowHorizontalPadding: CGFloat = 10
     static let listPadding: CGFloat = 6
     static let cornerRadius: CGFloat = 14
+    /// 24pt minimum hit target (shared UI convention; no `AppzPanelMetrics` token for it).
     static let copyButtonSize: CGFloat = 24
     static let copyButtonReserve: CGFloat = 64
+    /// Widest the panel gets: the shared detail-column width (`AppzSettingsMetrics.detailMaxWidth` = 680).
+    static let maxPanelWidth: CGFloat = AppzSettingsMetrics.detailMaxWidth
 
     /// Height of the floating panel for a given result count.
     /// - 0 results → header only

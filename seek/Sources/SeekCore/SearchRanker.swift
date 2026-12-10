@@ -4,13 +4,17 @@ import Foundation
 ///
 /// Ranking up to 100k entries used to run on the main thread on every keystroke; the view
 /// model now snapshots its inputs and hands them to this type from a background task.
-enum SearchRanker {
+public enum SearchRanker {
     /// Filesystem probe so tests can run without touching the disk.
-    struct FileSystemProbe: Sendable {
+    public struct FileSystemProbe: Sendable {
         /// `nil` when the path does not exist, otherwise whether it is a directory.
-        var kind: @Sendable (String) -> Bool?
+        public var kind: @Sendable (String) -> Bool?
 
-        static let live = FileSystemProbe { path in
+        public init(kind: @escaping @Sendable (String) -> Bool?) {
+            self.kind = kind
+        }
+
+        public static let live = FileSystemProbe { path in
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
                 return nil
@@ -20,17 +24,26 @@ enum SearchRanker {
     }
 
     /// Immutable inputs of one folder-mode result computation.
-    struct FolderQuery: Sendable {
+    public struct FolderQuery: Sendable {
         /// Query without the leading "/" that switches folder mode on.
-        var needle: String
-        var entries: [FolderEntry]
-        var usage: [String: Int]
-        var home: String
-        var recentPaths: [String]
-        var limit: Int
+        public var needle: String
+        public var entries: [FolderEntry]
+        public var usage: [String: Int]
+        public var home: String
+        public var recentPaths: [String]
+        public var limit: Int
+
+        public init(needle: String, entries: [FolderEntry], usage: [String: Int], home: String, recentPaths: [String], limit: Int) {
+            self.needle = needle
+            self.entries = entries
+            self.usage = usage
+            self.home = home
+            self.recentPaths = recentPaths
+            self.limit = limit
+        }
     }
 
-    static func folderResults(
+    public static func folderResults(
         _ query: FolderQuery,
         fileSystem: FileSystemProbe = .live
     ) -> [FolderEntry] {
