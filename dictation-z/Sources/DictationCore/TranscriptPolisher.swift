@@ -1,14 +1,14 @@
 import Foundation
 
 /// Làm sạch transcript trước khi chèn. Thuần logic, không phụ thuộc AppKit.
-enum TranscriptPolisher {
+public enum TranscriptPolisher {
     /// Từ đệm một tiếng bỏ được mà không đổi nghĩa. Giữ "ừ", "à", "ạ", "nhé" cuối câu vì chúng có nghĩa.
     private static let fillers: Set<String> = ["ờ", "ơ", "ừm", "hm", "hmm", "um", "uh"]
 
     /// Cụm đệm nhiều tiếng: phải so theo cụm, token hoá rồi so từng từ thì không bao giờ khớp.
     private static let fillerPhrases: [String] = ["à ừ", "ờ thì"]
 
-    static func clean(_ raw: String, vocabulary: [String] = [], replacements: [String: String] = [:]) -> String {
+    public static func clean(_ raw: String, vocabulary: [String] = [], replacements: [String: String] = [:]) -> String {
         var text = normalize(raw)
         guard !text.isEmpty else { return "" }
 
@@ -36,7 +36,7 @@ enum TranscriptPolisher {
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    static func removeFillers(in text: String) -> String {
+    public static func removeFillers(in text: String) -> String {
         var result = text.precomposedStringWithCanonicalMapping
         // Cụm dài bỏ trước để "à ừ" không bị xử lý như hai từ rời.
         for phrase in fillerPhrases.sorted(by: { $0.count > $1.count }) {
@@ -63,7 +63,7 @@ enum TranscriptPolisher {
         return kept.joined(separator: " ")
     }
 
-    static func applyReplacements(_ replacements: [String: String], to text: String) -> String {
+    public static func applyReplacements(_ replacements: [String: String], to text: String) -> String {
         guard !replacements.isEmpty else { return text }
         var result = text.precomposedStringWithCanonicalMapping
         // Key do user nhập có thể ở dạng NFD; chuẩn hoá cả key lẫn value về NFC trước khi so khớp.
@@ -85,7 +85,7 @@ enum TranscriptPolisher {
     }
 
     /// Engine hay viết hoa từ tiếng Anh kiểu "Commit"; trả về đúng chữ user đã khai báo.
-    static func applyVocabularyCase(_ vocabulary: [String], to text: String) -> String {
+    public static func applyVocabularyCase(_ vocabulary: [String], to text: String) -> String {
         guard !vocabulary.isEmpty else { return text }
         var result = text
         for rawTerm in vocabulary {
@@ -103,7 +103,7 @@ enum TranscriptPolisher {
 
     /// Viết hoa chữ đầu — trừ khi token đầu là thuật ngữ đã khai báo ("iOS" → không thành "IOS")
     /// hoặc token đầu vốn không phải chữ thường.
-    static func capitalizeFirstLetter(
+    public static func capitalizeFirstLetter(
         in text: String,
         vocabulary: [String] = [],
         replacements: [String: String] = [:]
@@ -115,7 +115,7 @@ enum TranscriptPolisher {
         return first.uppercased() + text.dropFirst()
     }
 
-    static func ensureTerminalPunctuation(in text: String) -> String {
+    public static func ensureTerminalPunctuation(in text: String) -> String {
         guard let last = text.last else { return text }
         // Dấu phẩy/chấm phẩy không kết thúc câu; dấu đóng ngoặc/kép cũng không cần thêm chấm.
         if ".!?:…".contains(last) || closingCharacters.contains(last) {

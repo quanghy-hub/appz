@@ -1,22 +1,10 @@
 import Foundation
 
-/// Một lượt dictation: begin → append nhiều lần → end.
-@MainActor
-protocol TranscriptionEngine: AnyObject {
-    var kind: EngineKind { get }
-    var onPartial: ((String) -> Void)? { get set }
-
-    func begin(vocabulary: [String]) async throws
-    func append(_ samples: [Float]) async
-    func end() async throws -> String
-    func cancel() async
-}
-
-enum AudioPCM {
-    static let sampleRate = 16000
+public enum AudioPCM {
+    public static let sampleRate = 16000
 
     /// Float [-1, 1] → Int16 little-endian (định dạng Gemini Live và WAV đều dùng).
-    static func int16Data(from samples: [Float]) -> Data {
+    public static func int16Data(from samples: [Float]) -> Data {
         var data = Data(capacity: samples.count * 2)
         for sample in samples {
             let clamped = max(-1, min(1, sample))
@@ -26,7 +14,7 @@ enum AudioPCM {
         return data
     }
 
-    static func wav(from samples: [Float], sampleRate: Int = sampleRate) -> Data {
+    public static func wav(from samples: [Float], sampleRate: Int = sampleRate) -> Data {
         let pcm = int16Data(from: samples)
         let byteRate = UInt32(sampleRate * 2)
         let dataSize = UInt32(pcm.count)
@@ -49,7 +37,7 @@ enum AudioPCM {
     }
 
     /// RMS thô để bỏ đoạn im lặng/tiếng tách rất ngắn.
-    static func rms(_ samples: [Float]) -> Float {
+    public static func rms(_ samples: [Float]) -> Float {
         guard !samples.isEmpty else { return 0 }
         var sum: Float = 0
         for sample in samples {

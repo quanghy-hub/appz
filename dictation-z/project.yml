@@ -33,6 +33,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: "AppIcon"
         CODE_SIGN_ENTITLEMENTS: Sources/DictationZ/DictationZ.entitlements
     dependencies:
+      - target: DictationCore
       - package: AppzKit
         product: AppzFoundation
       - package: AppzKit
@@ -45,6 +46,17 @@ targets:
         product: AppzHub
       - package: AppzKit
         product: AppzPasteboard
+
+  DictationCore:
+    type: library.static
+    platform: macOS
+    deploymentTarget: "14.4"
+    sources:
+      - path: Sources/DictationCore
+        name: DictationCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.best.DictationCore
 
   DictationZTests:
     type: bundle.unit-test
@@ -64,6 +76,7 @@ targets:
           - DictationZ.entitlements
           - Assets.xcassets
     dependencies:
+      - target: DictationCore
       - package: AppzKit
         product: AppzPermissions
       - package: AppzKit

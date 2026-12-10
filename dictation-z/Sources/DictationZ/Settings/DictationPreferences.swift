@@ -100,8 +100,9 @@ final class DictationPreferences: ObservableObject {
     ]
 
     /// Thứ tự engine thực tế: bỏ engine thiếu key khi user chọn auto fallback.
+    /// Quyết định thuần nằm ở `EngineSelection` (DictationCore).
     func resolvedOrder(hasKey: (EngineKind) -> Bool) -> [EngineKind] {
-        engineOrder.filter { !$0.requiresAPIKey || hasKey($0) }
+        EngineSelection.resolvedOrder(engineOrder, hasKey: hasKey)
     }
 
     func move(_ kind: EngineKind, by offset: Int) {

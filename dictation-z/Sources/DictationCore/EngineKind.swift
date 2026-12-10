@@ -1,16 +1,16 @@
 import Foundation
 
 /// Engine chuyển giọng nói thành chữ. Thứ tự ưu tiên do người dùng đặt trong Settings.
-enum EngineKind: String, CaseIterable, Codable, Identifiable, Sendable {
+public enum EngineKind: String, CaseIterable, Codable, Identifiable, Sendable {
     case gemini
     case groq
     case apple
 
-    var id: String {
+    public var id: String {
         rawValue
     }
 
-    var displayName: String {
+    public var displayName: String {
         switch self {
         case .gemini: "Gemini Live"
         case .groq: "Groq Whisper"
@@ -18,7 +18,7 @@ enum EngineKind: String, CaseIterable, Codable, Identifiable, Sendable {
         }
     }
 
-    var detail: String {
+    public var detail: String {
         switch self {
         case .gemini: "Chất lượng tốt nhất, hiện chữ khi đang nói, cần mạng"
         case .groq: "Dự phòng, rẻ và nhanh, chờ nói xong mới gửi"
@@ -27,12 +27,24 @@ enum EngineKind: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 
     /// Engine cloud cần API key; Apple Speech thì không.
-    var requiresAPIKey: Bool {
+    public var requiresAPIKey: Bool {
         self != .apple
     }
 }
 
-struct TranscriptUpdate: Sendable, Equatable {
-    var text: String
-    var isFinal: Bool
+public struct TranscriptUpdate: Sendable, Equatable {
+    public var text: String
+    public var isFinal: Bool
+
+    public init(text: String, isFinal: Bool) {
+        self.text = text
+        self.isFinal = isFinal
+    }
+}
+
+/// Pure engine-selection decision: drop engines that need a missing API key.
+public enum EngineSelection {
+    public static func resolvedOrder(_ order: [EngineKind], hasKey: (EngineKind) -> Bool) -> [EngineKind] {
+        order.filter { !$0.requiresAPIKey || hasKey($0) }
+    }
 }

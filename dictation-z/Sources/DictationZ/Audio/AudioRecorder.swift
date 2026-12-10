@@ -1,4 +1,5 @@
 import AVFoundation
+import DictationCore
 import Foundation
 
 /// Thu micro ở 16 kHz mono Float32. Tap lấy format gốc của phần cứng rồi resample
@@ -21,11 +22,8 @@ final class AudioRecorder: @unchecked Sendable {
     /// Gọi trên main thread với từng buffer ~100 ms.
     var onSamples: (@Sendable ([Float]) -> Void)?
 
-    enum MicrophoneAuthorization {
-        case granted
-        case denied
-        case undetermined
-    }
+    /// Enum thuần nằm ở DictationCore; alias giữ nguyên đường dẫn cũ `AudioRecorder.MicrophoneAuthorization`.
+    typealias MicrophoneAuthorization = DictationCore.MicrophoneAuthorization
 
     /// Guard resume-once: callback của hệ thống và timer có thể cùng tới (hoặc không bao giờ tới).
     private final class PermissionWait: @unchecked Sendable {

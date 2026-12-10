@@ -172,12 +172,8 @@ extension SettingsView {
     }
 }
 
-/// Trạng thái hiển thị của một quyền trong Settings.
-enum SettingsPermissionState: Equatable {
-    case granted
-    case notDetermined
-    case denied
-
+/// Thuộc tính SwiftUI của trạng thái quyền; enum và `label` thuần nằm ở DictationCore.
+extension SettingsPermissionState {
     var icon: String {
         switch self {
         case .granted: "checkmark.circle.fill"
@@ -190,14 +186,6 @@ enum SettingsPermissionState: Equatable {
         case .granted: .green
         case .notDetermined: .orange
         case .denied: .red
-        }
-    }
-
-    var label: String {
-        switch self {
-        case .granted: "Đã cấp"
-        case .notDetermined: "Chưa cấp"
-        case .denied: "Bị từ chối"
         }
     }
 }

@@ -1,6 +1,6 @@
 import Foundation
 
-enum DictationError: Error, LocalizedError, Equatable {
+public enum DictationError: Error, LocalizedError, Equatable {
     case microphonePermissionDenied
     case speechPermissionDenied
     case missingAPIKey(EngineKind)
@@ -11,7 +11,7 @@ enum DictationError: Error, LocalizedError, Equatable {
     case decoding(String)
     case noEngineSucceeded([String])
 
-    var errorDescription: String? {
+    public var errorDescription: String? {
         switch self {
         case .microphonePermissionDenied: "Chưa có quyền micro"
         case .speechPermissionDenied: "Chưa có quyền nhận dạng giọng nói"
@@ -26,7 +26,7 @@ enum DictationError: Error, LocalizedError, Equatable {
     }
 
     /// Lỗi tạm thời thì thử engine kế tiếp; lỗi cấu hình thì báo luôn cho user.
-    var isRetryable: Bool {
+    public var isRetryable: Bool {
         switch self {
         case let .http(status, _):
             // 429 (rate limit), 5xx (server) và 0 (transport) là tạm thời;
@@ -41,7 +41,7 @@ enum DictationError: Error, LocalizedError, Equatable {
 /// Câu hiển thị cho lỗi HTTP. 429/5xx là lỗi tạm thời nên gợi ý thử lại hoặc đổi engine,
 /// và không bao giờ lộ text tiếng Anh của URLSession ra overlay.
 extension DictationError {
-    static func httpDescription(status: Int, message: String) -> String {
+    public static func httpDescription(status: Int, message: String) -> String {
         switch status {
         case 429:
             "Engine đang quá tải (429). Thử lại sau vài giây hoặc đổi engine khác trong Settings."

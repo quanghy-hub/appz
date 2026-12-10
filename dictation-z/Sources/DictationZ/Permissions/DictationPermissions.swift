@@ -3,16 +3,9 @@ import AppzPermissions
 import Foundation
 import Speech
 
-/// Trạng thái quyền Speech Recognition, dùng cho UI.
-enum SpeechAccess: Equatable {
-    case authorized
-    case denied
-    case notDetermined
-}
-
-/// Ánh xạ thuần từ trạng thái hệ thống sang trạng thái hiển thị trong Settings.
-/// Tách khỏi I/O để test được mà không cần phần cứng hay prompt hệ thống.
-enum DictationPermissionMapping {
+/// Phần chạm Speech framework của `DictationPermissionMapping` (core giữ mapping thuần):
+/// đọc trạng thái hiện tại và xin quyền hệ thống đều ở lại app target.
+extension DictationPermissionMapping {
     /// Trạng thái Speech Recognition -> trạng thái trong Settings.
     static func speechAccess(for status: SFSpeechRecognizerAuthorizationStatus) -> SpeechAccess {
         switch status {
@@ -60,29 +53,8 @@ enum DictationPermissionMapping {
         }
     }
 
-    /// Accessibility là quyền nhị phân: chưa cấp thì coi như bị chặn.
-    static func accessibilityState(granted: Bool) -> SettingsPermissionState {
-        granted ? .granted : .denied
-    }
-
-    static func microphoneState(_ access: AudioRecorder.MicrophoneAuthorization) -> SettingsPermissionState {
-        switch access {
-        case .granted: .granted
-        case .denied: .denied
-        case .undetermined: .notDetermined
-        }
-    }
-
-    static func speechState(_ access: SpeechAccess) -> SettingsPermissionState {
-        switch access {
-        case .authorized: .granted
-        case .denied: .denied
-        case .notDetermined: .notDetermined
-        }
-    }
-
     /// Guard resume-once: callback của hệ thống và timer có thể cùng tới (hoặc không bao giờ tới).
-    private final class PermissionWait: @unchecked Sendable {
+    final class PermissionWait: @unchecked Sendable {
         private let lock = NSLock()
         private var continuation: CheckedContinuation<Bool, Never>?
 
