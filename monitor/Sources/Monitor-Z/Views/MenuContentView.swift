@@ -7,7 +7,7 @@ import SwiftUI
 struct MenuContentView: View {
     @EnvironmentObject var settingsVM: SettingsViewModel
     @EnvironmentObject var systemVM: SystemMonitorViewModel
-    @ObservedObject var permissionManager: PermissionManager = .shared
+    @ObservedObject var permissionManager: PermissionManager
 
     /// Measured height of the popup content; the ScrollView is clamped to what fits on screen.
     @State private var contentHeight: CGFloat = .greatestFiniteMagnitude
@@ -25,19 +25,19 @@ struct MenuContentView: View {
 
                 // MARK: - System Monitor
 
-                SectionHeader(title: "Giám sát hệ thống")
+                AppzSectionHeader(title: "Giám sát hệ thống")
 
                 // CPU Row
                 HStack(spacing: 8) {
                     Toggle("CPU", isOn: $settingsVM.showCPUBar)
                         .toggleStyle(.checkbox)
-                        .frame(width: RowMetrics.toggleLabelWidth, alignment: .leading)
+                        .frame(width: AppzRowMetrics.toggleLabelWidth, alignment: .leading)
 
-                    CircularColorWell(
+                    AppzCircularColorWell(
                         color: $settingsVM.cpuBarColor,
                         isDisabled: !settingsVM.showCPUBar
                     )
-                    .frame(width: RowMetrics.colorWellSize, height: RowMetrics.colorWellSize)
+                    .frame(width: AppzRowMetrics.colorWellSize, height: AppzRowMetrics.colorWellSize)
 
                     UsageBarPreview(
                         usage: systemVM.cpuUsage,
@@ -49,13 +49,13 @@ struct MenuContentView: View {
                 HStack(spacing: 8) {
                     Toggle("RAM", isOn: $settingsVM.showRAMBar)
                         .toggleStyle(.checkbox)
-                        .frame(width: RowMetrics.toggleLabelWidth, alignment: .leading)
+                        .frame(width: AppzRowMetrics.toggleLabelWidth, alignment: .leading)
 
-                    CircularColorWell(
+                    AppzCircularColorWell(
                         color: $settingsVM.ramBarColor,
                         isDisabled: !settingsVM.showRAMBar
                     )
-                    .frame(width: RowMetrics.colorWellSize, height: RowMetrics.colorWellSize)
+                    .frame(width: AppzRowMetrics.colorWellSize, height: AppzRowMetrics.colorWellSize)
 
                     UsageBarPreview(
                         usage: systemVM.ramUsage,
@@ -68,13 +68,13 @@ struct MenuContentView: View {
                     HStack(spacing: 8) {
                         Toggle("PIN", isOn: $settingsVM.showBatteryBar)
                             .toggleStyle(.checkbox)
-                            .frame(width: RowMetrics.toggleLabelWidth, alignment: .leading)
+                            .frame(width: AppzRowMetrics.toggleLabelWidth, alignment: .leading)
 
-                        CircularColorWell(
+                        AppzCircularColorWell(
                             color: $settingsVM.batteryBarColor,
                             isDisabled: !settingsVM.showBatteryBar
                         )
-                        .frame(width: RowMetrics.colorWellSize, height: RowMetrics.colorWellSize)
+                        .frame(width: AppzRowMetrics.colorWellSize, height: AppzRowMetrics.colorWellSize)
 
                         UsageBarPreview(
                             usage: systemVM.batteryLevel,
@@ -87,7 +87,7 @@ struct MenuContentView: View {
 
                 Divider()
 
-                AudioMixerSectionView()
+                AudioMixerSectionView(permissionManager: permissionManager)
                 BrowserAudioPermissionNotice(manager: permissionManager)
                 ProcessAudioPermissionNotice(manager: permissionManager)
 
@@ -99,7 +99,7 @@ struct MenuContentView: View {
 
                 // MARK: - Update Interval
 
-                SectionHeader(title: "Chu kỳ cập nhật")
+                AppzSectionHeader(title: "Chu kỳ cập nhật")
 
                 Picker("Chu kỳ cập nhật", selection: $settingsVM.netSpeedUpdateInterval) {
                     ForEach(NetSpeedUpdateInterval.allCases) { interval in
@@ -113,7 +113,7 @@ struct MenuContentView: View {
 
                 // MARK: - Speed Unit
 
-                SectionHeader(title: "Đơn vị tốc độ")
+                AppzSectionHeader(title: "Đơn vị tốc độ")
 
                 Picker("Đơn vị tốc độ", selection: $settingsVM.speedUnit) {
                     ForEach(SpeedUnit.allCases) { unit in
@@ -235,62 +235,5 @@ private struct PopupContentHeightKey: PreferenceKey {
 
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
         value = max(value, nextValue())
-    }
-}
-
-// MARK: - Color well
-
-/// NSColorWell drawn as a small circle: the corner radius follows the current
-/// height, so the swatch stays round at any size instead of turning into a capsule.
-private final class RoundColorWell: NSColorWell {
-    override var intrinsicContentSize: NSSize {
-        NSSize(width: RowMetrics.colorWellSize, height: RowMetrics.colorWellSize)
-    }
-
-    override func layout() {
-        super.layout()
-        layer?.cornerRadius = bounds.height / 2
-    }
-}
-
-private struct CircularColorWell: NSViewRepresentable {
-    @Binding var color: Color
-    var isDisabled: Bool = false
-
-    func makeNSView(context: Context) -> NSColorWell {
-        let colorWell = RoundColorWell()
-        colorWell.colorWellStyle = .minimal
-        colorWell.wantsLayer = true
-        colorWell.layer?.masksToBounds = true
-        colorWell.layer?.borderWidth = 1
-        colorWell.layer?.borderColor = NSColor.separatorColor.cgColor
-        colorWell.setContentHuggingPriority(.required, for: .horizontal)
-        colorWell.setContentCompressionResistancePriority(.required, for: .horizontal)
-        colorWell.color = NSColor(color)
-        colorWell.target = context.coordinator
-        colorWell.action = #selector(Coordinator.colorChanged(_:))
-        return colorWell
-    }
-
-    func updateNSView(_ nsView: NSColorWell, context _: Context) {
-        nsView.color = NSColor(color)
-        nsView.isEnabled = !isDisabled
-        nsView.alphaValue = isDisabled ? 0.35 : 1.0
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(self)
-    }
-
-    class Coordinator: NSObject {
-        var parent: CircularColorWell
-
-        init(_ parent: CircularColorWell) {
-            self.parent = parent
-        }
-
-        @MainActor @objc func colorChanged(_ sender: NSColorWell) {
-            parent.color = Color(nsColor: sender.color)
-        }
     }
 }

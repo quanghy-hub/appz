@@ -1,12 +1,7 @@
-import AppKit
-import ApplicationServices
 import AppzFoundation
 import AppzPermissions
 import Combine
-import CoreGraphics
 import Foundation
-import OSLog
-import SwiftUI
 
 // MARK: - PermissionManager
 
@@ -77,19 +72,8 @@ final class PermissionManager: ObservableObject {
             uniqueKeysWithValues: MonitorPermission.allCases.map { ($0, MonitorPermissionStatus.unknown) }
         )
 
-        let appIdentity = AppIdentity(
-            name: "Monitor-Z",
-            subtitle: "Monitor-Z dùng Trợ năng cho phím media, Apple Events cho tab trình duyệt và Ghi âm thanh hệ thống cho bộ trộn âm lượng từng ứng dụng.",
-            iconSystemName: "gauge.with.dots.needle.bottom.50percent",
-            gradientColors: [Color.cyan.opacity(0.8), Color.blue.opacity(0.9)]
-        )
-        let opener = settingsOpener
-        coordinator = PermissionCoordinator(
-            appIdentity: appIdentity,
-            items: [Self.accessibilityItem, Self.automationItem, Self.audioCaptureItem],
-            checker: CoordinatorPermissionCheckerAdapter(checker: checker),
-            openSystemSettings: { url in opener.open(url) }
-        )
+        // The SwiftUI `Color` gradient for AppIdentity lives in the UI-layer factory (Views/).
+        coordinator = Self.makeCoordinator(checker: checker, settingsOpener: settingsOpener)
         // The new manager owns monitoring; stop the coordinator's launch loop to avoid duplicate polling.
         coordinator.stopMonitoring()
         coordinator.onPermissionsChanged = { [weak self] in
@@ -209,32 +193,5 @@ final class PermissionManager: ObservableObject {
         monitoringTask = nil
         monitoringInterval = nil
         isMonitoring = false
-    }
-}
-
-/// Bridges the new status model into AppzPermissions' boolean coordinator so the legacy window stays accurate.
-private struct CoordinatorPermissionCheckerAdapter: PermissionChecking {
-    let checker: any MonitorPermissionChecking
-
-    func isGranted(for type: MacPermissionType) -> Bool {
-        permission(for: type).map { checker.preflight($0).isGranted } ?? false
-    }
-
-    func request(for type: MacPermissionType) {
-        guard let permission = permission(for: type) else { return }
-        _ = checker.request(permission)
-    }
-
-    private func permission(for type: MacPermissionType) -> MonitorPermission? {
-        switch type {
-        case .accessibility:
-            .accessibility
-        case .automation:
-            .appleEvents
-        case .screenCapture:
-            .audioCapture
-        case .inputMonitoring:
-            nil
-        }
     }
 }

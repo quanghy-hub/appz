@@ -210,7 +210,7 @@ struct MusicReplacementTests {
     }
 
     @Test("Parse http URL without host returns nil or throws")
-    func parseHTTPWithoutHost() throws {
+    func parseHTTPWithoutHost() {
         // A bare "http://" has no host so it falls through to the absolute-path branch,
         // which also fails because it doesn't start with "/".
         #expect(throws: MusicReplacement.ValidationError.unsupportedValue) {

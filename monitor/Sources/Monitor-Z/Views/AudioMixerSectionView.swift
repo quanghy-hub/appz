@@ -1,3 +1,4 @@
+import AppzUI
 import SwiftUI
 
 // MARK: - Volume formatting (internal so tests can reach it)
@@ -11,12 +12,12 @@ func mixerVolumePercent(_ volume: Double) -> Int {
 
 struct AudioMixerSectionView: View {
     @EnvironmentObject var audioMixerVM: AudioMixerViewModel
-    @ObservedObject var permissionManager: PermissionManager = .shared
+    @ObservedObject var permissionManager: PermissionManager
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 8) {
-                SectionHeader(title: "Bộ trộn âm lượng")
+                AppzSectionHeader(title: "Bộ trộn âm lượng")
 
                 if audioMixerVM.audioMixerItems.count > Self.maxVisibleRows {
                     Text("\(audioMixerVM.audioMixerItems.count) ứng dụng")
@@ -38,7 +39,7 @@ struct AudioMixerSectionView: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.caption.weight(.semibold))
-                        .frame(width: RowMetrics.hitTarget, height: RowMetrics.hitTarget)
+                        .frame(width: AppzRowMetrics.hitTarget, height: AppzRowMetrics.hitTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -99,11 +100,11 @@ struct AudioMixerSectionView: View {
     /// Quá `maxVisibleRows` app thì cuộn trong khung cố định để popup không dài quá màn hình.
     @ViewBuilder
     private var mixerRows: some View {
-        let rows = VStack(spacing: RowMetrics.rowSpacing) {
+        let rows = VStack(spacing: AppzRowMetrics.rowSpacing) {
             ForEach(audioMixerVM.audioMixerItems) { item in
                 // Rows address their item by id so the volume track always reads the observed collection
                 // (passing the struct snapshot meant slider moves never re-rendered the row).
-                AudioMixerRow(itemID: item.id)
+                AudioMixerRow(itemID: item.id, permissionManager: permissionManager)
             }
         }
         if audioMixerVM.audioMixerItems.count > Self.maxVisibleRows {
@@ -117,14 +118,14 @@ struct AudioMixerSectionView: View {
     }
 
     private static let maxVisibleRows = 5
-    private static let scrollHeight = CGFloat(maxVisibleRows) * (RowMetrics.rowHeight + RowMetrics.rowSpacing)
-        - RowMetrics.rowSpacing
+    private static let scrollHeight = CGFloat(maxVisibleRows) * (AppzRowMetrics.rowHeight + AppzRowMetrics.rowSpacing)
+        - AppzRowMetrics.rowSpacing
 }
 
 private struct AudioMixerRow: View {
     @EnvironmentObject var audioMixerVM: AudioMixerViewModel
-    @ObservedObject var permissionManager: PermissionManager = .shared
     let itemID: AudioMixerItem.ID
+    @ObservedObject var permissionManager: PermissionManager
 
     /// Last non-zero volume so the speaker button can restore it after a mute.
     @State private var preMuteVolume: Double?
@@ -151,7 +152,7 @@ private struct AudioMixerRow: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                    .frame(width: RowMetrics.mixerTitleWidth, alignment: .leading)
+                    .frame(width: AppzRowMetrics.mixerTitleWidth, alignment: .leading)
                     .help(item.displayTitle)
 
                 VolumeTrack(
@@ -175,7 +176,7 @@ private struct AudioMixerRow: View {
                     Image(systemName: "arrow.counterclockwise")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Color.secondary.opacity(item.isDefaultVolume ? 0.35 : 1))
-                        .frame(width: RowMetrics.hitTarget, height: RowMetrics.hitTarget)
+                        .frame(width: AppzRowMetrics.hitTarget, height: AppzRowMetrics.hitTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -189,7 +190,7 @@ private struct AudioMixerRow: View {
                     Image(systemName: isMuted(item) ? "speaker.slash.fill" : "speaker.wave.2.fill")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .frame(width: RowMetrics.hitTarget, height: RowMetrics.hitTarget)
+                        .frame(width: AppzRowMetrics.hitTarget, height: AppzRowMetrics.hitTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -197,7 +198,7 @@ private struct AudioMixerRow: View {
                 .help(isMuted(item) ? "Bật tiếng" : "Tắt tiếng")
                 .accessibilityLabel(isMuted(item) ? "Bật tiếng \(item.displayTitle)" : "Tắt tiếng \(item.displayTitle)")
             }
-            .frame(minHeight: RowMetrics.rowHeight)
+            .frame(minHeight: AppzRowMetrics.rowHeight)
             .opacity(canAdjust ? 1 : 0.55)
             .allowsHitTesting(canAdjust)
 
@@ -208,7 +209,7 @@ private struct AudioMixerRow: View {
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .padding(.leading, RowMetrics.appIconSize + 8)
+                .padding(.leading, AppzRowMetrics.appIconSize + 8)
                 .allowsHitTesting(false)
             }
         }
@@ -262,7 +263,7 @@ private struct VolumeTrack: View {
             .controlSize(.small)
             .accessibilityLabel(label)
             .accessibilityValue("\(mixerVolumePercent(normalizedValue)) phần trăm")
-            .frame(minHeight: RowMetrics.hitTarget)
+            .frame(minHeight: AppzRowMetrics.hitTarget)
     }
 
     private var normalizedValue: Double {
@@ -294,7 +295,7 @@ private struct AudioMixerAppIcon: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(width: RowMetrics.appIconSize, height: RowMetrics.appIconSize)
+        .frame(width: AppzRowMetrics.appIconSize, height: AppzRowMetrics.appIconSize)
         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .task(id: cacheKey) {
             // Resolve the icon outside the render pass: no NSWorkspace / NSRunningApplication call in `body`.

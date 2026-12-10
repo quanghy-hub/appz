@@ -28,14 +28,18 @@ final class MusicBlockerViewModel: ObservableObject {
     @Published var hasError = false
 
     let musicBlockerService: MusicBlockerService
-    /// Seam for the accessibility-granted hook; defaults to wiring PermissionManager.shared.
+    /// Injected by the composition root; nil only on the legacy/test path that supplies a hook (or uses `.shared`).
+    private let permissionManager: PermissionManager?
+    /// Seam for the accessibility-granted hook; defaults to wiring the injected manager (or `.shared` when none).
     private let accessibilityGrantedHook: ((@escaping () -> Void) -> Void)?
 
     init(
         musicBlockerService: MusicBlockerService,
+        permissionManager: PermissionManager? = nil,
         accessibilityGrantedHook: ((@escaping () -> Void) -> Void)? = nil
     ) {
         self.musicBlockerService = musicBlockerService
+        self.permissionManager = permissionManager
         self.accessibilityGrantedHook = accessibilityGrantedHook
 
         // Wire callbacks synchronously so no event is missed between init and first Task execution.
@@ -50,14 +54,18 @@ final class MusicBlockerViewModel: ObservableObject {
             replacementValue: replacement
         )
 
-        let hook = accessibilityGrantedHook ?? { callback in
-            PermissionManager.shared.onAccessibilityGranted = callback
-        }
-        hook { [weak self] in
+        let callback: () -> Void = { [weak self] in
             guard let self else { return }
             if isEnabled {
                 self.musicBlockerService.setEnabled(true)
             }
+        }
+        if let permissionManager {
+            permissionManager.onAccessibilityGranted = callback
+        } else if let accessibilityGrantedHook {
+            accessibilityGrantedHook(callback)
+        } else {
+            PermissionManager.shared.onAccessibilityGranted = callback
         }
     }
 
@@ -83,7 +91,9 @@ final class MusicBlockerViewModel: ObservableObject {
 
     func cleanup() {
         // Clear the accessibility-granted callback this VM registered.
-        if accessibilityGrantedHook == nil {
+        if let permissionManager {
+            permissionManager.onAccessibilityGranted = nil
+        } else if accessibilityGrantedHook == nil {
             PermissionManager.shared.onAccessibilityGranted = nil
         }
         // Stop the underlying service (observers, monitors, pending state).

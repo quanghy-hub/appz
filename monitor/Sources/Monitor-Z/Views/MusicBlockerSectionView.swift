@@ -1,3 +1,4 @@
+import AppzUI
 import SwiftUI
 
 struct MusicBlockerSectionView: View {
@@ -8,7 +9,7 @@ struct MusicBlockerSectionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(title: "Chặn nhạc")
+            AppzSectionHeader(title: "Chặn nhạc")
 
             HStack(spacing: 8) {
                 Toggle("Chặn Apple Music / iTunes", isOn: enabledBinding)
@@ -108,7 +109,7 @@ private struct MusicReplacementEditor: View {
                 .foregroundStyle(.secondary)
             TextField("/Applications/Spotify.app hoặc https://...", text: $value)
                 .textFieldStyle(.roundedBorder)
-                .frame(width: 360)
+                .frame(width: AppzPanelMetrics.compactDialogWidth)
 
             if let validationMessage {
                 Text(validationMessage)
@@ -127,7 +128,7 @@ private struct MusicReplacementEditor: View {
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(20)
+        .padding(AppzPanelMetrics.sheetContentPadding)
     }
 
     private func save() {

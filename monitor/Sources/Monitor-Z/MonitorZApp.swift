@@ -10,6 +10,7 @@ struct MonitorZApp: App {
     @StateObject private var audioMixerVM: AudioMixerViewModel
     @StateObject private var musicBlockerVM: MusicBlockerViewModel
     @StateObject private var iconVM: MenuBarIconViewModel
+    @StateObject private var permissionManager: PermissionManager
 
     init() {
         Self.enforceSingleInstance()
@@ -21,6 +22,7 @@ struct MonitorZApp: App {
         _audioMixerVM = StateObject(wrappedValue: container.audioMixerVM)
         _musicBlockerVM = StateObject(wrappedValue: container.musicBlockerVM)
         _iconVM = StateObject(wrappedValue: container.iconVM)
+        _permissionManager = StateObject(wrappedValue: container.permissionManager)
 
         // Start polling after all VMs are initialized
         container.systemVM.startPolling(
@@ -37,6 +39,7 @@ struct MonitorZApp: App {
         let systemStatsMonitor = SystemStatsMonitor()
         let netTrafficStat = NetTrafficStatReceiver()
         let processVolumeEngine = ProcessVolumeEngine.shared
+        let permissionManager = PermissionManager()
         let audioSessionCatalog = AudioSessionCatalog(processVolumeEngine: processVolumeEngine)
 
         let settings = SettingsViewModel(autoLaunchManager: autoLaunchManager)
@@ -46,7 +49,10 @@ struct MonitorZApp: App {
             networkInterfaceManager: networkInterfaceManager
         )
         let audioMixer = AudioMixerViewModel(audioSessionCatalog: audioSessionCatalog)
-        let musicBlocker = MusicBlockerViewModel(musicBlockerService: musicBlockerService)
+        let musicBlocker = MusicBlockerViewModel(
+            musicBlockerService: musicBlockerService,
+            permissionManager: permissionManager
+        )
         let icon = MenuBarIconViewModel(systemVM: system, settingsVM: settings)
 
         return Container(
@@ -54,7 +60,8 @@ struct MonitorZApp: App {
             systemVM: system,
             audioMixerVM: audioMixer,
             musicBlockerVM: musicBlocker,
-            iconVM: icon
+            iconVM: icon,
+            permissionManager: permissionManager
         )
     }
 
@@ -70,11 +77,12 @@ struct MonitorZApp: App {
         let audioMixerVM: AudioMixerViewModel
         let musicBlockerVM: MusicBlockerViewModel
         let iconVM: MenuBarIconViewModel
+        let permissionManager: PermissionManager
     }
 
     var body: some Scene {
         MenuBarExtra {
-            MenuContentView()
+            MenuContentView(permissionManager: permissionManager)
                 .environmentObject(settingsVM)
                 .environmentObject(systemVM)
                 .environmentObject(audioMixerVM)
