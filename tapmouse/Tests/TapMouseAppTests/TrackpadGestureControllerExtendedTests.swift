@@ -284,7 +284,7 @@ final class TrackpadGestureControllerExtendedTests: XCTestCase {
         let runner = SpyRunner()
         let gesture = TrackpadGestureID(fingerCount: .three, kind: .swipeLeft)
         var settings = TrackpadSettings(runtimeEnabled: true)
-        settings.captureMode = .publicListener
+        settings.captureMode = .privateRawTouch
         settings.upsertMapping(gesture: gesture, enabled: true, action: .catalogAction(actionId: "mission_control"))
 
         let controller = TrackpadGestureController(settings: settings, actionRunner: runner)
@@ -295,9 +295,9 @@ final class TrackpadGestureControllerExtendedTests: XCTestCase {
     func testRuntimeStatusText_publicListener() {
         let runner = SpyRunner()
         var settings = TrackpadSettings(runtimeEnabled: true)
-        settings.captureMode = .publicListener
+        settings.captureMode = .privateRawTouch
         let controller = TrackpadGestureController(settings: settings, actionRunner: runner)
-        XCTAssertEqual(controller.runtimeStatusText(), "Public listener: system swipe events only")
+        XCTAssertEqual(controller.runtimeStatusText(), "Private raw touch: stopped")
     }
 
     // MARK: - hasDoubleTapMapping
@@ -333,9 +333,9 @@ final class TrackpadGestureControllerExtendedTests: XCTestCase {
         var settings = TrackpadSettings(runtimeEnabled: true, captureMode: .privateRawTouch)
         let controller = TrackpadGestureController(settings: settings, actionRunner: runner)
 
-        settings.captureMode = .publicListener
+        settings.captureMode = .privateRawTouch
         controller.updateSettings(settings)
-        XCTAssertEqual(controller.runtimeStatusText(), "Public listener: system swipe events only")
+        XCTAssertEqual(controller.runtimeStatusText(), "Private raw touch: stopped")
 
         settings.runtimeEnabled = false
         controller.updateSettings(settings)

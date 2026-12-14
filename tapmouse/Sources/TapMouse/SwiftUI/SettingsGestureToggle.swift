@@ -23,7 +23,7 @@ func applyGestureToggle(
 
     if shouldEnable, !canRun {
         viewModel.objectWillChange.send()
-        viewModel.showInlineError("\(gesture.displayName) đã được lưu trong hồ sơ, nhưng chế độ bắt đã chọn chưa thể chạy nó.")
+        viewModel.presentInlineError("\(gesture.displayName) đã được lưu trong hồ sơ, nhưng chế độ bắt đã chọn chưa thể chạy nó.")
         return
     }
 
@@ -47,4 +47,48 @@ func applyGestureToggle(
             action: action
         )
     }
+}
+
+/// #22: single trackpad/edge gesture row (was duplicated in SettingsTrackpadView + SettingsEdgeView).
+@MainActor
+@ViewBuilder
+func trackpadGestureRow(
+    viewModel: SettingsViewModel,
+    definition: TrackpadGestureDefinition,
+    recordErrorWhenCannotRun: Bool = false
+) -> some View {
+    let gesture = definition.gesture
+    let mapping = viewModel.config.trackpad.mapping(for: gesture) ?? TrackpadGestureMapping(gesture: gesture)
+    let canRun = viewModel.gestureCanRunInSelectedMode(gesture)
+
+    TrackpadGestureRowView(
+        definition: definition,
+        mapping: mapping,
+        canRun: canRun,
+        toggleAction: { shouldEnable in
+            applyGestureToggle(gesture: gesture, shouldEnable: shouldEnable, canRun: canRun, viewModel: viewModel)
+        },
+        recordAction: {
+            viewModel.showActionPicker { action in
+                guard let action, action.isExecutable else { return }
+                viewModel.mutateConfig {
+                    $0.trackpad.upsertMapping(gesture: gesture, enabled: canRun, action: action)
+                }
+                if recordErrorWhenCannotRun, !canRun {
+                    viewModel.presentInlineError(
+                        "\(gesture.displayName) đã hiển thị hành động đã chọn, nhưng vẫn bị tắt vì chế độ bắt đã chọn chưa thể chạy nó."
+                    )
+                }
+            }
+        },
+        clearAction: {
+            viewModel.mutateConfig { config in
+                if gesture.nativeDefault == nil {
+                    config.trackpad.clearAction(for: gesture)
+                } else {
+                    config.trackpad.resetToSystemDefault(for: gesture)
+                }
+            }
+        }
+    )
 }

@@ -276,19 +276,18 @@ struct SystemStatsMonitorTests {
         #expect(noBattery.hasBattery == false)
         #expect(noBattery.level == 0.0)
         #expect(noBattery.isCharging == false)
-        #expect(noBattery.isPluggedIn == false)
     }
 
     @Test("BatteryInfo default init has hasBattery=true for existing call sites")
     func batteryDefaultInitCompatibility() {
-        let info = BatteryInfo(level: 0.8, isCharging: true, isPluggedIn: true)
+        let info = BatteryInfo(level: 0.8, isCharging: true)
         #expect(info.hasBattery == true)
         #expect(info.level == 0.8)
     }
 
     @Test("BatteryInfo explicit hasBattery=false works")
     func batteryExplicitHasBatteryFalse() {
-        let info = BatteryInfo(level: 0.5, isCharging: false, isPluggedIn: false, hasBattery: false)
+        let info = BatteryInfo(level: 0.5, isCharging: false, hasBattery: false)
         #expect(info.hasBattery == false)
     }
 

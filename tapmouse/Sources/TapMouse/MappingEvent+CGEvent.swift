@@ -33,6 +33,37 @@ struct PressEvent {
     }
 }
 
+/// #20: single preparation for a native click replay (I2/I8), shared by
+/// `EventTapInputNormalizer.postNativeClickTransaction` and
+/// `ButtonClickActionRecognizer.postNativeClick`. Tags both events, forces UP type
+/// via `PressLedger.releaseEventType`, unifies location/timestamp per `plan`.
+/// Returns nil when a required copy fails. Caller posts DOWN now and schedules UP.
+func prepareNativeClick(down: CGEvent, up upArg: CGEvent, plan: PressGestureExclusion.NativeClickReplayPlan) -> (down: CGEvent, up: CGEvent)? {
+    let up: CGEvent
+    if upArg === down {
+        guard let copied = down.copy() else { return nil }
+        up = copied
+    } else {
+        up = upArg
+    }
+    down.setIntegerValueField(.eventSourceUserData, value: TapMouseConstants.eventSourceTag)
+    up.setIntegerValueField(.eventSourceUserData, value: TapMouseConstants.eventSourceTag)
+    if let press = PressEvent(type: down.type, event: down) {
+        up.type = PressLedger.releaseEventType(for: press.button)
+        if press.button == .middle || press.button == .button3 || press.button == .button4 {
+            up.setIntegerValueField(.mouseEventButtonNumber, value: down.getIntegerValueField(.mouseEventButtonNumber))
+        }
+    }
+    let upLocation = up.location
+    down.location = upLocation
+    up.location = upLocation
+    let downTime = down.timestamp
+    if up.timestamp <= downTime {
+        up.timestamp = downTime + plan.timestampOffset
+    }
+    return (down, up)
+}
+
 extension MappingEvent {
     init?(cgEventType type: CGEventType, event: CGEvent) {
         switch type {

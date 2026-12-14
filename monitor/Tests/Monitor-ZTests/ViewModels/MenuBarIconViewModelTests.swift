@@ -10,7 +10,7 @@ import Testing
 private func makeSystemVM(
     cpu: Double = 0.0,
     ram: Double = 0.0,
-    batteryInfo: BatteryInfo = BatteryInfo(level: 1.0, isCharging: false, isPluggedIn: false)
+    batteryInfo: BatteryInfo = BatteryInfo(level: 1.0, isCharging: false)
 ) -> SystemMonitorViewModel {
     SystemMonitorViewModel(
         systemStatsMonitor: FakeSystemStatsMonitor(cpuUsage: cpu, ramUsage: ram, batteryInfo: batteryInfo),
@@ -125,7 +125,6 @@ extension DefaultsBackedSuites {
                 await MainActor.run { counter.count > countBefore }
             }
             #expect(updated, "Generator should be called again when menuText changes")
-            vm.cleanup()
         }
 
         // MARK: - I1b: icon regenerated when cpuUsage changes
@@ -153,7 +152,6 @@ extension DefaultsBackedSuites {
                 await MainActor.run { counter.count > countBefore }
             }
             #expect(updated, "Generator should be called again when cpuUsage changes")
-            vm.cleanup()
         }
 
         // MARK: - I1b: icon regenerated when ramUsage changes
@@ -181,7 +179,6 @@ extension DefaultsBackedSuites {
                 await MainActor.run { counter.count > countBefore }
             }
             #expect(updated, "Generator should be called again when ramUsage changes")
-            vm.cleanup()
         }
 
         // MARK: - I1b: icon regenerated when batteryLevel changes
@@ -209,7 +206,6 @@ extension DefaultsBackedSuites {
                 await MainActor.run { counter.count > countBefore }
             }
             #expect(updated, "Generator should be called again when batteryLevel changes")
-            vm.cleanup()
         }
 
         // MARK: - I1b: icon regenerated when batteryIsCharging changes
@@ -237,7 +233,6 @@ extension DefaultsBackedSuites {
                 await MainActor.run { counter.count > countBefore }
             }
             #expect(updated, "Generator should be called again when batteryIsCharging changes")
-            vm.cleanup()
         }
 
         // MARK: - I1b: icon regenerated when settings change
@@ -265,7 +260,6 @@ extension DefaultsBackedSuites {
                 await MainActor.run { counter.count > countBefore }
             }
             #expect(updated, "Generator should be called when a settings property changes")
-            vm.cleanup()
             cleanupDefaults()
         }
 
@@ -278,6 +272,7 @@ extension DefaultsBackedSuites {
 
             let counter = GeneratorCallCounter()
             let systemVM = makeSystemVM(cpu: 0.5)
+            systemVM.cpuUsage = 0.5 // publish 0.5 before init so the identical-value set below changes nothing
             let settingsVM = makeSettingsVM()
 
             let vm = MenuBarIconViewModel(
@@ -296,7 +291,6 @@ extension DefaultsBackedSuites {
                 await MainActor.run { counter.count == countAfterInit }
             }
             #expect(didNotIncrease, "Generator must not be called when signature has not changed")
-            vm.cleanup()
         }
 
         // MARK: - E1 / I1b: battery bar not requested when batteryHasBattery == false
@@ -324,7 +318,6 @@ extension DefaultsBackedSuites {
 
             #expect(capturedShowBattery == false,
                     "showBattery should be false when batteryHasBattery is false even if the setting is true")
-            vm.cleanup()
         }
 
         // MARK: - I1b: rapid consecutive changes coalesce into one refresh
@@ -363,13 +356,12 @@ extension DefaultsBackedSuites {
                 await MainActor.run { counter.count - countAfterInit <= 2 }
             }
             #expect(stableCount, "Rapid changes should coalesce; got \(counter.count - countAfterInit) extra calls")
-            vm.cleanup()
         }
 
-        // MARK: - I1b: cleanup cancels pending work
+        // MARK: - I1b: releasing the VM cancels pending work (cleanup() removed; deinit owns teardown)
 
-        @Test("cleanup cancels pending refresh task")
-        func cleanupCancelsPendingTask() async {
+        @Test("Releasing the view model cancels its pending refresh")
+        func deinitCancelsPendingTask() async {
             cleanupDefaults()
             defer { cleanupDefaults() }
 
@@ -377,23 +369,22 @@ extension DefaultsBackedSuites {
             let systemVM = makeSystemVM()
             let settingsVM = makeSettingsVM()
 
-            let vm = MenuBarIconViewModel(
+            var vm: MenuBarIconViewModel? = MenuBarIconViewModel(
                 systemVM: systemVM,
                 settingsVM: settingsVM,
                 debounceNanoseconds: 500_000_000, // 500ms
                 iconGenerator: makeTrackingGenerator(counter: counter)
             )
+            _ = vm
 
             let countAfterInit = counter.count
-
             systemVM.cpuUsage = 0.9
-            vm.cleanup()
+            vm = nil // deinit cancels the debounced pipeline's pending task
 
-            // J2g: use deterministic wait with short timeout; generator must NOT be called
             let stayed = await TestHelpers.eventually(timeout: 0.3) {
                 await MainActor.run { counter.count == countAfterInit }
             }
-            #expect(stayed, "cleanup should cancel the pending task; generator must not be called after cleanup")
+            #expect(stayed, "Releasing the VM should cancel pending refresh; generator must not be called after")
         }
 
         // MARK: - batteryHasBattery change triggers refresh
@@ -404,7 +395,7 @@ extension DefaultsBackedSuites {
             defer { cleanupDefaults() }
 
             let counter = GeneratorCallCounter()
-            let systemVM = makeSystemVM(batteryInfo: BatteryInfo(level: 0.8, isCharging: false, isPluggedIn: false))
+            let systemVM = makeSystemVM(batteryInfo: BatteryInfo(level: 0.8, isCharging: false))
             let settingsVM = makeSettingsVM()
 
             let vm = MenuBarIconViewModel(
@@ -421,7 +412,6 @@ extension DefaultsBackedSuites {
                 await MainActor.run { counter.count > countBefore }
             }
             #expect(updated, "Generator should be called when batteryHasBattery changes")
-            vm.cleanup()
         }
     }
 }

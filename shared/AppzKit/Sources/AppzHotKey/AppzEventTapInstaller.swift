@@ -73,7 +73,7 @@ struct SystemEventTapInstaller: AppzEventTapInstaller {
     }
 
     func addLocalMonitor(handler: @escaping @Sendable (NSEvent) -> Bool) -> Any? {
-        NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { event in
+        NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { event in
             handler(event) ? nil : event
         }
     }

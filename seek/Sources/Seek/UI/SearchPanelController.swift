@@ -5,8 +5,6 @@ import SwiftUI
 
 @MainActor
 final class SearchPanelController {
-    private static let maxWidth: CGFloat = PanelGeometry.maxPanelWidth
-
     private let viewModel: SearchViewModel
     private let panel = SearchPanel()
     private let hostingView: NSHostingView<SearchView>
@@ -33,10 +31,12 @@ final class SearchPanelController {
         viewModel.onLaunched = { [weak self] in self?.hide() }
         viewModel.$results
             .combineLatest(viewModel.$folderResults)
-            .sink { [weak self] results, folders in
-                guard let self else { return }
-                updateHeight(count: self.viewModel.isFolderMode ? folders.count : results.count)
-            }
+            .sink { [weak self] _, _ in self?.updateHeight() }
+            .store(in: &cancellables)
+        // Scan-state / status changes do not publish through $results, but they do
+        // change whether the status row (and therefore the panel height) is needed.
+        viewModel.objectWillChange
+            .sink { [weak self] _ in self?.updateHeight() }
             .store(in: &cancellables)
     }
 
@@ -51,15 +51,16 @@ final class SearchPanelController {
     func show() {
         isDismissing = false
         viewModel.reset()
-        // A panel opened after a pause must see apps installed in the meantime.
+        // Drop the scan cooldown so apps installed/removed while the panel was hidden
+        // are picked up on this opening instead of up to `minRefreshInterval` later.
         viewModel.invalidateAppRefreshCooldown()
         viewModel.refreshIndex()
 
         let visible = PanelFrameClamping.visibleFrame(near: NSEvent.mouseLocation)
-        panelWidth = min(Self.maxWidth, visible.width - 40)
-        topY = visible.maxY - visible.height * 0.22
-        let count = viewModel.isFolderMode ? viewModel.folderResults.count : viewModel.results.count
-        let height = PanelGeometry.bodyPanelHeight(resultCount: count)
+        panelWidth = min(PanelGeometry.maxPanelWidth, visible.width - PanelGeometry.screenHorizontalMargin)
+        topY = visible.maxY - visible.height * PanelGeometry.topAnchorFraction
+        let height = PanelGeometry.bodyPanelHeight(resultCount: visibleResultCount, hasStatus: hasStatusText)
+        lastHeightInputs = (count: visibleResultCount, hasStatus: hasStatusText)
         panel.setFrame(
             NSRect(
                 x: visible.midX - panelWidth / 2,
@@ -121,9 +122,27 @@ final class SearchPanelController {
         }
     }
 
-    private func updateHeight(count: Int) {
+    private var visibleResultCount: Int {
+        viewModel.isFolderMode ? viewModel.folderResults.count : viewModel.results.count
+    }
+
+    /// Same source as the status row itself (`SearchViewModel.statusText`).
+    private var hasStatusText: Bool {
+        viewModel.statusText != nil
+    }
+
+    /// Last (count, hasStatus) pair the panel was sized for; arrow-key moves and other
+    /// `objectWillChange` noise must not re-frame the panel.
+    private var lastHeightInputs: (count: Int, hasStatus: Bool)?
+
+    private func updateHeight() {
         guard panel.isVisible else { return }
-        let height = PanelGeometry.bodyPanelHeight(resultCount: count)
+        let inputs = (count: visibleResultCount, hasStatus: hasStatusText)
+        if let last = lastHeightInputs, last.count == inputs.count, last.hasStatus == inputs.hasStatus {
+            return
+        }
+        lastHeightInputs = inputs
+        let height = PanelGeometry.bodyPanelHeight(resultCount: inputs.count, hasStatus: inputs.hasStatus)
         panel.setFrame(
             NSRect(
                 x: panel.frame.minX,

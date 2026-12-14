@@ -10,7 +10,7 @@ actor MockAudioCatalog: AudioSessionProviding {
         self.items = items
     }
 
-    func loadItems() async -> [AudioMixerItem] {
+    func loadItems(includeBrowserTabs _: Bool) async -> [AudioMixerItem] {
         items
     }
 
@@ -58,8 +58,6 @@ struct AudioMixerViewModelTests {
                 processID: 1,
                 bundleIdentifier: "com.test",
                 title: "Test",
-                subtitle: "sub",
-                isAudible: true,
                 canSetVolume: true,
                 volume: 1,
                 maxVolume: 2,
@@ -93,8 +91,6 @@ struct AudioMixerViewModelTests {
                 processID: 1,
                 bundleIdentifier: "com.test",
                 title: "T",
-                subtitle: "s",
-                isAudible: true,
                 canSetVolume: true,
                 volume: 1,
                 maxVolume: 2,
@@ -121,8 +117,6 @@ struct AudioMixerViewModelTests {
                 processID: 1,
                 bundleIdentifier: "com.test",
                 title: "T",
-                subtitle: "s",
-                isAudible: true,
                 canSetVolume: true,
                 volume: 1,
                 maxVolume: 2,
@@ -145,23 +139,12 @@ struct AudioMixerViewModelTests {
         #expect(await catalog.lastVolume == 0.2)
     }
 
-    @Test("Cleanup calls stop exactly once")
-    func cleanupCallsStop() async {
+    @Test("Deinit calls stop exactly once (cleanup() removed; deinit owns teardown)")
+    func deinitCallsStop() async {
         let catalog = MockAudioCatalog()
-        let vm = AudioMixerViewModel(audioSessionCatalog: catalog)
-        vm.cleanup()
+        var vm: AudioMixerViewModel? = AudioMixerViewModel(audioSessionCatalog: catalog)
+        vm = nil
         let stopped = await TestHelpers.eventually { await catalog.getStopCallCount() == 1 }
-        #expect(stopped)
-        #expect(await catalog.getStopCallCount() == 1)
-    }
-
-    @Test("Cleanup is idempotent: stop called only once even if cleanup called twice")
-    func cleanupIdempotent() async {
-        let catalog = MockAudioCatalog()
-        let vm = AudioMixerViewModel(audioSessionCatalog: catalog)
-        vm.cleanup()
-        vm.cleanup()
-        let stopped = await TestHelpers.eventually { await catalog.getStopCallCount() >= 1 }
         #expect(stopped)
         #expect(await catalog.getStopCallCount() == 1)
     }

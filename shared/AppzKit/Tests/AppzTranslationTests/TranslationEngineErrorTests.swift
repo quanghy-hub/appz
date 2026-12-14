@@ -1,4 +1,5 @@
 import AppzTranslation
+import AppzKitTestSupport
 import Foundation
 import XCTest
 
@@ -10,9 +11,26 @@ final class TranslationEngineErrorTests: XCTestCase {
             TranslationEngineError.makeHTTPFailure(status: 401, engine: "Google Translate", domain: "GoogleTranslator").kind,
             .authentication
         )
+        // Keyless engines (Google/MyMemory) have no credentials: 403 is a quota/
+        // rate-limit problem, not an authentication failure.
         XCTAssertEqual(
             TranslationEngineError.makeHTTPFailure(status: 403, engine: "Google Translate", domain: "GoogleTranslator").kind,
+            .rateLimited
+        )
+        XCTAssertEqual(
+            TranslationEngineError.makeHTTPFailure(status: 403, engine: "Youdao Translate", domain: "YoudaoTranslator").kind,
             .authentication
+        )
+        XCTAssertEqual(
+            TranslationEngineError.makeHTTPFailure(status: 408, engine: "Google Translate", domain: "GoogleTranslator").kind,
+            .network
+        )
+        XCTAssertEqual(
+            TranslationEngineError.makeHTTPFailure(status: 414, engine: "Google Translate", domain: "GoogleTranslator").kind,
+            .textTooLong
+        )
+        XCTAssertFalse(
+            TranslationEngineError.makeHTTPFailure(status: 414, engine: "Google Translate", domain: "GoogleTranslator").isRetryable
         )
         XCTAssertEqual(
             TranslationEngineError.makeHTTPFailure(status: 429, engine: "Google Translate", domain: "GoogleTranslator").kind,
@@ -179,21 +197,4 @@ extension TranslationEngineError {
         TranslationErrorKind.allCases
     }
 
-    /// Builds a representative error for a kind so policies can be tested exhaustively.
-    static func make(kind: TranslationErrorKind) -> TranslationEngineError {
-        let details = TranslationFailureDetails(
-            engine: "Test Engine",
-            domain: "TestEngine",
-            code: 0
-        )
-        switch kind {
-        case .network: return .network(details)
-        case .authentication: return .authentication(details)
-        case .unsupportedLanguage: return .unsupportedLanguage(details)
-        case .rateLimited: return .rateLimited(details)
-        case .cancelled: return .cancelled(details)
-        case .invalidResponse: return .invalidResponse(details)
-        case .configuration: return .configuration(details)
-        }
-    }
 }

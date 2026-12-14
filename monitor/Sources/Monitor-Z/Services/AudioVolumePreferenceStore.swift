@@ -2,11 +2,6 @@ import Foundation
 
 /// Persists per-target mixer volumes.
 ///
-/// The persisted value is always clamped to the range the mixer UI exposes for that target
-/// (`maxVolume`), and legacy out-of-range values are ignored on read instead of being surfaced
-/// to the UI (the old default allowed 2.0 for targets whose slider caps at 1.0).
-/// Persists per-target mixer volumes.
-///
 /// `Sendable` is *checked* for the class itself (no `@unchecked`): every stored property is immutable, so
 /// instances can be shared across actors (catalog + engine) without a lock. `UserDefaults` is documented as
 /// thread-safe but Foundation does not declare it `Sendable`, so the single reference is marked
@@ -38,11 +33,20 @@ final class AudioVolumePreferenceStore: Sendable {
     }
 
     func setVolume(_ volume: Double, for targetID: String, maxVolume: Double = maxVisibleVolume) {
-        defaults.set(clamp(volume, maxVolume: maxVolume), forKey: keyPrefix + targetID)
+        defaults.set(VolumeMath.clamp(volume, maxVolume: maxVolume), forKey: keyPrefix + targetID)
     }
 
-    private func clamp(_ value: Double, maxVolume: Double) -> Double {
-        guard value.isFinite else { return 1 }
-        return min(max(value, 0), maxVolume)
+    /// Drops stored volumes for targets that are no longer present, so the defaults
+    /// domain does not accumulate one key per app/tab ever seen. When `preserveBrowserTabs`
+    /// is set (browser scan excluded/partial/failed), browser-tab preferences are kept even
+    /// though no tabs are active in this refresh.
+    func prune(activeTargetIDs: Set<String>, preserveBrowserTabs: Bool = false) {
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(keyPrefix) {
+            let targetID = String(key.dropFirst(keyPrefix.count))
+            if preserveBrowserTabs, targetID.contains(":window:") { continue }
+            if !activeTargetIDs.contains(targetID) {
+                defaults.removeObject(forKey: key)
+            }
+        }
     }
 }

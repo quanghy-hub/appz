@@ -83,6 +83,18 @@ public enum TranslationEngineIdentifier: String, CaseIterable, Codable, Sendable
         case .custom: "Custom engine"
         }
     }
+
+    /// Maps a persisted legacy display name to its stable identifier, for one-time
+    /// migration of the stored `activeEngineName`. Both offline spellings map to `.offline`.
+    public init?(legacyDisplayName name: String) {
+        switch name {
+        case "Google Translate", "Google": self = .google
+        case "MyMemory Translate", "MyMemory": self = .myMemory
+        case "Youdao Translate", "Youdao": self = .youdao
+        case "Offline (en→vi)", "Offline phrasebook": self = .offline
+        default: return nil
+        }
+    }
 }
 
 @MainActor

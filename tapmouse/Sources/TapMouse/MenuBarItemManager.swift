@@ -25,21 +25,10 @@ final class MenuBarItemManager {
 
         let menu = NSMenu()
         menu.minimumWidth = AppzPanelMetrics.statusMenuMinimumWidth
-        menu.addItem(configuredMenuItem(title: "Cài đặt", action: #selector(AppDelegate.showSettings), keyEquivalent: ",", target: target))
-        let permissionItem = configuredMenuItem(
-            title: "Thiết lập quyền",
-            action: #selector(AppDelegate.showPermissionsWindow),
-            keyEquivalent: "",
-            target: target
-        )
-        menu.addItem(permissionItem)
-        self.permissionMenuItem = permissionItem
-        let pauseItem = NSMenuItem(title: "Tạm dừng", action: #selector(AppDelegate.togglePause), keyEquivalent: "p")
-        pauseItem.target = target
-        pauseItem.keyEquivalentModifierMask = [.command, .shift]
-        menu.addItem(pauseItem)
-        menu.addItem(.separator())
-        menu.addItem(configuredMenuItem(title: "Thoát TapMouse", action: #selector(AppDelegate.quit), keyEquivalent: "q", target: target))
+        let items = MenuFactory.standardItems(target: target)
+        for item in items { menu.addItem(item) }
+        self.permissionMenuItem = items[1]
+        let pauseItem = items[2]
         statusItem.setMenu(menu)
         pauseMenuItems.append(pauseItem)
         self.statusItem = statusItem
@@ -56,19 +45,6 @@ final class MenuBarItemManager {
 
     func updatePermissionState(isGranted: Bool) {
         permissionMenuItem?.title = isGranted ? "Quyền: Đã cấp ✓" : "⚠️ Cấp quyền"
-    }
-
-    private func configuredMenuItem(
-        title: String,
-        action: Selector,
-        keyEquivalent: String,
-        modifiers: NSEvent.ModifierFlags = [.command],
-        target: AnyObject
-    ) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
-        item.target = target
-        item.keyEquivalentModifierMask = modifiers
-        return item
     }
 
     private static func menuBarMouseIcon() -> NSImage {

@@ -25,22 +25,21 @@ public enum FolderMatcher {
 
     /// Rank `entries` against `query`.
     ///
-    /// - When `query` contains "/"  → match against `entry.displayPath(home:)`.
-    /// - Otherwise                   → match against `entry.name`.
+    /// - When `query` contains "/"  → match against the home-abbreviated normalized path.
+    /// - Otherwise                   → match against `entry.name` (precomputed fields).
     /// - Empty `query` returns `[]`.
-    /// - Ties: shorter path first, then alphabetical.
+    /// - Ties: directories first, then shorter path, then alphabetical.
     public static func rank(
         query: String,
         entries: [FolderEntry],
         usage: [String: Int],
         home: String,
-        limit: Int = 8
+        limit: Int = SearchLimits.defaultRankLimit
     ) -> [FolderEntry] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, limit > 0 else { return [] }
 
         let needle = AppMatcher.normalize(trimmed)
-        let needleHasWordSeparator = needle.contains(where: isWordSeparator)
         let matchAgainstPath = trimmed.contains("/")
 
         var top: [Scored] = []
@@ -48,34 +47,25 @@ public enum FolderMatcher {
 
         if matchAgainstPath {
             let normalizedHome = AppMatcher.normalize(home)
-            let normalizedHomePrefix = normalizedHome + "/"
 
             for entry in entries {
-                let target: String = if entry.normalizedPath == normalizedHome {
-                    "~"
-                } else if entry.normalizedPath.hasPrefix(normalizedHomePrefix) {
-                    "~" + entry.normalizedPath.dropFirst(normalizedHome.count)
-                } else {
-                    entry.normalizedPath
-                }
-
-                let words = target.split { isWordSeparator($0) }
-                let initials = String(words.compactMap(\.first))
-                let base = score(
-                    needle: needle,
-                    needleHasWordSeparator: needleHasWordSeparator,
-                    text: target,
-                    initials: initials
-                )
+                // Abbreviating after normalizing matches the old display-path behaviour:
+                // `~` replaces the normalized home prefix.
+                let target = AbbreviatedPath.abbreviatedPath(entry.normalizedPath, home: normalizedHome)
+                // Non-home paths reuse the initials precomputed on the entry; abbreviated
+                // paths differ in their first word (`~…`), so derive theirs from the target.
+                let initials = target == entry.normalizedPath
+                    ? entry.normalizedPathInitials
+                    : SearchScoring.initials(of: target)
+                let base = SearchScoring.score(needle: needle, text: target, initials: initials)
                 guard base > 0 else { continue }
                 let usageBonus = usage.isEmpty ? 0 : min(usage[entry.id] ?? 0, usageCap) * usageWeight
                 consider(Scored(entry: entry, score: base + usageBonus), into: &top, limit: limit)
             }
         } else {
             for entry in entries {
-                let base = score(
+                let base = SearchScoring.score(
                     needle: needle,
-                    needleHasWordSeparator: needleHasWordSeparator,
                     text: entry.normalizedName,
                     initials: entry.nameInitials
                 )
@@ -135,76 +125,5 @@ public enum FolderMatcher {
         }
         guard lhs.path != rhs.path else { return false }
         return lhs.path.localizedCaseInsensitiveCompare(rhs.path) == .orderedAscending
-    }
-
-    // MARK: - Private scoring (mirrors AppMatcher's tiers exactly)
-
-    @inline(__always)
-    private static func isWordSeparator(_ c: Character) -> Bool {
-        c == " " || c == "-" || c == "_" || c == "."
-    }
-
-    @inline(__always)
-    private static func anySubsequentWordHasPrefix(_ needle: String, in text: String) -> Bool {
-        var atWordBoundary = false
-        var index = text.startIndex
-        while index < text.endIndex {
-            let ch = text[index]
-            if isWordSeparator(ch) {
-                atWordBoundary = true
-                index = text.index(after: index)
-            } else {
-                if atWordBoundary {
-                    if text[index...].hasPrefix(needle) {
-                        return true
-                    }
-                    atWordBoundary = false
-                }
-                index = text.index(after: index)
-            }
-        }
-        return false
-    }
-
-    @inline(__always)
-    private static func score(
-        needle: String,
-        needleHasWordSeparator: Bool,
-        text: String,
-        initials: String
-    ) -> Int {
-        if text == needle {
-            return 1000
-        }
-        if text.hasPrefix(needle) {
-            return 800
-        }
-        if initials.hasPrefix(needle) {
-            return 600
-        }
-        if !needleHasWordSeparator, anySubsequentWordHasPrefix(needle, in: text) {
-            return 500
-        }
-        if text.contains(needle) {
-            return 300
-        }
-        return isSubsequence(needle, of: text) ? 100 : 0
-    }
-
-    @inline(__always)
-    private static func isSubsequence(_ needle: String, of text: String) -> Bool {
-        guard needle.count <= text.count, !needle.isEmpty else { return false }
-        var needleIndex = needle.startIndex
-        let needleEnd = needle.endIndex
-        var targetChar = needle[needleIndex]
-        for character in text {
-            guard character == targetChar else { continue }
-            needleIndex = needle.index(after: needleIndex)
-            if needleIndex == needleEnd {
-                return true
-            }
-            targetChar = needle[needleIndex]
-        }
-        return false
     }
 }

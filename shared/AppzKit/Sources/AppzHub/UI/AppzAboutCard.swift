@@ -138,7 +138,7 @@ public struct AppzAboutCard: View {
                     .font(.system(size: 10))
                     .foregroundStyle(.red)
             } else {
-                Text("Token chỉ lưu trong Keychain của máy này.")
+                Text("Token chỉ lưu trong Keychain của app này trên máy này (mỗi app có quyền Keychain riêng theo signing identity).")
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
             }

@@ -72,18 +72,22 @@ extension RawTouchTrackpadRecognizer {
         previousPositions = nextPositions
 
         let movement = maxCentroidDisplacement
-        if movement > tapMovementThreshold, !movementExceededTapSlop {
+        if movement > CGFloat(tuning.tapMovementThreshold), !movementExceededTapSlop {
             movementExceededTapSlop = true
             pendingLongPressTask?.cancel()
             pendingLongPressTask = nil
             tapMouseLog(
-                "Raw touch left tap zone: centroidMovement=\(String(format: "%.3f", movement)), fingerMovement=\(String(format: "%.3f", maxFingerDisplacement)), threshold=\(String(format: "%.3f", tapMovementThreshold)), peak=\(peakFingerCount)"
+                "Raw touch left tap zone: centroidMovement=\(String(format: "%.3f", movement)), fingerMovement=\(String(format: "%.3f", maxFingerDisplacement)), threshold=\(String(format: "%.3f", CGFloat(tuning.tapMovementThreshold))), peak=\(peakFingerCount)"
             )
         }
 
-        fireSpecialPositionSwipeIfNeeded(contacts: frame.contacts)
-        fireEdgeSwipeIfNeeded(contacts: frame.contacts)
-        fireCoherentSwipeIfNeeded(contacts: frame.contacts)
+        // #26/#37: deltas computed once per frame (double-buffered previousPositions
+        // already swapped above), shared by all three swipe recognizers.
+        let sharedAverageDelta = averageDelta(contacts: frame.contacts)
+        let sharedDeltas = contactDeltas(contacts: frame.contacts)
+        fireSpecialPositionSwipeIfNeeded(contacts: frame.contacts, averageDelta: sharedAverageDelta)
+        fireEdgeSwipeIfNeeded(contacts: frame.contacts, averageDelta: sharedAverageDelta)
+        fireCoherentSwipeIfNeeded(contacts: frame.contacts, deltas: sharedDeltas)
     }
 
     func scheduleLongPressIfNeeded() {
@@ -98,7 +102,7 @@ extension RawTouchTrackpadRecognizer {
         }
 
         longPressFingerCount = fingerCount
-        let delaySeconds = holdDuration
+        let delaySeconds = tuning.holdDuration
         pendingLongPressTask = scheduler.schedule(after: delaySeconds) { [weak self, fingerCount] in
             guard let self,
                   self.currentFingerCount > 0,

@@ -23,14 +23,14 @@ final class EventTapDragTests: XCTestCase {
 
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown, at: origin))
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
-        XCTAssertNotNil(ctrl.activeSessions[.right])
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.right])
 
         // Di chuyển 5pt (dưới ngưỡng 10pt) → drag sẽ bị nuốt
         let nearPt = CGPoint(x: origin.x + 5, y: origin.y)
         let drag = try XCTUnwrap(makeMouseDrag(.rightMouseDragged, at: nearPt))
         let consumed = ctrl.handleForTesting(type: .rightMouseDragged, event: drag)
         XCTAssertTrue(consumed, "I3: drag < 10pt phải bị nuốt (swallowed)")
-        XCTAssertFalse(ctrl.activeSessions[.right]?.dragForwarded == true, "dragForwarded phải false dưới ngưỡng")
+        XCTAssertFalse(ctrl.sessionCoordinator.activeSessions[.right]?.dragForwarded == true, "dragForwarded phải false dưới ngưỡng")
     }
 
     func testI3_dragAtThresholdActivatesDrag() throws {
@@ -46,7 +46,7 @@ final class EventTapDragTests: XCTestCase {
         let drag = try XCTUnwrap(makeMouseDrag(.rightMouseDragged, at: farPt))
         let consumed = ctrl.handleForTesting(type: .rightMouseDragged, event: drag)
         XCTAssertFalse(consumed, "I3: drag đúng ngưỡng 10pt phải pass native")
-        XCTAssertTrue(ctrl.activeSessions[.right]?.dragForwarded == true, "dragForwarded phải true")
+        XCTAssertTrue(ctrl.sessionCoordinator.activeSessions[.right]?.dragForwarded == true, "dragForwarded phải true")
     }
 
     func testI3_dragAboveThresholdActivatesDragForwarded() throws {
@@ -64,11 +64,11 @@ final class EventTapDragTests: XCTestCase {
 
         // dragForwarded = true chứng minh native DOWN đã được post (và drag đã vượt ngưỡng)
         XCTAssertTrue(
-            ctrl.activeSessions[.right]?.dragForwarded == true,
+            ctrl.sessionCoordinator.activeSessions[.right]?.dragForwarded == true,
             "I3: dragForwarded phải true khi drag vượt 10pt"
         )
         XCTAssertTrue(
-            ctrl.activeSessions[.right]?.didDrag == true,
+            ctrl.sessionCoordinator.activeSessions[.right]?.didDrag == true,
             "I3: didDrag phải true khi drag vượt 10pt"
         )
     }
@@ -106,13 +106,13 @@ final class EventTapDragTests: XCTestCase {
         let farPt = CGPoint(x: origin.x + 15, y: origin.y)
         let drag = try XCTUnwrap(makeMouseDrag(.rightMouseDragged, at: farPt))
         ctrl.handleForTesting(type: .rightMouseDragged, event: drag)
-        XCTAssertTrue(ctrl.activeSessions[.right]?.dragForwarded == true)
+        XCTAssertTrue(ctrl.sessionCoordinator.activeSessions[.right]?.dragForwarded == true)
 
         // UP sau drag → session đóng, UP pass native
         let up = try XCTUnwrap(makeMouseUp(.rightMouseUp, at: farPt))
         let consumed = ctrl.handleForTesting(type: .rightMouseUp, event: up)
         XCTAssertFalse(consumed, "UP sau drag phải pass native")
-        XCTAssertNil(ctrl.activeSessions[.right], "Session phải đóng sau UP trong drag")
+        XCTAssertNil(ctrl.sessionCoordinator.activeSessions[.right], "Session phải đóng sau UP trong drag")
     }
 
     // MARK: I7: Drift px in click → only 1 trigger, no double result
@@ -131,11 +131,11 @@ final class EventTapDragTests: XCTestCase {
         ctrl.handleForTesting(type: .rightMouseDragged, event: wobble)
         // Kiểm tra trước UP: didDrag = false và dragForwarded = false
         XCTAssertFalse(
-            ctrl.activeSessions[.right]?.didDrag == true,
+            ctrl.sessionCoordinator.activeSessions[.right]?.didDrag == true,
             "I7: Rung tay 3pt không được kích hoạt drag"
         )
         XCTAssertFalse(
-            ctrl.activeSessions[.right]?.dragForwarded == true,
+            ctrl.sessionCoordinator.activeSessions[.right]?.dragForwarded == true,
             "I7: dragForwarded phải false với rung tay dưới ngưỡng"
         )
 
@@ -144,6 +144,6 @@ final class EventTapDragTests: XCTestCase {
         let up = try XCTUnwrap(makeMouseUp(.rightMouseUp, at: wobblePt))
         let upConsumed = ctrl.handleForTesting(type: .rightMouseUp, event: up)
         XCTAssertTrue(upConsumed, "I7: UP sau wobble dưới ngưỡng phải bị consume (session xử lý, không pass native)")
-        XCTAssertNil(ctrl.activeSessions[.right], "I7: session phải đóng sau UP")
+        XCTAssertNil(ctrl.sessionCoordinator.activeSessions[.right], "I7: session phải đóng sau UP")
     }
 }

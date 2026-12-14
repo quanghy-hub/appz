@@ -1,4 +1,5 @@
 import AppzTranslation
+import AppzKitTestSupport
 import XCTest
 
 final class TranslationResultTests: XCTestCase {

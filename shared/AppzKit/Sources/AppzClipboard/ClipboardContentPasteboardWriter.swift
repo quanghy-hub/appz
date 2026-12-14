@@ -1,12 +1,31 @@
 import AppKit
+import Foundation
 
 public enum ClipboardContentPasteboardWriter {
+    /// Marker (same one dictation insertion uses) so other clipboard monitors/sync
+    /// services ignore copies we write ourselves (OCR/translated/history pastes).
+    private static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+
+    private static func markTransient(_ item: NSPasteboardItem) {
+        item.setData(Data(), forType: transientType)
+    }
+
+    private static func fileURLItem(_ url: URL) -> NSPasteboardItem {
+        let item = NSPasteboardItem()
+        item.setString(url.absoluteString, forType: .fileURL)
+        markTransient(item)
+        return item
+    }
+
     public static func write(_ content: ClipboardContent, to pasteboard: NSPasteboard = .appGeneral) {
         pasteboard.clearContents()
 
         switch content {
         case let .text(text):
-            pasteboard.setString(text, forType: .string)
+            let item = NSPasteboardItem()
+            item.setString(text, forType: .string)
+            markTransient(item)
+            pasteboard.writeObjects([item])
         case let .image(image, data):
             let item = NSPasteboardItem()
             let pngData = data ?? image.pngData
@@ -16,9 +35,10 @@ public enum ClipboardContentPasteboardWriter {
             if let tiffData = image.tiffRepresentation {
                 item.setData(tiffData, forType: .tiff)
             }
+            markTransient(item)
             pasteboard.writeObjects([item])
         case let .fileURL(url, _):
-            pasteboard.writeObjects([url as NSURL])
+            pasteboard.writeObjects([fileURLItem(url)])
         }
     }
 
@@ -59,7 +79,7 @@ public enum ClipboardContentPasteboardWriter {
 
         if urlItems.count == contents.count {
             pasteboard.clearContents()
-            return pasteboard.writeObjects(urlItems.map { $0 as NSURL })
+            return pasteboard.writeObjects(urlItems.map { fileURLItem($0) })
         }
 
         if imageItems.count == contents.count {
@@ -76,7 +96,7 @@ public enum ClipboardContentPasteboardWriter {
         }
 
         if let firstImage = imageItems.first {
-            let pngData = firstImage.1 ?? firstImage.0.clipboardPNGData
+            let pngData = firstImage.1 ?? firstImage.0.pngData
             if let pngData {
                 item.setData(pngData, forType: .png)
                 hasRepresentation = true
@@ -94,11 +114,12 @@ public enum ClipboardContentPasteboardWriter {
 
         guard hasRepresentation else { return false }
 
+        markTransient(item)
         pasteboard.clearContents()
         if urlItems.count > 1 {
             var objects: [NSPasteboardWriting] = [item]
             for url in urlItems.dropFirst() {
-                objects.append(url as NSURL)
+                objects.append(fileURLItem(url))
             }
             return pasteboard.writeObjects(objects)
         } else {

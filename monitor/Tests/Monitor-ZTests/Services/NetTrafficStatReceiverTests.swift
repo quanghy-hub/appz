@@ -352,10 +352,10 @@ struct NetTrafficStatReceiverTests {
         #expect(result == nil)
     }
 
-    // MARK: - reset clears state
+    // MARK: - successive polls accumulate deltas (reset() removed with the dead API)
 
-    @Test("reset() clears accumulated stats")
-    func resetClearsStats() async {
+    @Test("Successive polls compute speed from accumulated counters")
+    func successivePollsComputeSpeed() async {
         let clock = FakeClock()
         nonisolated(unsafe) var callIndex = 0
         let snapshots: [[IfaceSnapshot]] = [
@@ -371,17 +371,13 @@ struct NetTrafficStatReceiverTests {
             },
             now: clock.asClosure
         )
-
-        _ = await receiver.getSpeed(for: "en0") // seed (callIndex=1)
+        _ = await receiver.getSpeed(for: "en0")
         clock.advance(by: 1.0)
-        _ = await receiver.getSpeed(for: "en0") // second (callIndex=2)
-
-        await receiver.reset()
-        // After reset, next call seeds again (speed=0)
+        _ = await receiver.getSpeed(for: "en0")
         clock.advance(by: 1.0)
-        let afterReset = await receiver.getSpeed(for: "en0")
-        #expect(afterReset?.download == 0.0)
-        #expect(afterReset?.upload == 0.0)
+        let third = await receiver.getSpeed(for: "en0")
+        #expect(third?.download == 1000.0)
+        #expect(third?.upload == 500.0)
     }
 
     // MARK: - disappeared interface pruned

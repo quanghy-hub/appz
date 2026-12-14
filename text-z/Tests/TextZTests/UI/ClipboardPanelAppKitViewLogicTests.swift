@@ -1,0 +1,229 @@
+import AppKit
+import AppzClipboard
+import Combine
+import SwiftUI
+import XCTest
+
+@MainActor
+final class ClipboardPanelAppKitViewLogicTests: XCTestCase {
+    private var harness: ClipboardPanelHarness!
+    private var cancellables: Set<AnyCancellable>!
+    private var tempDirectory: URL! { get { harness.tempDirectory } set { harness.tempDirectory = newValue } }
+    private var suiteName: String! { get { harness.suiteName } set { harness.suiteName = newValue } }
+    private var defaults: UserDefaults! { get { harness.defaults } set { harness.defaults = newValue } }
+    private var store: ClipboardHistoryStore! { get { harness.store } set { harness.store = newValue } }
+    private var clipboardManager: ClipboardManager! { get { harness.clipboardManager } set { harness.clipboardManager = newValue } }
+    private var appSettings: AppSettings! { get { harness.appSettings } set { harness.appSettings = newValue } }
+    private var panel: ClipboardPanel! { get { harness.panel } set { harness.panel = newValue } }
+    private var panelState: ClipboardPanelState! { get { harness.panelState } set { harness.panelState = newValue } }
+    private var dummyImage: NSImage! { get { harness.dummyImage } set { harness.dummyImage = newValue } }
+    private var testPasteboard: NSPasteboard! { get { harness.testPasteboard } set { harness.testPasteboard = newValue } }
+
+    override func setUp() {
+        super.setUp()
+        cancellables = []
+        harness = ClipboardPanelHarness(label: "viewlogic", pasteTargetProcessIdentifier: 7777)
+    }
+
+    override func tearDown() {
+        cancellables = nil
+        harness.tearDown()
+        harness = nil
+        super.tearDown()
+    }
+
+    private func makeView() -> ClipboardPanelView {
+        harness.makeView()
+    }
+
+    func testFilteredItemsAndSelectedItems() throws {
+        let view = makeView()
+        store.add(.text("First Apple"))
+        store.add(.text("Second Banana"))
+        store.add(.image(dummyImage, nil))
+        store.waitForWriteToComplete()
+
+        XCTAssertEqual(view.filteredItems.count, 3)
+
+        panelState.searchText = "Apple"
+        XCTAssertEqual(view.filteredItems.count, 1)
+        XCTAssertEqual(view.filteredItems.first?.preview, "First Apple")
+
+        panelState.searchText = ""
+        panelState.activeFilter = .images
+        XCTAssertEqual(view.filteredItems.count, 1)
+        XCTAssertEqual(view.filteredItems.first?.kind, .image)
+
+        let first = try XCTUnwrap(store.items.first)
+        view.toggleSelection(for: first)
+        XCTAssertEqual(panelState.selectedItemIDs.count, 1)
+        XCTAssertEqual(panelState.selectedItemIDs.first, first.id)
+
+        view.toggleSelection(for: first)
+        XCTAssertTrue(panelState.selectedItemIDs.isEmpty)
+    }
+
+    func testDeleteItem() throws {
+        let view = makeView()
+        store.add(.text("To be deleted"))
+        let item = try XCTUnwrap(store.items.first)
+
+        panelState.selectedItemIDs = [item.id]
+        view.delete(item)
+
+        XCTAssertFalse(store.items.contains { $0.id == item.id })
+        XCTAssertFalse(panelState.selectedItemIDs.contains(item.id))
+    }
+
+    func testPasteItem() throws {
+        let view = makeView()
+        store.add(.text("Text to paste"))
+        let item = try XCTUnwrap(store.items.first)
+
+        var pastedPid: pid_t?
+        view.paste(
+            item,
+            delayExecution: { block in
+                block()
+            },
+            pasteClipboard: { pid in
+                pastedPid = pid
+            }
+        )
+
+        XCTAssertEqual(pastedPid, 7777)
+        XCTAssertNil(panelState.pendingPasteItemID)
+
+        // Calling when pendingPasteItemID is set should be ignored
+        panelState.pendingPasteItemID = UUID()
+        pastedPid = nil
+        view.paste(item, delayExecution: { $0() }, pasteClipboard: { pastedPid = $0 })
+        XCTAssertNil(pastedPid)
+    }
+
+    func testMoveItem() throws {
+        let view = makeView()
+        let fileContent = ClipboardContent.fileURL(URL(fileURLWithPath: "/tmp/sample.txt"), isDirectory: false)
+        store.add(fileContent)
+        let item = try XCTUnwrap(store.items.first)
+
+        var pastedPid: pid_t?
+        view.move(
+            item,
+            delayExecution: { block in
+                block()
+            },
+            pasteMove: { pid in
+                pastedPid = pid
+            }
+        )
+
+        XCTAssertEqual(pastedPid, 7777)
+        XCTAssertNil(panelState.pendingPasteItemID)
+
+        // Non-file/folder item is ignored
+        store.add(.text("Regular text"))
+        let textItem = try XCTUnwrap(store.items.first(where: { $0.kind == .text }))
+        pastedPid = nil
+        view.move(textItem, delayExecution: { $0() }, pasteMove: { pastedPid = $0 })
+        XCTAssertNil(pastedPid)
+    }
+
+    func testTranslateItem() throws {
+        let view = makeView()
+        store.add(.text("Translate this sentence"))
+        let item = try XCTUnwrap(store.items.first)
+
+        var callbackText: String?
+        ClipboardPanel.onRequestTranslation = { text in
+            callbackText = text
+        }
+
+        view.translate(item)
+        XCTAssertEqual(callbackText, "Translate this sentence")
+
+        // Item with empty text is ignored
+        store.add(.text("   \n  "))
+        let blankItem = try XCTUnwrap(store.items.first)
+        callbackText = nil
+        view.translate(blankItem)
+        XCTAssertNil(callbackText)
+    }
+
+    func testOpenSearchHelper() {
+        let view = makeView()
+        var openedURL: URL?
+
+        let success = view.openSearch(for: "swift language") { url in
+            openedURL = url
+            return true
+        }
+
+        XCTAssertTrue(success)
+        XCTAssertEqual(openedURL?.absoluteString, "https://www.google.com/search?q=swift%20language")
+    }
+
+    func testSearchItem() throws {
+        let view = makeView()
+
+        // Text item
+        store.add(.text("Query Text"))
+        let textItem = try XCTUnwrap(store.items.first(where: { $0.kind == .text }))
+        var searchedURL: URL?
+        view.search(textItem, opener: { url in
+            searchedURL = url
+            return true
+        })
+        XCTAssertEqual(searchedURL?.absoluteString, "https://www.google.com/search?q=Query%20Text")
+
+        // File item
+        let fileContent = ClipboardContent.fileURL(URL(fileURLWithPath: "/tmp/testfile.txt"), isDirectory: false)
+        store.add(fileContent)
+        let fileItem = try XCTUnwrap(store.items.first(where: { $0.kind == .file }))
+        var viewedURLs: [URL]?
+        view.search(fileItem, fileViewer: { urls in
+            viewedURLs = urls
+        })
+        XCTAssertEqual(viewedURLs?.first?.path, "/tmp/testfile.txt")
+
+        // Image item (not searchable)
+        store.add(.image(dummyImage, nil))
+        store.waitForWriteToComplete()
+        let imageItem = try XCTUnwrap(store.items.first(where: { $0.kind == .image }))
+        searchedURL = nil
+        viewedURLs = nil
+        view.search(imageItem, opener: { searchedURL = $0; return true }, fileViewer: { viewedURLs = $0 })
+        XCTAssertNil(searchedURL)
+        XCTAssertNil(viewedURLs)
+    }
+
+    func testRunOCRForItem() throws {
+        let view = makeView()
+        store.add(.image(dummyImage, nil))
+        store.waitForWriteToComplete()
+        let imageItem = try XCTUnwrap(store.items.first(where: { $0.kind == .image }))
+
+        view.runOCR(for: imageItem, recognizer: { _ in "Recognized from Item" })
+
+        let done = TestHelpers.waitUntil {
+            self.panelState.activeOCRItemID == nil && self.testPasteboard.string(forType: .string) == "Recognized from Item"
+        }
+        XCTAssertTrue(done, "OCR item should finish and save recognized text")
+        XCTAssertNil(panelState.activeOCRItemID)
+        XCTAssertEqual(testPasteboard.string(forType: .string), "Recognized from Item")
+    }
+
+    func testPreviewItem() throws {
+        let view = makeView()
+        store.add(.text("Preview this text"))
+        let item = try XCTUnwrap(store.items.first)
+
+        view.preview(item)
+        XCTAssertTrue(ClipboardPreviewPresenter.shared.panel?.isVisible == true)
+        XCTAssertTrue(panel.isDismissalSuspended)
+
+        ClipboardPreviewPresenter.shared.panel?.closePreview()
+        XCTAssertFalse(ClipboardPreviewPresenter.shared.panel?.isVisible == true)
+        XCTAssertFalse(panel.isDismissalSuspended)
+    }
+}

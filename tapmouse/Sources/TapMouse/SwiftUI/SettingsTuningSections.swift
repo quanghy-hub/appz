@@ -20,7 +20,7 @@ extension SettingsTuningView {
                             config: &config,
                             controller: LaunchAtLoginManager.shared,
                             onError: { error in
-                                viewModel.showInlineError("Không thể cập nhật cài đặt mở cùng macOS: \(error.localizedDescription)")
+                                viewModel.presentInlineError("Không thể cập nhật cài đặt mở cùng macOS: \(error.localizedDescription)")
                             }
                         )
                     }

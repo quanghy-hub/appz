@@ -1,6 +1,5 @@
 import AppKit
 import AppzHub
-import AppzPermissions
 import AppzUI
 import SwiftUI
 
@@ -11,6 +10,9 @@ struct MenuContentView: View {
 
     /// Measured height of the popup content; the ScrollView is clamped to what fits on screen.
     @State private var contentHeight: CGFloat = .greatestFiniteMagnitude
+    /// Cached usable height of the main screen; refreshed on screen-parameter changes instead of
+    /// querying NSScreen on every body pass.
+    @State private var maxPopupHeightValue: CGFloat = NSScreen.main?.visibleFrame.height ?? 900
 
     var body: some View {
         ScrollView {
@@ -27,62 +29,30 @@ struct MenuContentView: View {
 
                 AppzSectionHeader(title: "Giám sát hệ thống")
 
-                // CPU Row
-                HStack(spacing: 8) {
-                    Toggle("CPU", isOn: $settingsVM.showCPUBar)
-                        .toggleStyle(.checkbox)
-                        .frame(width: AppzRowMetrics.toggleLabelWidth, alignment: .leading)
+                MetricRow(
+                    title: "CPU",
+                    isOn: $settingsVM.showCPUBar,
+                    color: $settingsVM.cpuBarColor,
+                    usage: systemVM.cpuUsage
+                )
 
-                    AppzCircularColorWell(
-                        color: $settingsVM.cpuBarColor,
-                        isDisabled: !settingsVM.showCPUBar
-                    )
-                    .frame(width: AppzRowMetrics.colorWellSize, height: AppzRowMetrics.colorWellSize)
-
-                    UsageBarPreview(
-                        usage: systemVM.cpuUsage,
-                        color: settingsVM.cpuBarColor
-                    )
-                }
-
-                // RAM Row
-                HStack(spacing: 8) {
-                    Toggle("RAM", isOn: $settingsVM.showRAMBar)
-                        .toggleStyle(.checkbox)
-                        .frame(width: AppzRowMetrics.toggleLabelWidth, alignment: .leading)
-
-                    AppzCircularColorWell(
-                        color: $settingsVM.ramBarColor,
-                        isDisabled: !settingsVM.showRAMBar
-                    )
-                    .frame(width: AppzRowMetrics.colorWellSize, height: AppzRowMetrics.colorWellSize)
-
-                    UsageBarPreview(
-                        usage: systemVM.ramUsage,
-                        color: settingsVM.ramBarColor
-                    )
-                }
+                MetricRow(
+                    title: "RAM",
+                    isOn: $settingsVM.showRAMBar,
+                    color: $settingsVM.ramBarColor,
+                    usage: systemVM.ramUsage
+                )
 
                 // Battery Row (desktop Macs without a battery hide the toggle and color well)
                 if systemVM.batteryHasBattery {
-                    HStack(spacing: 8) {
-                        Toggle("PIN", isOn: $settingsVM.showBatteryBar)
-                            .toggleStyle(.checkbox)
-                            .frame(width: AppzRowMetrics.toggleLabelWidth, alignment: .leading)
-
-                        AppzCircularColorWell(
-                            color: $settingsVM.batteryBarColor,
-                            isDisabled: !settingsVM.showBatteryBar
-                        )
-                        .frame(width: AppzRowMetrics.colorWellSize, height: AppzRowMetrics.colorWellSize)
-
-                        UsageBarPreview(
-                            usage: systemVM.batteryLevel,
-                            color: settingsVM.batteryBarColor,
-                            useThresholdColoring: false,
-                            suffix: systemVM.batteryIsCharging ? "⚡" : ""
-                        )
-                    }
+                    MetricRow(
+                        title: "PIN",
+                        isOn: $settingsVM.showBatteryBar,
+                        color: $settingsVM.batteryBarColor,
+                        usage: systemVM.batteryLevel,
+                        useThresholdColoring: false,
+                        suffix: systemVM.batteryIsCharging ? "⚡" : ""
+                    )
                 }
 
                 Divider()
@@ -145,7 +115,7 @@ struct MenuContentView: View {
                             .toggleStyle(.checkbox)
                             .fixedSize()
                             .onChange(of: settingsVM.autoLaunchEnabled, initial: false) { oldState, newState in
-                                logger.info("Toggle::StartAtLogin: oldState：\(oldState), newState: \(newState)")
+                                logger.debug("Toggle StartAtLogin: oldState=\(oldState), newState=\(newState)")
                             }
 
                         Spacer()
@@ -186,7 +156,13 @@ struct MenuContentView: View {
         .onPreferenceChange(PopupContentHeightKey.self) { height in
             contentHeight = height
         }
+        .onReceive(NotificationCenter.default
+            .publisher(for: NSApplication.didChangeScreenParametersNotification))
+        { _ in
+            maxPopupHeightValue = NSScreen.main?.visibleFrame.height ?? maxPopupHeightValue
+        }
         .onAppear {
+            maxPopupHeightValue = NSScreen.main?.visibleFrame.height ?? maxPopupHeightValue
             // G8: MenuBarExtra windows are not in the regular activation chain;
             // activate() is required so NSTextField / NSAlert receive key events.
             NSApplication.shared.activate(ignoringOtherApps: true)
@@ -200,8 +176,7 @@ struct MenuContentView: View {
 
     /// Cap the popup to the usable part of the current screen so the menu never runs off-screen.
     private var maxPopupHeight: CGFloat {
-        let visibleHeight = NSScreen.main?.visibleFrame.height ?? 900
-        return max(240, visibleHeight - 100)
+        max(240, maxPopupHeightValue - 100)
     }
 
     private func onClickOpenActivityMonitor() {
@@ -224,6 +199,34 @@ struct MenuContentView: View {
                                                })
         } else {
             logger.warning("Cannot find Activity Monitor.")
+        }
+    }
+}
+
+/// One system-metric row (CPU/RAM/PIN): checkbox toggle, color well, and usage bar.
+private struct MetricRow: View {
+    let title: String
+    @Binding var isOn: Bool
+    @Binding var color: Color
+    let usage: Double
+    var useThresholdColoring: Bool = true
+    var suffix: String = ""
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Toggle(title, isOn: $isOn)
+                .toggleStyle(.checkbox)
+                .frame(width: AppzRowMetrics.toggleLabelWidth, alignment: .leading)
+
+            AppzCircularColorWell(color: $color, isDisabled: !isOn)
+                .frame(width: AppzRowMetrics.colorWellSize, height: AppzRowMetrics.colorWellSize)
+
+            UsageBarPreview(
+                usage: usage,
+                color: color,
+                useThresholdColoring: useThresholdColoring,
+                suffix: suffix
+            )
         }
     }
 }

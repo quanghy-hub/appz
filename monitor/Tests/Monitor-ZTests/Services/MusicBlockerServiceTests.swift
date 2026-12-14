@@ -667,10 +667,10 @@ struct MusicBlockerServiceTests {
         #expect(MusicBlockerService.Event.failed("x").isError)
     }
 
-    // MARK: - start() convenience
+    // MARK: - setters (start() convenience removed; the view model calls setters directly)
 
-    @Test("start() calls setEnabled and updateReplacement")
-    func startConvenience() {
+    @Test("updateReplacement + setEnabled emit ready")
+    func settersEmitReady() {
         let workspace = FakeWorkspace()
         let monitor = FakePlayKeyMonitor()
         let service = makeService(workspace: workspace, monitor: monitor)
@@ -678,7 +678,8 @@ struct MusicBlockerServiceTests {
         var events: [MusicBlockerService.Event] = []
         service.onEvent = { events.append($0) }
 
-        service.start(isEnabled: true, replacementValue: "")
+        service.updateReplacement("")
+        service.setEnabled(true)
 
         let hasReady = events.contains {
             if case .ready = $0 {

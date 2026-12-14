@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import os.log
 
 /// Count/byte limits and ordering of the in-memory item list.
 extension ClipboardHistoryStore {
@@ -26,17 +27,35 @@ extension ClipboardHistoryStore {
         return removedItems
     }
 
-    /// Evicts the oldest *unpinned* image entries until total image bytes fit the cap.
-    /// Pinned entries are never evicted; if they alone exceed the cap the store simply keeps them.
+    /// Evicts the oldest *unpinned image* entries until total image bytes fit the cap.
+    /// Only image entries with a positive byte size are byte-cap candidates — text/file entries are
+    /// never evicted for byte pressure. Pinned images count toward the budget but are never evicted;
+    /// if pinned images alone exceed the cap, nothing more is pruned (logged once).
     @discardableResult
     func enforceByteLimit() -> [ClipboardHistoryItem] {
-        var totalBytes = items.reduce(0) { $0 + imageByteCount(for: $1) }
+        let imageItems = items.filter { $0.kind == .image }
+        var totalBytes = imageItems.reduce(0) { $0 + imageByteCount(for: $1) }
         guard totalBytes > maximumTotalImageBytes else {
             return []
         }
 
-        let oldestUnpinnedFirst = items
-            .filter { !$0.isPinned }
+        let pinnedBytes = imageItems.filter(\.isPinned).reduce(0) { $0 + imageByteCount(for: $1) }
+        guard pinnedBytes <= maximumTotalImageBytes else {
+            if !hasLoggedPinnedOverByteBudget {
+                hasLoggedPinnedOverByteBudget = true
+                os_log(
+                    .error,
+                    log: clipboardLog,
+                    "Pinned clipboard images alone (%d bytes) exceed the total image budget (%d bytes); not pruning further",
+                    pinnedBytes,
+                    maximumTotalImageBytes
+                )
+            }
+            return []
+        }
+
+        let oldestUnpinnedFirst = imageItems
+            .filter { !$0.isPinned && imageByteCount(for: $0) > 0 }
             .sorted { ($0.lastUsedAt ?? $0.createdAt) < ($1.lastUsedAt ?? $1.createdAt) }
 
         var idsToRemove = Set<UUID>()
@@ -63,6 +82,9 @@ extension ClipboardHistoryStore {
     }
 
     private func imageByteCount(for item: ClipboardHistoryItem) -> Int {
+        if let imageByteSize = item.imageByteSize {
+            return imageByteSize
+        }
         guard let imageFileName = item.imageFileName else { return 0 }
         return diskStore.imageByteCount(for: imageFileName)
     }

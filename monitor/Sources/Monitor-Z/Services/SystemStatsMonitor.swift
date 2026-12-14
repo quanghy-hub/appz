@@ -87,7 +87,8 @@ actor SystemStatsMonitor {
 
     // nonisolated(unsafe): only mutated on the actor; the nonisolated deinit reads it once after the last use.
     private nonisolated(unsafe) var previousCPUInfo: processor_info_array_t?
-    private var previousCPUInfoCount: mach_msg_type_number_t = 0
+    // nonisolated(unsafe): only mutated on the actor; the nonisolated deinit/teardown reads it once after last use.
+    private nonisolated(unsafe) var previousCPUInfoCount: mach_msg_type_number_t = 0
 
     // MARK: - Mach host port
 
@@ -96,13 +97,25 @@ actor SystemStatsMonitor {
     /// exactly one host port and reuses it for its lifetime; `cleanup()`/`deinit` release it once.
     /// nonisolated(unsafe) for the same reason as `previousCPUInfo`: mutated on the actor, read once in deinit.
     private nonisolated(unsafe) var cachedHostPort: host_t?
-    private let hostPortProvider: any MachHostPortProviding
+    private nonisolated let hostPortProvider: any MachHostPortProviding
 
     // MARK: - Injected providers
 
     private let cpuInfoProvider: any CPUInfoProviding
     private let memStatsProvider: any MemStatsProviding
     private let pageSizeProvider: any PageSizeProviding
+    /// Page size resolved once at init (host_page_size is invariant for the process lifetime).
+    private let cachedPageSize: UInt64
+    /// Latched when a walk finds no internal battery, so desktops skip the IOKit walk on every poll.
+    /// Only set after several consecutive misses: one transient empty IOKit list at boot/wake
+    /// must not hide the battery forever.
+    private var knownNoBattery = false
+    private var consecutiveNoBatteryMisses = 0
+    private static let noBatteryMissThreshold = 3
+    /// Last successfully computed values, kept and re-published on Mach failures/resets instead of 0.0.
+    private var lastCPUUsage: Double = 0.0
+    private var lastRAMUsage: Double = 0.0
+    private var lastBatteryInfo: BatteryInfo = .none
 
     // MARK: - RAM
 
@@ -130,9 +143,21 @@ actor SystemStatsMonitor {
     ) {
         self.cpuInfoProvider = cpuInfoProvider ?? SystemCPUInfoProvider()
         self.memStatsProvider = memStatsProvider ?? SystemMemStatsProvider()
-        self.pageSizeProvider = pageSizeProvider ?? SystemPageSizeProvider()
-        self.hostPortProvider = hostPortProvider ?? SystemMachHostPortProvider()
+        let resolvedPageSizeProvider = pageSizeProvider ?? SystemPageSizeProvider()
+        self.pageSizeProvider = resolvedPageSizeProvider
+        let resolvedHostPortProvider = hostPortProvider ?? SystemMachHostPortProvider()
+        self.hostPortProvider = resolvedHostPortProvider
         self.totalRAM = totalRAM ?? SystemStatsMonitor.realTotalRAM()
+        // Resolve host port + page size once here so polling never re-queries either.
+        let port = resolvedHostPortProvider.acquireHostPort()
+        cachedHostPort = port
+        let (pageSize, pageSizeResult) = resolvedPageSizeProvider.getPageSize(host: port)
+        if pageSizeResult != KERN_SUCCESS || pageSize == 0 {
+            logger.warning("SystemStatsMonitor: host_page_size failed or returned 0 (\(pageSizeResult))")
+            cachedPageSize = 0
+        } else {
+            cachedPageSize = UInt64(pageSize)
+        }
     }
 
     /// The single cached host port; acquired on first use and released by `cleanup()`/`deinit`.
@@ -143,6 +168,22 @@ actor SystemStatsMonitor {
         let port = hostPortProvider.acquireHostPort()
         cachedHostPort = port
         return port
+    }
+
+    /// Drops the CPU delta base (e.g. when polling restarts or CPU sampling is re-enabled).
+    /// The next sample only seeds a fresh base and re-publishes the last value, so usage is
+    /// never averaged over the whole gap between polls.
+    func resetCPUDeltaBase() {
+        dropPreviousCPUInfo()
+    }
+
+    private func dropPreviousCPUInfo() {
+        if let previousCPUInfo {
+            let prevSize = vm_size_t(previousCPUInfoCount) * vm_size_t(MemoryLayout<integer_t>.stride)
+            vm_deallocate(mach_task_self_, vm_address_t(bitPattern: previousCPUInfo), prevSize)
+            self.previousCPUInfo = nil
+            previousCPUInfoCount = 0
+        }
     }
 
     // MARK: - CPU Usage (0.0 - 1.0)
@@ -165,7 +206,7 @@ actor SystemStatsMonitor {
             if result != KERN_SUCCESS {
                 logger.warning("SystemStatsMonitor: host_processor_info failed \(result)")
             }
-            return 0.0
+            return lastCPUUsage
         }
 
         var totalUsage = 0.0
@@ -199,16 +240,15 @@ actor SystemStatsMonitor {
         }
 
         // Deallocate previous info before retaining current
-        if let previousCPUInfo {
-            let prevSize = vm_size_t(previousCPUInfoCount) * vm_size_t(MemoryLayout<integer_t>.stride)
-            vm_deallocate(mach_task_self_, vm_address_t(bitPattern: previousCPUInfo), prevSize)
-        }
+        dropPreviousCPUInfo()
 
         previousCPUInfo = cpuInfo
         previousCPUInfoCount = cpuInfoCount
 
-        guard totalTicks > 0 else { return 0.0 }
-        return min(max(totalUsage / totalTicks, 0.0), 1.0)
+        // No delta yet (first sample after start/reset, or frozen counters): keep last published value.
+        guard totalTicks > 0 else { return lastCPUUsage }
+        lastCPUUsage = min(max(totalUsage / totalTicks, 0.0), 1.0)
+        return lastCPUUsage
     }
 
     // MARK: - RAM Usage (0.0 - 1.0)
@@ -229,15 +269,11 @@ actor SystemStatsMonitor {
 
         guard result == KERN_SUCCESS else {
             logger.warning("SystemStatsMonitor: host_statistics64 failed \(result)")
-            return 0.0
+            return lastRAMUsage
         }
 
-        let (pageSize, pageSizeResult) = pageSizeProvider.getPageSize(host: hostPort())
-        guard pageSizeResult == KERN_SUCCESS, pageSize > 0 else {
-            logger.warning("SystemStatsMonitor: host_page_size failed or returned 0 (\(pageSizeResult))")
-            return 0.0
-        }
-        let pageSizeUInt64 = UInt64(pageSize)
+        guard cachedPageSize > 0 else { return lastRAMUsage }
+        let pageSizeUInt64 = cachedPageSize
 
         let activeMemory = UInt64(vmStats.active_count) * pageSizeUInt64
         let wiredMemory = UInt64(vmStats.wire_count) * pageSizeUInt64
@@ -245,8 +281,9 @@ actor SystemStatsMonitor {
 
         let usedMemory = activeMemory + wiredMemory + compressedMemory
 
-        guard totalRAM > 0 else { return 0.0 }
-        return min(max(Double(usedMemory) / Double(totalRAM), 0.0), 1.0)
+        guard totalRAM > 0 else { return lastRAMUsage }
+        lastRAMUsage = min(max(Double(usedMemory) / Double(totalRAM), 0.0), 1.0)
+        return lastRAMUsage
     }
 
     // MARK: - Battery Info
@@ -255,10 +292,11 @@ actor SystemStatsMonitor {
     /// Returns `BatteryInfo.none` when no internal battery hardware is present (e.g. desktop Mac)
     /// or when IOPSCopyPowerSourcesInfo/list fails.
     func getBatteryInfo() -> BatteryInfo {
+        if knownNoBattery { return lastBatteryInfo }
         guard let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
               let sources = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue() as? [CFTypeRef]
         else {
-            return .none
+            return lastBatteryInfo
         }
 
         for source in sources {
@@ -276,24 +314,40 @@ actor SystemStatsMonitor {
                 let currentCapacity = description[kIOPSCurrentCapacityKey as String] as? Int ?? 0
                 let maxCapacity = description[kIOPSMaxCapacityKey as String] as? Int ?? 100
                 let isCharging = description[kIOPSIsChargingKey as String] as? Bool ?? false
-                let powerSource = description[kIOPSPowerSourceStateKey as String] as? String ?? ""
-                let isPluggedIn = (powerSource == kIOPSACPowerValue as String)
 
                 let level = maxCapacity > 0 ? Double(currentCapacity) / Double(maxCapacity) : 0.0
-                return BatteryInfo(
+                consecutiveNoBatteryMisses = 0
+                lastBatteryInfo = BatteryInfo(
                     level: min(max(level, 0.0), 1.0),
-                    isCharging: isCharging,
-                    isPluggedIn: isPluggedIn
+                    isCharging: isCharging
                 )
+                return lastBatteryInfo
             }
         }
 
-        // No internal battery source found (desktop Mac or read error)
-        return .none
+        // No internal battery source found: latch only after repeated consecutive misses, so one
+        // transient empty list at boot/wake cannot hide a real battery forever. Until then keep
+        // publishing the last known battery info (`.none` on a desktop that never had one).
+        consecutiveNoBatteryMisses += 1
+        if consecutiveNoBatteryMisses >= Self.noBatteryMissThreshold {
+            knownNoBattery = true
+        }
+        return lastBatteryInfo
     }
 
     /// Explicit cleanup for Mach allocations; call before releasing actor if needed.
     func cleanup() {
+        teardown()
+    }
+
+    deinit {
+        // Deinit is nonisolated; Mach deallocation is safe off-actor because
+        // previousCPUInfo is only mutated on the actor and deinit runs after actor isolation ends.
+        teardown()
+    }
+
+    /// Shared teardown for cleanup()/deinit; idempotent (each piece is nil-checked).
+    private nonisolated func teardown() {
         if let previousCPUInfo {
             let prevSize = vm_size_t(previousCPUInfoCount) * vm_size_t(MemoryLayout<integer_t>.stride)
             vm_deallocate(mach_task_self_, vm_address_t(bitPattern: previousCPUInfo), prevSize)
@@ -306,19 +360,6 @@ actor SystemStatsMonitor {
             hostPortProvider.releaseHostPort(port)
         }
     }
-
-    deinit {
-        // Deinit is nonisolated; Mach deallocation is safe off-actor because
-        // previousCPUInfo is only mutated on the actor and deinit runs after actor isolation ends.
-        // We perform a best-effort synchronous deallocation.
-        if let previousCPUInfo {
-            let prevSize = vm_size_t(previousCPUInfoCount) * vm_size_t(MemoryLayout<integer_t>.stride)
-            vm_deallocate(mach_task_self_, vm_address_t(bitPattern: previousCPUInfo), prevSize)
-        }
-        if let cachedHostPort {
-            hostPortProvider.releaseHostPort(cachedHostPort)
-        }
-    }
 }
 
 /// Provides system resource statistics (CPU, RAM, battery).
@@ -326,6 +367,12 @@ protocol SystemStatsProviding: Sendable {
     func getCPUUsage() async -> Double
     func getRAMUsage() async -> Double
     func getBatteryInfo() async -> BatteryInfo
+    func resetCPUDeltaBase() async
+}
+
+extension SystemStatsProviding {
+    /// Default no-op so injected test doubles without a delta base keep compiling.
+    func resetCPUDeltaBase() async {}
 }
 
 extension SystemStatsMonitor: SystemStatsProviding {}

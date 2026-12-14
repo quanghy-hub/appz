@@ -7,13 +7,14 @@ import TapMouseCore
 
 /// Quản lý vòng đời phiên nhấn (primary press session) và các timer của nó
 /// (t1, longHold, watchdog, t2): state phiên, lọc bounce, xử lý UP/DOWN trong phiên.
-/// Tách ra từ `EventTapController+SessionHandling` + `+Timers`; logic giữ nguyên 1-1,
+/// (Session/timer logic owned here; dependencies via provider closures.)
 /// chỉ khác là các dependency được truyền qua provider closure / tham số khởi tạo
 /// thay vì truy cập trực tiếp thuộc tính của controller. **Main thread only**
 /// (cùng run loop với event tap), như controller sở hữu nó.
 final class EventTapSessionCoordinator {
     var activeSessions: [MouseButton: PrimaryPressSession] = [:]
-    var lastPrimaryUp: [MouseButton: (date: Date, location: CGPoint)] = [:]
+    var lastPrimaryUp: [MouseButton: (date: Date, location: CGPoint, pressDuration: TimeInterval)] = [:]
+    var lastPrimaryDownDate: [MouseButton: Date] = [:]
     var bounceIgnoredPresses: Set<MouseButton> = []
 
     let buttonClickRecognizer: ButtonClickActionRecognizer
@@ -49,6 +50,7 @@ final class EventTapSessionCoordinator {
     func clearAll() {
         activeSessions.removeAll()
         lastPrimaryUp.removeAll()
+        lastPrimaryDownDate.removeAll()
         bounceIgnoredPresses.removeAll()
     }
 
@@ -68,6 +70,19 @@ final class EventTapSessionCoordinator {
             if session.dragForwarded {
                 return Unmanaged.passUnretained(event)
             }
+            return nil
+        }
+
+        // #16: single Core press-end gate (I1+I5+I7) — a claimed press never resolves to a click.
+        // didDrag case above already returned; here combo/long-hold claims close without replay.
+        if !session.didDrag,
+           PressGestureExclusion.resolutionAtPressEnd(
+               dragForwarded: session.dragForwarded,
+               comboConsumed: session.state == .consumedByCombo,
+               longHoldFired: session.longHoldFired
+           ) == .closeWithoutClick
+        {
+            closeSession(button)
             return nil
         }
 
@@ -271,46 +286,73 @@ final class EventTapSessionCoordinator {
     /// Một DOWN được coi là nhiễu khi đến quá nhanh sau UP cuối cùng, ở cùng vị trí (≤ maximumBounceDistance).
     /// Bán kính lấy từ settings (`ButtonActionTiming.maximumBounceDistance`, 0 = tắt filter).
     func shouldSuppressBounceDown(_ button: MouseButton, event: CGEvent) -> Bool {
-        let window = buttonClickRecognizer.minimumDoubleClickInterval
-        let maximumDistance = maximumBounceDistanceProvider()
-        guard window > 0,
-              maximumDistance > 0,
-              let last = lastPrimaryUp[button],
-              Date().timeIntervalSince(last.date) < window
-        else {
+        guard let last = lastPrimaryUp[button] else { return false }
+        // Shared bounce rule (all three isBounceDown sites): only a short
+        // previous press (<= maximumBouncePressDuration) can be contact bounce.
+        // A legit fast second click after a >60ms first press must register.
+        let maxPressDuration = buttonClickRecognizer.maximumBouncePressDuration
+        guard maxPressDuration > 0, last.pressDuration >= 0, last.pressDuration <= maxPressDuration else {
             return false
         }
-        let distance = hypot(event.location.x - last.location.x, event.location.y - last.location.y)
-        return distance <= maximumDistance
+        // #19: single Core bounce gate, settings-driven window/distance.
+        return PressGestureExclusion.isBounceDown(
+            sinceLastUp: Date().timeIntervalSince(last.date),
+            distance: hypot(event.location.x - last.location.x, event.location.y - last.location.y),
+            minimumDoubleClickInterval: buttonClickRecognizer.minimumDoubleClickInterval,
+            maximumBounceDistance: maximumBounceDistanceProvider()
+        )
     }
 
     // MARK: - Watchdog
 
-    /// Watchdog chỉ dọn session **không** đang forward drag (chưa post native down): xoá session +
-    /// reset MappingEngine, không post UP mồ côi.
+    /// Watchdog hẹn lại mỗi 1s và hỏi `watchdogVerdict` (Core) thay vì tự quyết:
+    /// - non-forwarded: quá timeout theo tổng thời gian giữ → clear suppressing (no native UP).
+    /// - forwarded drag: đo thời gian im lặng; chưa quá hạn thì tiếp tục hẹn lại,
+    ///   quá hạn (UP thất lạc, vd. BT disconnect) → `clearStalePrimary` bắt buộc post native UP.
     ///
-    /// I9: khi `dragForwarded == true` (app/menu đang giữ nút) thì không có chuyện "im lặng > 4s
-    /// là đã nhả" — ngưng di chuyển không phải là UP. Synthesize UP từ inactivity sẽ cắt drag
-    /// giữa lúc người dùng đang kéo/giữ chuột. Trường hợp tap bị macOS tắt (mất event UP) được
-    /// hồi phục ở nhánh `tapDisabledByTimeout` (`resetInputState`), không phải ở watchdog.
+    /// I9: khi `dragForwarded == true` ngưng di chuyển không phải là UP trong timeout;
+    /// chỉ im lặng vượt timeout mới coi là UP bị mất.
     func scheduleWatchdog(for session: PrimaryPressSession) {
         session.watchdogWorkItem?.cancel()
         let button = session.button
         let task = sessionScheduler.schedule(after: 1.0) { [weak self, weak session] in
             guard let self, let session, session.state != .closed else { return }
-            if session.dragForwarded {
-                // I9: drag đang mở native session → không bao giờ synthesize UP từ inactivity.
-                session.watchdogWorkItem = nil
-                return
-            }
-            let elapsed = Date().timeIntervalSince(session.createdAt)
-            if elapsed > TapMouseConstants.primaryHoldWatchdogTimeout {
+            let now = Date()
+            let silence = now.timeIntervalSince(max(session.lastActivity, session.createdAt))
+            let heldDuration = now.timeIntervalSince(session.createdAt)
+            // Single Core watchdog verdict (I9): forwarded drags measure silence,
+            // non-forwarded presses measure total held duration.
+            switch PressGestureExclusion.watchdogVerdict(
+                dragForwarded: session.dragForwarded,
+                silence: silence,
+                heldDuration: heldDuration
+            ) {
+            case .keepWaiting, .forwardDragContinuation:
+                // Not stale yet (or drag still active): reschedule. Previously the
+                // forwarded-drag branch nilled the work item and never rescheduled,
+                // so a lost UP mid-drag left session+ledger stuck forever.
+                self.scheduleWatchdog(for: session)
+            case .clearWithoutNativeUp:
+                self.clearStalePrimarySuppressingActions(button)
+            case .clearAndPostNativeUp:
                 self.clearStalePrimary(button)
-                return
             }
-            self.scheduleWatchdog(for: session)
         }
         session.watchdogWorkItem = task
+    }
+
+    /// Watchdog clear for a still-held non-forwarded press: suppress the recognizer
+    /// instead of cancel + engine UP, and leave the engine primary intact so a
+    /// hold-combo survives past the 4s watchdog. The later real UP is then matched
+    /// against the suppressed recognizer state (no phantom single/delayed-single)
+    /// and clears the engine primary through the normal UP path; if that UP never
+    /// arrives, the engine's stale-state timeout reclaims it.
+    func clearStalePrimarySuppressingActions(_ button: MouseButton) {
+        guard let session = activeSessions.removeValue(forKey: button) else { return }
+        TapMouseFileLog.shared.write("EventTapController: clearing stale held primary \(button.displayName) (suppressing recognizer, keeping hold-combo primary)")
+        session.cancelAllTimers()
+        session.transition(to: .closed)
+        buttonClickRecognizer.suppressAllActionsForCurrentPress(button: button)
     }
 
     func clearStalePrimary(_ button: MouseButton) {

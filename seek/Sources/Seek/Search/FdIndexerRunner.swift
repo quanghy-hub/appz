@@ -5,20 +5,6 @@ import Foundation
 #endif
 
 extension FdIndexer {
-    /// Default blocking runner. Used by `scan(roots:run:)`; not cancellation aware
-    /// (use `scanAsync` for that) but still terminates fd after `timeout`.
-    static func runProcess(executable: URL, arguments: [String], maxEntries: Int) throws -> FdRunOutput {
-        let runner = FdRunner(
-            executable: executable,
-            arguments: arguments,
-            maxEntries: maxEntries,
-            timeout: defaultTimeout
-        )
-        return runner.run()
-    }
-
-    // MARK: - Asynchronous, cancellable scan
-
     /// Streams fd output and terminates the child process when the surrounding task is
     /// cancelled — the view model can therefore always stop a scan it started.
     ///
@@ -30,9 +16,9 @@ extension FdIndexer {
     ///   `FolderScanFailure` (timeout, crash, cancellation) plus the partial entries.
     static func scanAsync(
         roots: [URL],
-        maxDepth: Int = 7,
-        maxEntries: Int = 100_000,
-        excludedNames: Set<String> = FolderIndexer.defaultExcludedNames,
+        maxDepth: Int = FdIndexer.defaultMaxDepth,
+        maxEntries: Int = FdIndexer.defaultMaxEntries,
+        excludedNames: Set<String> = FdIndexer.defaultExcludedNames,
         executable: URL? = FdIndexer.executableURL(),
         timeout: TimeInterval = FdIndexer.defaultTimeout,
         executor: SearchExecutor = DispatchSearchExecutor.shared
@@ -42,30 +28,55 @@ extension FdIndexer {
         guard !normalized.isEmpty else {
             return FolderScanResult(entries: [], truncated: false, unreadableRoots: [])
         }
-        let args = arguments(
-            roots: normalized,
-            maxDepth: maxDepth,
-            maxResults: maxEntries,
-            excludedNames: excludedNames
-        )
-        let runner = FdRunner(
-            executable: executable,
-            arguments: args,
-            maxEntries: maxEntries,
-            timeout: timeout
-        )
-        let output = await executor.run {
-            runner.run()
-        } onCancel: {
-            runner.cancel()
+        // One fd run per root, each with its own `--max-results` cap: a single global cap
+        // lets an early root starve every later root. Runners already enforce the per-run
+        // record cap, so assembly below is uncapped (`Int.max`).
+        var allRecords: [String] = []
+        var anyTruncated = false
+        var firstFailure: FolderScanFailure?
+        var diagnosticsParts: [String] = []
+        for root in normalized {
+            guard !Task.isCancelled else {
+                if firstFailure == nil { firstFailure = .cancelled }
+                break
+            }
+            let args = arguments(
+                roots: [root],
+                maxDepth: maxDepth,
+                maxResults: maxEntries,
+                excludedNames: excludedNames
+            )
+            let runner = FdRunner(
+                executable: executable,
+                arguments: args,
+                maxEntries: maxEntries,
+                timeout: timeout
+            )
+            guard let output = await executor.runCancellable({
+                runner.run()
+            }, onCancel: {
+                runner.cancel()
+            }) else {
+                // Cancelled before this root's fd ever ran: report an empty failure so the
+                // caller keeps any previous good index instead of a root-only stub.
+                return FolderScanResult(entries: [], truncated: false, unreadableRoots: [], failure: .cancelled)
+            }
+            allRecords.append(contentsOf: output.records)
+            anyTruncated = anyTruncated || output.truncated
+            if firstFailure == nil {
+                firstFailure = output.failure
+            }
+            if let diagnostics = output.diagnostics, !diagnostics.isEmpty {
+                diagnosticsParts.append(diagnostics)
+            }
         }
         return result(
-            records: output.records,
+            records: allRecords,
             roots: normalized,
-            maxEntries: maxEntries,
-            truncated: output.truncated,
-            failure: output.failure,
-            diagnostics: output.diagnostics
+            maxEntries: Int.max,
+            truncated: anyTruncated,
+            failure: firstFailure,
+            diagnostics: diagnosticsParts.isEmpty ? nil : diagnosticsParts.joined(separator: "\n")
         )
     }
 }
@@ -198,25 +209,32 @@ final class FdRunner: @unchecked Sendable {
     }
 
     /// Drains NUL-separated fd stdout, stopping as soon as `maxEntries` records are collected.
+    /// A single offset cursor walks `pending`; the consumed prefix is dropped once per chunk
+    /// instead of copying the remaining `Data` for every record.
     private func readRecords(from handle: FileHandle) -> (records: [String], truncated: Bool) {
         var records: [String] = []
         var truncated = false
         var pending = Data()
+        var cursor = pending.startIndex
         stream: while true {
             let chunk = handle.availableData
             if chunk.isEmpty {
                 break
             }
             pending.append(chunk)
-            while let nul = pending.firstIndex(of: 0) {
-                let record = pending[pending.startIndex ..< nul]
-                pending = Data(pending[pending.index(after: nul)...])
+            while let nul = pending[cursor...].firstIndex(of: 0) {
+                let record = pending[cursor ..< nul]
+                cursor = pending.index(after: nul)
                 guard let text = String(bytes: record, encoding: .utf8), !text.isEmpty else { continue }
                 records.append(text)
                 if records.count >= maxEntries {
                     truncated = true
                     break stream
                 }
+            }
+            if cursor > pending.startIndex {
+                pending.removeSubrange(pending.startIndex ..< cursor)
+                cursor = pending.startIndex
             }
         }
         return (records, truncated)

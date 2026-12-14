@@ -36,15 +36,10 @@ public struct SystemPermissionChecker: PermissionChecking {
             }
             let status = AEDeterminePermissionToAutomateTarget(&desc, typeWildCard, typeWildCard, false)
             AEDisposeDesc(&desc)
-            if status == noErr {
-                return true
-            } else if status == errAEEventNotPermitted || status == -1744 /* errAEEventWouldRequireUserConsent */ {
-                return false
-            } else {
-                // If target app is not running (-600 / procNotFound) or unprompted,
-                // do not block or treat as denied, and never execute live AppleScript in polling loops.
-                return status != -1743
-            }
+            // Chỉ `noErr` là đã được cấp quyền. Mọi status khác — kể cả các mã lạ như app đích
+            // chưa chạy (-600) hay lỗi chưa rõ — đều KHÔNG được coi là granted: mục bắt buộc
+            // không được lặng lẽ cho qua trên lỗi lạ (đã biết `errAEEventNotPermitted` / -1744 cũng false).
+            return status == noErr
         }
     }
 

@@ -47,9 +47,9 @@ final class PressLedgerTests: XCTestCase {
         _ = ledger.resolve(.down, button: .right, fsmPasses: false)
         XCTAssertEqual(ledger.resolve(.up, button: .right, fsmPasses: false), .keep)
         ledger.recordSynthetic(.down, button: .right)
-        XCTAssertTrue(ledger.appHoldsDown(.right))
+        XCTAssertTrue(ledger.buttonsHoldingDown.contains(.right))
         ledger.recordSynthetic(.up, button: .right)
-        XCTAssertFalse(ledger.appHoldsDown(.right))
+        XCTAssertFalse(ledger.buttonsHoldingDown.contains(.right))
         XCTAssertEqual(ledger.resolve(.down, button: .right, fsmPasses: false), .keep)
         XCTAssertEqual(ledger.resolve(.up, button: .right, fsmPasses: false), .keep)
     }
@@ -82,7 +82,7 @@ final class PressLedgerTests: XCTestCase {
         var ledger = PressLedger()
         ledger.recordSynthetic(.down, button: .right)
         _ = ledger.resolve(.down, button: .right, fsmPasses: false)
-        XCTAssertTrue(ledger.appHoldsDown(.right))
+        XCTAssertTrue(ledger.buttonsHoldingDown.contains(.right))
     }
 
     func testButtonsAreIndependent() {

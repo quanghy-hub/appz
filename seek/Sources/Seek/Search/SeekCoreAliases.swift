@@ -10,3 +10,7 @@ typealias FolderMatcher = SeekCore.FolderMatcher
 typealias SearchRanker = SeekCore.SearchRanker
 typealias SearchExecutor = SeekCore.SearchExecutor
 typealias QueryRanker = SeekCore.QueryRanker
+typealias SearchLimits = SeekCore.SearchLimits
+typealias SearchScoring = SeekCore.SearchScoring
+typealias AbbreviatedPath = SeekCore.AbbreviatedPath
+typealias AppzFileIconCache = SeekCore.AppzFileIconCache

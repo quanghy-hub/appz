@@ -1,5 +1,4 @@
 import AppKit
-import AppzUI
 import Combine
 
 /// Presentation layer: published state plus thin intent forwarders. The app index, the folder
@@ -8,13 +7,12 @@ import Combine
 /// (see `SearchViewModel+Composition.swift` for the wiring).
 @MainActor
 final class SearchViewModel: ObservableObject {
-    static let appResultsLimit = 50
-    static let folderResultsLimit = 100
-    static let iconCacheLimit = 200
+    static let appResultsLimit = SearchLimits.appResultsLimit
+    static let folderResultsLimit = SearchLimits.folderResultsLimit
+    static let iconCacheLimit = SearchLimits.iconCacheLimit
 
     @Published var query: String = "" {
         didSet {
-            copiedPath = nil
             copiedFolderID = nil
             copiedQuoted = false
             launchError = nil
@@ -26,12 +24,14 @@ final class SearchViewModel: ObservableObject {
 
     @Published private(set) var results: [AppEntry] = []
     @Published private(set) var runningIDs: Set<String> = []
+    /// Running apps by bundle path: the green-dot lookup key, so a bundleID-less catalog
+    /// entry still matches a running entry that carries a bundleID (and vice versa).
+    @Published private(set) var runningPaths: Set<String> = []
     @Published var selectedIndex: Int = 0
     /// Index selected by a hover, so the list does not `scrollTo` under the cursor.
     @Published private(set) var hoveredIndex: Int?
 
     @Published private(set) var folderResults: [FolderEntry] = []
-    @Published private(set) var copiedPath: String?
     /// Identity of the row that was copied, independent of the quoting used for the pasteboard.
     @Published private(set) var copiedFolderID: String?
     /// Whether the last copy wrote a shell-quoted path.
@@ -40,7 +40,51 @@ final class SearchViewModel: ObservableObject {
     @Published private(set) var launchError: String?
 
     var isFolderMode: Bool {
-        query.hasPrefix("/")
+        FolderQueryParsing.isFolderMode(query)
+    }
+
+    /// Green-dot test: matches by path first, then by the published id set.
+    func isRunning(_ entry: AppEntry) -> Bool {
+        runningPaths.contains(entry.url.path) || runningIDs.contains(entry.id)
+    }
+
+    /// The single status-row text source (panel height derives from it too).
+    var statusText: String? {
+        if let launchError {
+            return launchError
+        }
+        if isScanning {
+            return visibleCount > 0 ? scanningText : nil
+        }
+        return scanIssueText
+    }
+
+    private var isScanning: Bool {
+        isFolderMode ? isFolderScanning : isAppScanning
+    }
+
+    private var scanningText: String {
+        isFolderMode ? "Đang quét thư mục…" : "Đang tải ứng dụng…"
+    }
+
+    /// Scan problems stay visible even when the result list is empty.
+    private var scanIssueText: String? {
+        var parts: [String] = []
+        if let status = folderScanStatus {
+            parts.append(status)
+        }
+        if !folderScanUnreadableRoots.isEmpty {
+            let roots = folderScanUnreadableRoots
+                .map { AbbreviatedPath.abbreviatedPath($0.path, home: home) }
+                .joined(separator: ", ")
+            parts.append("Không đọc được: \(roots)")
+        }
+        if isFolderScanTruncated {
+            parts.append(
+                "Kết quả quét bị giới hạn (độ sâu tối đa \(FdIndexer.defaultMaxDepth), thư mục bị loại trừ) có thể ẩn kết quả — thu hẹp thư mục gốc để thấy đủ."
+            )
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     /// True while an fd/DFS scan is in flight; a second scan is not started from keystrokes.
@@ -66,15 +110,6 @@ final class SearchViewModel: ObservableObject {
         coordinator.truncated
     }
 
-    /// Cache of the last app scan (empty until the first scan lands).
-    var entries: [AppEntry] {
-        catalog.entries
-    }
-
-    var lastFolderScanDateForTest: Date? {
-        coordinator.lastScanDate
-    }
-
     var selectedFolder: FolderEntry? {
         selection.folder
     }
@@ -84,11 +119,14 @@ final class SearchViewModel: ObservableObject {
         didSet { actions.onLaunched = onLaunched }
     }
 
-    private let catalog: AppCatalog
-    private let coordinator: FolderScanCoordinator
+    /// Exposed (internal) so tests can assert on the catalog/coordinator directly
+    /// instead of through accessors on this view model.
+    let catalog: AppCatalog
+    let coordinator: FolderScanCoordinator
+    private let home: String
     private let engine: SearchResultsEngine
     private let actions: SearchActions
-    private let icons = AppzFileIconCache(limit: SearchViewModel.iconCacheLimit)
+    private let icons: AppzFileIconCache
 
     private var selection: SearchSelection {
         SearchSelection(apps: results, folders: folderResults, isFolderMode: isFolderMode, index: selectedIndex)
@@ -98,12 +136,22 @@ final class SearchViewModel: ObservableObject {
         isFolderMode ? folderResults.count : results.count
     }
 
-    init(catalog: AppCatalog, coordinator: FolderScanCoordinator, engine: SearchResultsEngine, actions: SearchActions) {
+    init(catalog: AppCatalog, coordinator: FolderScanCoordinator, engine: SearchResultsEngine, actions: SearchActions, icons: AppzFileIconCache? = nil, home: String = NSHomeDirectory()) {
         self.catalog = catalog
         self.coordinator = coordinator
+        self.home = home
         self.engine = engine
         self.actions = actions
-        engine.onApps = { [weak self] apps, runningIDs in self?.publish(apps, runningIDs: runningIDs) }
+        // One injected icon cache for the whole panel (app + folder rows).
+        self.icons = icons ?? .shared
+        // Forward scan-state changes so the scanning row appears immediately; the
+        // engine still owns the re-ranking reaction to finished results.
+        coordinator.onChange = { [weak self, weak engine] event in
+            guard let self else { return }
+            if event == .state { objectWillChange.send() }
+            engine?.folderScanDidChange(event)
+        }
+        engine.onApps = { [weak self] apps, running in self?.publish(apps, running: running) }
         engine.onFolders = { [weak self] folders in self?.publish(folders) }
         actions.onError = { [weak self] message in self?.launchError = message }
     }
@@ -117,11 +165,6 @@ final class SearchViewModel: ObservableObject {
     /// next opening instead of up to `minRefreshInterval` later.
     func invalidateAppRefreshCooldown() {
         catalog.invalidateCooldown()
-    }
-
-    @discardableResult
-    func refreshFolderIndex(force: Bool = false) -> Bool {
-        coordinator.refresh(force: force)
     }
 
     func foldersRootsChanged() {
@@ -148,11 +191,11 @@ final class SearchViewModel: ObservableObject {
     }
 
     func reset() {
-        copiedPath = nil
         copiedFolderID = nil
         copiedQuoted = false
         launchError = nil
         hoveredIndex = nil
+        engine.invalidateRunningCache()
         query = "" // didSet runs the engine, which rebuilds the browsing list
     }
 
@@ -188,7 +231,7 @@ final class SearchViewModel: ObservableObject {
         guard let folder = selectedFolder,
               let path = actions.copyPath(folder, quoted: quoted)
         else { return }
-        copiedPath = path
+        _ = path
         copiedFolderID = folder.id
         copiedQuoted = quoted
     }
@@ -197,10 +240,15 @@ final class SearchViewModel: ObservableObject {
         icons.icon(forPath: entry.url.path)
     }
 
+    func icon(forPath path: String) -> NSImage {
+        icons.icon(forPath: path)
+    }
+
     /// Results arrive off the main actor, so the selection may now point past the last row.
-    private func publish(_ apps: [AppEntry], runningIDs: Set<String>) {
+    private func publish(_ apps: [AppEntry], running: [AppEntry]) {
         results = apps
-        self.runningIDs = runningIDs
+        runningIDs = Set(running.map(\.id))
+        runningPaths = Set(running.map(\.url.path))
         clampSelection()
     }
 

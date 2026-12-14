@@ -20,6 +20,8 @@ public struct TranslationCredentialStore: Sendable {
     private let backend: SecretBackend
 
     public init(
+        // NOTE: keep this exact service string. Renaming it would orphan every credential
+        // already stored in users' keychains (items are keyed by service + account).
         service: String = "com.best.translatz.translation-credentials",
         backend: (any AppzKeychainBackend)? = nil
     ) {
@@ -31,24 +33,16 @@ public struct TranslationCredentialStore: Sendable {
         AppInstanceGuard.isRunningTests ? VolatileSecretBackend.shared : KeychainSecretBackend()
     }
 
+    /// Facade over the shared keychain; `backend` stays injectable for tests.
+    private var keychain: AppzKeychain {
+        AppzKeychain(service: service, backend: backend)
+    }
+
     public func string(for account: Account) -> String? {
-        guard let item = backend.get(service: service, account: account.rawValue),
-              let value = String(data: item.data, encoding: .utf8)
-        else {
-            return nil
-        }
-
-        let targetAccessibility = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String
-        if item.accessibility != targetAccessibility {
-            _ = backend.set(
-                service: service,
-                account: account.rawValue,
-                data: item.data,
-                accessibility: targetAccessibility
-            )
-        }
-
-        return value
+        keychain.read(
+            account: account.rawValue,
+            migratingTo: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String
+        )
     }
 
     @discardableResult
@@ -57,18 +51,15 @@ public struct TranslationCredentialStore: Sendable {
             return delete(account)
         }
 
-        let data = Data(value.utf8)
-        let targetAccessibility = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String
-        return backend.set(
-            service: service,
+        return keychain.save(
+            value,
             account: account.rawValue,
-            data: data,
-            accessibility: targetAccessibility
+            accessibility: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String
         )
     }
 
     @discardableResult
     public func delete(_ account: Account) -> Bool {
-        backend.delete(service: service, account: account.rawValue)
+        keychain.delete(account: account.rawValue)
     }
 }

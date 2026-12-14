@@ -3,18 +3,19 @@ import AppzUI
 import SwiftUI
 
 @MainActor
-public struct AppzPermissionView: View {
+struct AppzPermissionView: View {
     @ObservedObject var coordinator: PermissionCoordinator
     var onClose: (() -> Void)?
 
     @State private var isPulsing = false
+    @Environment(\.scenePhase) private var scenePhase
 
-    public init(coordinator: PermissionCoordinator, onClose: (() -> Void)? = nil) {
+    init(coordinator: PermissionCoordinator, onClose: (() -> Void)? = nil) {
         self.coordinator = coordinator
         self.onClose = onClose
     }
 
-    public var body: some View {
+    var body: some View {
         VStack(spacing: 20) {
             // Header
             VStack(spacing: 8) {
@@ -60,13 +61,14 @@ public struct AppzPermissionView: View {
                         Circle()
                             .fill(Color.orange)
                             .frame(width: 7, height: 7)
-                            .opacity(isPulsing ? 0.3 : 1.0)
+                            .opacity(isPulsing && scenePhase == .active ? 0.3 : 1.0)
                             .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: isPulsing)
                         Text("Đang lắng nghe cấp quyền...")
                             .font(.system(size: 11))
                             .foregroundColor(.secondary)
                     }
-                    .onAppear { isPulsing = true }
+                    .onAppear { isPulsing = scenePhase == .active }
+                    .onChange(of: scenePhase) { _, phase in isPulsing = phase == .active }
                 }
 
                 Spacer()
@@ -151,54 +153,3 @@ public struct AppzPermissionView: View {
     }
 }
 
-@MainActor
-public struct AppzPermissionWarningBanner: View {
-    @ObservedObject var coordinator: PermissionCoordinator
-    public let onOpenSettings: (() -> Void)?
-
-    public init(coordinator: PermissionCoordinator, onOpenSettings: (() -> Void)? = nil) {
-        self.coordinator = coordinator
-        self.onOpenSettings = onOpenSettings
-    }
-
-    public var body: some View {
-        if coordinator.anyMissing {
-            HStack(spacing: 12) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundColor(.orange)
-                    .font(.system(size: 16))
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Chưa cấp đủ quyền hệ thống")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.primary)
-
-                    Text("\(coordinator.appIdentity.name) cần được cấp quyền để hoạt động chính xác.")
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
-                }
-
-                Spacer()
-
-                Button("Cấp quyền") {
-                    if let onOpenSettings {
-                        onOpenSettings()
-                    } else {
-                        AppzPermissionWindowController.show(coordinator: coordinator)
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .background(Color.orange.opacity(0.12))
-            .overlay(
-                Rectangle()
-                    .frame(height: 1)
-                    .foregroundColor(Color.orange.opacity(0.25)),
-                alignment: .bottom
-            )
-        }
-    }
-}

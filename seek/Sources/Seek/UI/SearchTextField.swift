@@ -82,8 +82,9 @@ struct SearchTextField: NSViewRepresentable {
         context.coordinator.textView = textView
 
         scrollView.documentView = textView
-        DispatchQueue.main.async { [weak textView] in
+        DispatchQueue.main.async { [weak textView, weak coordinator = context.coordinator] in
             guard let textView, let window = textView.window else { return }
+            coordinator?.observeKeyWindow(of: textView)
             window.makeFirstResponder(textView)
         }
         return scrollView
@@ -91,6 +92,7 @@ struct SearchTextField: NSViewRepresentable {
 
     func updateNSView(_: NSScrollView, context: Context) {
         guard let textView = context.coordinator.textView else { return }
+        context.coordinator.observeKeyWindow(of: textView)
         // Never fight the input method while it is composing.
         guard !textView.hasMarkedText(), textView.string != text else { return }
         textView.string = text
@@ -105,12 +107,18 @@ struct SearchTextField: NSViewRepresentable {
         init(text: Binding<String>) {
             self.text = text
             super.init()
+        }
+
+        /// Registers the become-key observer scoped to the `SearchPanel` hosting this
+        /// field (the panel is only known once the text view is in a window), so other
+        /// windows becoming key never steal the search field's focus handling.
+        func observeKeyWindow(of textView: SearchTextView) {
+            guard keyObserver == nil, let panel = textView.window as? SearchPanel else { return }
             keyObserver = NotificationCenter.default.addObserver(
                 forName: NSWindow.didBecomeKeyNotification,
-                object: nil,
+                object: panel,
                 queue: .main
-            ) { [weak self] note in
-                guard note.object is SearchPanel else { return }
+            ) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self, let textView = self.textView, let window = textView.window else { return }
                     window.makeFirstResponder(textView)

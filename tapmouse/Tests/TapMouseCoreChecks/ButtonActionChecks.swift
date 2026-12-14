@@ -56,7 +56,7 @@ func checkArrowNavigationShortcutsIncludeFunction() throws {
     ]
 
     for (actionID, displayString) in arrowActionIDs {
-        let shortcut = ActionLibrary.definition(id: actionID)?.defaultShortcut
+        let shortcut = ActionLibrary.definition(for: actionID)?.defaultShortcut
         expectEqual(shortcut?.modifiers.contains(.function), true)
         expectEqual(shortcut?.displayString, displayString)
     }
@@ -90,7 +90,7 @@ func checkWindowArrangeAndResizeActionsAreAvailable() {
     ]
 
     for actionID in actionIDs {
-        let definition = ActionLibrary.definition(id: actionID)
+        let definition = ActionLibrary.definition(for: actionID)
         expectEqual(definition?.category, .windowControl)
         expectEqual(definition?.kind, .systemControl)
         expectEqual(UserAction.catalogAction(actionId: actionID).isExecutable, true)
@@ -98,8 +98,8 @@ func checkWindowArrangeAndResizeActionsAreAvailable() {
 }
 
 func checkHorizontalScrollActionsAreAvailable() {
-    let scrollLeft = ActionLibrary.definition(id: "scroll_left")
-    let scrollRight = ActionLibrary.definition(id: "scroll_right")
+    let scrollLeft = ActionLibrary.definition(for: "scroll_left")
+    let scrollRight = ActionLibrary.definition(for: "scroll_right")
 
     expectEqual(scrollLeft?.name, "Scroll Left")
     expectEqual(scrollRight?.name, "Scroll Right")

@@ -14,7 +14,6 @@ struct BrowserAudioTabTests {
         #expect(tab?.title == "Song Title")
         #expect(tab?.mediaElementCount == 3)
         #expect(tab?.audibleMediaElementCount == 1)
-        #expect(tab?.url == "https://example.com")
         #expect(tab?.browserName == "Safari")
     }
 

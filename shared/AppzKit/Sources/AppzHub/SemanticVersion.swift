@@ -11,7 +11,18 @@ public struct SemanticVersion: Comparable, Hashable, Sendable, CustomStringConve
         self.major = major
         self.minor = minor
         self.patch = patch
-        self.prerelease = prerelease
+        // Chuẩn hoá identifier số trong prerelease về dạng Int ("beta.01" -> "beta.1") để
+        // `==` (chuỗi) và `<` luôn đồng thuận với nhau qua cả hai đường khởi tạo.
+        self.prerelease = prerelease.flatMap { raw -> String? in
+            guard !raw.isEmpty else { return nil }
+            return raw.split(separator: ".", omittingEmptySubsequences: false).map { part -> String in
+                let text = String(part)
+                if !text.isEmpty, text.allSatisfy(\.isNumber), let value = Int(text) {
+                    return String(value)
+                }
+                return text
+            }.joined(separator: ".")
+        }
     }
 
     /// Nhận "1.2.3", "v1.2.3", "1.2" hoặc "1.2.3-beta.1"; phần build "+..." bị bỏ qua.

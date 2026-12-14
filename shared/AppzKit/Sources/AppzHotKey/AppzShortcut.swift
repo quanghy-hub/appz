@@ -184,10 +184,20 @@ public enum AppzKeyNameResolver {
         if let label = specialKeyLabels[keyCode] {
             return label
         }
+        // Phím keypad gõ ra cùng ký tự với bàn phím chính ("1", ".", "+"): phải nhãn riêng
+        // `Key(<keyCode>)` để storage round-trip về đúng keyCode keypad thay vì phím chính.
+        if isKeypadKeyCode(keyCode) {
+            return rawKeyLabel(for: keyCode)
+        }
         if let characters = charactersIgnoringModifiers, !characters.isEmpty {
             return characters.uppercased()
         }
         return rawKeyLabel(for: keyCode)
+    }
+
+    /// Keypad: 65...87 (`.` `*` `+` `/` enter `-` `=` và các chữ số 0-5) cộng 88/89/91/92 (chữ số 6-9).
+    static func isKeypadKeyCode(_ keyCode: UInt16) -> Bool {
+        (65 ... 87).contains(keyCode) || [88, 89, 91, 92].contains(keyCode)
     }
 
     /// Nhãn của một token đã parse. Giữ lại dạng `Key(<n>)` để `parse(storageString) == shortcut`.

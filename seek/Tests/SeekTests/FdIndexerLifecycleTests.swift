@@ -86,7 +86,7 @@ struct FdIndexerLifecycleTests {
         #expect(elapsed < 20)
     }
 
-    @Test func stderrIsCapturedForDiagnostics() async throws {
+    @Test func stderrFailureIsReportedViaStatus() async throws {
         let script = try makeScript("""
         #!/bin/sh
         echo "fake fd exploded" >&2
@@ -97,7 +97,7 @@ struct FdIndexerLifecycleTests {
             executable: script
         )
         #expect(result?.failure == .failed(status: 3))
-        #expect(result?.diagnostics?.contains("fake fd exploded") == true)
+        // stderr is log-only (never stored on the result); the exit status is the signal.
     }
 
     @Test func emptyOutputKeepsTheRootsOnly() async throws {
@@ -133,16 +133,8 @@ struct FdIndexerLifecycleTests {
     }
 
     @Test func missingExecutableMeansUnavailable() async {
-        // nil (not a failure) is what lets the caller use the DFS fallback.
+        // nil (not a failure) is what lets the caller report fd as unavailable.
         let result = await FdIndexer.scanAsync(roots: [URL(fileURLWithPath: "/tmp")], executable: nil)
         #expect(result == nil)
-    }
-
-    @Test func folderIndexerHonoursCancellation() {
-        let root = URL(fileURLWithPath: NSTemporaryDirectory())
-        let result = FolderIndexer.scan(roots: [root], isCancelled: { true })
-        #expect(result.failure == .cancelled)
-        #expect(result.entries.isEmpty)
-        #expect(result.truncated)
     }
 }

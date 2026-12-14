@@ -9,46 +9,49 @@ enum BrowserAudioScripts {
         return """
         (() => { const volume = \(
             volumeText
-        ); document.querySelectorAll('video,audio').forEach((media) => { media.volume = volume; media.muted = volume === 0; }); return true; })();
+        ); document.querySelectorAll('video,audio').forEach((media) => { media.volume = volume; }); return true; })();
         """.appleScriptEscaped()
     }
 
     static func safariScanScript() -> String {
-        """
-        set outputLines to {}
-        tell application "Safari"
-            repeat with windowIndex from 1 to count of windows
-                repeat with tabIndex from 1 to count of tabs of window windowIndex
-                    set tabRef to tab tabIndex of window windowIndex
-                    set tabTitle to my cleanText(name of tabRef)
-                    set tabURL to my cleanText(URL of tabRef)
-                    set tabPID to ""
-                    try
-                        set tabPID to (pid of tabRef) as text
-                    on error
-                        set tabPID to ""
-                    end try
-                    set mediaInfo to do JavaScript "\(scanMediaJavaScript())" in tabRef
-                    set end of outputLines to ((windowIndex as text) & tab & (tabIndex as text) & tab & (tabPID as text) & tab & tabTitle & tab & mediaInfo & tab & tabURL)
-                end repeat
-            end repeat
-        end tell
-        return my joinLines(outputLines)
-        \(sharedAppleScriptHandlers)
-        """
+        scanScript(for: .safari)
     }
 
     static func chromeScanScript() -> String {
-        """
+        scanScript(for: .chrome)
+    }
+
+    /// One scan template for both browsers. Safari differs only in: the tab title property
+    /// (`name` vs `title`), the JavaScript verb (`do JavaScript` vs `execute javascript`),
+    /// and a readable tab PID (Chrome tabs report no PID, so the column is an empty literal).
+    static func scanScript(for target: BrowserTarget) -> String {
+        let titleProperty = target == .safari ? "name" : "title"
+        let javaScriptVerb = target == .safari ? "do JavaScript" : "execute javascript"
+        let pidBlock = target == .safari
+            ? """
+            try
+                set tabPID to (pid of tabRef) as text
+            on error
+                set tabPID to ""
+            end try
+            """
+            : ""
+        let pidColumn = target == .safari ? "tabPID" : "\"\""
+        return """
         set outputLines to {}
-        tell application "Google Chrome"
+        tell application "\(target.applicationName)"
             repeat with windowIndex from 1 to count of windows
                 repeat with tabIndex from 1 to count of tabs of window windowIndex
                     set tabRef to tab tabIndex of window windowIndex
-                    set tabTitle to my cleanText(title of tabRef)
+                    set tabTitle to my cleanText(\(titleProperty) of tabRef)
+        \(pidBlock)
                     set tabURL to my cleanText(URL of tabRef)
-                    set mediaInfo to execute javascript "\(scanMediaJavaScript())" in tabRef
-                    set end of outputLines to ((windowIndex as text) & tab & (tabIndex as text) & tab & "" & tab & tabTitle & tab & mediaInfo & tab & tabURL)
+                    try
+                        set mediaInfo to \(javaScriptVerb) "\(scanMediaJavaScript())" in tabRef
+                    on error
+                        set mediaInfo to "0" & tab & "0"
+                    end try
+                    set end of outputLines to ((windowIndex as text) & tab & (tabIndex as text) & tab & \(pidColumn) & tab & tabTitle & tab & mediaInfo & tab & tabURL)
                 end repeat
             end repeat
         end tell
@@ -59,7 +62,7 @@ enum BrowserAudioScripts {
 
     private static func scanMediaJavaScript() -> String {
         """
-        (() => { const media = Array.from(document.querySelectorAll('video,audio')); const audible = media.filter((item) => !item.paused && !item.muted && item.volume > 0).length; return `${media.length}\\t${audible}`; })();
+        (() => { const media = Array.from(document.querySelectorAll('video,audio')); const audible = media.filter((item) => !item.paused && !item.muted).length; return `${media.length}\\t${audible}`; })();
         """.appleScriptEscaped()
     }
 

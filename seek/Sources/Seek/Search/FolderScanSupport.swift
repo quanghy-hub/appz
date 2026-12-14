@@ -1,10 +1,19 @@
 import Foundation
 
+/// Result of one folder scan (the async `fd` path is the only scanner).
+struct FolderScanResult {
+    var entries: [FolderEntry]
+    var truncated: Bool
+    var unreadableRoots: [URL]
+    /// Set when the scan did not complete (timeout, crash, cancellation); the UI shows it.
+    var failure: FolderScanFailure?
+}
+
 /// Why an fd scan did not deliver a complete result.
 ///
 /// Only `nil` from `FdIndexer.scanAsync` means "fd is not available": every other problem
 /// (timeout, crash, cancellation) is reported through this value so callers never silently
-/// fall back to the slow in-process walk.
+/// fall back to a slow in-process walk.
 enum FolderScanFailure: Equatable, Sendable {
     case timedOut
     case cancelled
@@ -20,30 +29,16 @@ enum FolderScanFailure: Equatable, Sendable {
             "Đã huỷ quét thư mục."
         case let .failed(status):
             "fd lỗi (mã \(status)) — kết quả có thể chưa đầy đủ."
-        case .launchFailed:
-            "Không chạy được fd — kết quả có thể chưa đầy đủ."
-        }
-    }
-}
-
-enum FdError: Error, LocalizedError {
-    case processFailed(status: Int32)
-    case timedOut
-    case cancelled
-
-    var errorDescription: String? {
-        switch self {
-        case let .processFailed(status):
-            "fd process failed with exit code \(status)"
-        case .timedOut:
-            "fd process timed out"
-        case .cancelled:
-            "fd process was cancelled"
+        case let .launchFailed(reason):
+            reason.isEmpty
+                ? "Không chạy được fd — kết quả có thể chưa đầy đủ."
+                : "Không chạy được fd (\(reason)) — kết quả có thể chưa đầy đủ."
         }
     }
 }
 
 /// Raw output of one fd invocation: records still carry fd's trailing "/" for directories.
+/// `diagnostics` is log-only transport; it is never stored on `FolderScanResult`.
 struct FdRunOutput: Sendable {
     var records: [String] = []
     var truncated: Bool = false

@@ -36,7 +36,7 @@ final class AudioMixerViewModel: ObservableObject {
         let catalog = audioSessionCatalog
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let items = await catalog.loadItems()
+            let items = await catalog.loadItems(includeBrowserTabs: isBrowserAudioAvailable)
             audioMixerItems = items
 
             if items.isEmpty {
@@ -103,18 +103,6 @@ final class AudioMixerViewModel: ObservableObject {
     private func removeCommitTask(itemID: AudioMixerItem.ID, id: UUID) {
         guard audioCommitTasks[itemID]?.id == id else { return }
         audioCommitTasks.removeValue(forKey: itemID)
-    }
-
-    /// Explicit cleanup; call from view lifecycle before deallocation
-    func cleanup() {
-        for commit in audioCommitTasks.values {
-            commit.task.cancel()
-        }
-        audioCommitTasks.removeAll()
-        guard !didStop else { return }
-        didStop = true
-        let catalog = audioSessionCatalog
-        Task { await catalog.stop() }
     }
 
     isolated deinit {

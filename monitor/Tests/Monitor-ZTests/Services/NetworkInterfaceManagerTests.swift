@@ -73,22 +73,6 @@ struct NetworkInterfaceManagerTests {
         #expect(lookupCount == 1)
     }
 
-    @Test("Lookup is re-invoked after cache invalidation")
-    func lookupReInvokedAfterInvalidation() async {
-        nonisolated(unsafe) var lookupCount = 0
-        let manager = NetworkInterfaceManager(interfaceLookup: {
-            lookupCount += 1
-            return "en1"
-        })
-
-        _ = await manager.getPrimaryInterface()
-        #expect(lookupCount == 1)
-
-        await manager.invalidateCache()
-        _ = await manager.getPrimaryInterface()
-        #expect(lookupCount == 2)
-    }
-
     @Test("Concurrent calls from 8 tasks all return the same value")
     func concurrentAccess() async {
         let manager = NetworkInterfaceManager(interfaceLookup: { "en0" })
@@ -110,21 +94,5 @@ struct NetworkInterfaceManagerTests {
         for result in results {
             #expect(result == "en0")
         }
-    }
-
-    @Test("Cache invalidation resets state so subsequent lookup runs again")
-    func cacheInvalidationTriggersRefresh() async {
-        nonisolated(unsafe) var lookupCount = 0
-        let manager = NetworkInterfaceManager(interfaceLookup: {
-            lookupCount += 1
-            return "en1"
-        })
-
-        _ = await manager.getPrimaryInterface()
-        #expect(lookupCount == 1)
-
-        await manager.invalidateCache()
-        _ = await manager.getPrimaryInterface()
-        #expect(lookupCount == 2)
     }
 }

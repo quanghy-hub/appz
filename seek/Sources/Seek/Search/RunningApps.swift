@@ -13,7 +13,7 @@ enum RunningApps {
 
     static func current(
         excluding ownBundleID: String? = Bundle.main.bundleIdentifier,
-        limit: Int = 8,
+        limit: Int = SearchLimits.defaultRunningLimit,
         applicationProvider: @MainActor () -> [NSRunningApplication] = { NSWorkspace.shared.runningApplications }
     ) -> [AppEntry] {
         let infos = applicationProvider().map {
@@ -30,8 +30,7 @@ enum RunningApps {
     static func entries(from infos: [Info], excluding ownBundleID: String?, limit: Int) -> [AppEntry] {
         let entries: [AppEntry] = infos.compactMap { info in
             guard info.isRegular, let url = info.url, ownBundleID == nil || info.bundleID != ownBundleID else { return nil }
-            let fileName = url.deletingPathExtension().lastPathComponent
-            return AppEntry(name: info.name ?? fileName, fileName: fileName, url: url, bundleID: info.bundleID)
+            return AppEntry(bundleURL: url, name: info.name, bundleID: info.bundleID)
         }
         let sorted = entries.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         return Array(sorted.prefix(limit))

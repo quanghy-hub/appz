@@ -11,22 +11,29 @@ public enum AppMatcher {
     private struct Scored {
         let entry: AppEntry
         let score: Int
+        let lastUsed: Date
     }
 
-    public static func rank(query: String, entries: [AppEntry], usage: [String: Int], limit: Int = 8) -> [AppEntry] {
+    public static func rank(query: String, entries: [AppEntry], usage: [String: Int], lastUsed: [String: Date] = [:], limit: Int = SearchLimits.defaultRankLimit) -> [AppEntry] {
         let needle = normalize(query.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !needle.isEmpty, limit > 0 else { return [] }
 
         let scored: [Scored] = entries.compactMap { entry in
             let base = max(score(needle, normalize(entry.name)), score(needle, normalize(entry.fileName)))
             guard base > 0 else { return nil }
-            return Scored(entry: entry, score: base + min(usage[entry.id] ?? 0, usageCap) * usageWeight)
+            // Usage may be keyed by bundleID (`id`) or, for bundleID-less entries, by path.
+            let count = max(usage[entry.id] ?? 0, usage[entry.url.path] ?? 0)
+            let used = lastUsed[entry.id] ?? lastUsed[entry.url.path] ?? .distantPast
+            return Scored(entry: entry, score: base + min(count, usageCap) * usageWeight, lastUsed: used)
         }
 
         return scored
             .sorted { lhs, rhs in
                 if lhs.score != rhs.score {
                     return lhs.score > rhs.score
+                }
+                if lhs.lastUsed != rhs.lastUsed {
+                    return lhs.lastUsed > rhs.lastUsed
                 }
                 if lhs.entry.name.count != rhs.entry.name.count {
                     return lhs.entry.name.count < rhs.entry.name.count
@@ -44,35 +51,6 @@ public enum AppMatcher {
     }
 
     private static func score(_ needle: String, _ text: String) -> Int {
-        if text == needle {
-            return 1000
-        }
-        if text.hasPrefix(needle) {
-            return 800
-        }
-
-        let words = text.split { $0 == " " || $0 == "-" || $0 == "_" || $0 == "." }
-        let initials = String(words.compactMap(\.first))
-        if initials.hasPrefix(needle) {
-            return 600
-        }
-        if words.contains(where: { $0.hasPrefix(needle) }) {
-            return 500
-        }
-        if text.contains(needle) {
-            return 300
-        }
-        return isSubsequence(needle, of: text) ? 100 : 0
-    }
-
-    private static func isSubsequence(_ needle: String, of text: String) -> Bool {
-        var index = needle.startIndex
-        for character in text {
-            guard index < needle.endIndex else { break }
-            if needle[index] == character {
-                index = needle.index(after: index)
-            }
-        }
-        return index == needle.endIndex
+        SearchScoring.score(needle: needle, text: text, initials: SearchScoring.initials(of: text))
     }
 }

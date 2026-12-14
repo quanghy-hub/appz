@@ -4,6 +4,8 @@ import TapMouseCore
 
 struct SettingsMouseView: View {
     @ObservedObject var viewModel: SettingsViewModel
+    // #8: selection was a dead-ish VM property; it is purely local view state now.
+    @State private var selectedPrimaryButton: MouseButton = .button3
 
     var body: some View {
         AppzSettingsSplitLayout {
@@ -26,10 +28,10 @@ struct SettingsMouseView: View {
 
     private var sidebarSelection: Binding<MouseButton?> {
         Binding(
-            get: { viewModel.selectedPrimaryButton },
+            get: { selectedPrimaryButton },
             set: { newValue in
                 if let newValue {
-                    viewModel.selectedPrimaryButton = newValue
+                    selectedPrimaryButton = newValue
                 }
             }
         )
@@ -37,7 +39,7 @@ struct SettingsMouseView: View {
 
     @ViewBuilder
     private var detailHeader: some View {
-        let button = viewModel.selectedPrimaryButton
+        let button = selectedPrimaryButton
         let layer = viewModel.config.holdCombo.layer(for: button) ?? HoldLayer(primaryButton: button, enabled: false)
 
         VStack(alignment: .leading, spacing: AppzSettingsMetrics.sectionSpacing) {
@@ -61,7 +63,7 @@ struct SettingsMouseView: View {
 
     @ViewBuilder
     private var detailContent: some View {
-        let button = viewModel.selectedPrimaryButton
+        let button = selectedPrimaryButton
 
         VStack(alignment: .leading, spacing: AppzSettingsMetrics.sectionSpacing) {
             AppzSettingsCard(title: "Hành động bấm nút", icon: "cursorarrow.click.2") {

@@ -97,10 +97,10 @@ final class ActionsCoverageLibraryTests: XCTestCase {
         XCTAssertTrue(byId.contains(where: { $0.id == "media_play_pause" }))
 
         // Static definition lookups
-        XCTAssertEqual(ActionRegistry.definition(id: "copy")?.id, "copy")
-        XCTAssertEqual(ActionRegistry.definition("copy")?.id, "copy")
         XCTAssertEqual(ActionRegistry.definition(for: "copy")?.id, "copy")
-        XCTAssertNil(ActionRegistry.definition(id: "nonexistent_action_xyz"))
+        XCTAssertEqual(ActionRegistry.definition(for: "copy")?.id, "copy")
+        XCTAssertEqual(ActionRegistry.definition(for: "copy")?.id, "copy")
+        XCTAssertNil(ActionRegistry.definition(for: "nonexistent_action_xyz"))
 
         // Unknown action returns nil
         XCTAssertNil(registry.action(for: "nonexistent_action_xyz"))

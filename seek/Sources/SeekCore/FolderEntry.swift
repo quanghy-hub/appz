@@ -6,7 +6,10 @@ public struct FolderEntry: Identifiable, Hashable, Sendable {
     public let isDirectory: Bool
     public let normalizedName: String
     public let nameInitials: String
+    /// Normalized full path (stored once at init; used for path matching).
     public let normalizedPath: String
+    /// Word initials of `normalizedPath`, precomputed once for path-mode queries.
+    public let normalizedPathInitials: String
 
     public init(name: String, url: URL, isDirectory: Bool = true) {
         self.name = name
@@ -14,25 +17,13 @@ public struct FolderEntry: Identifiable, Hashable, Sendable {
         self.isDirectory = isDirectory
         let normName = AppMatcher.normalize(name)
         normalizedName = normName
-        let words = normName.split { $0 == " " || $0 == "-" || $0 == "_" || $0 == "." }
-        nameInitials = String(words.compactMap(\.first))
-        normalizedPath = AppMatcher.normalize(url.path)
+        nameInitials = SearchScoring.initials(of: normName)
+        let normPath = AppMatcher.normalize(url.path)
+        normalizedPath = normPath
+        normalizedPathInitials = SearchScoring.initials(of: normPath)
     }
 
     public var id: String {
         url.path
-    }
-
-    /// Returns the folder's full path with the home directory abbreviated to "~".
-    public func displayPath(home: String) -> String {
-        // Same abbreviation the app-side `abbreviatedParentPath` applies; inlined because
-        // SeekCore must not depend on the app target's UI helpers.
-        if url.path == home {
-            return "~"
-        }
-        if url.path.hasPrefix(home + "/") {
-            return "~" + String(url.path.dropFirst(home.count))
-        }
-        return url.path
     }
 }

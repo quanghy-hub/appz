@@ -1,5 +1,5 @@
+import AppKit
 import AppzFoundation
-import AppzPermissions
 import Combine
 import Foundation
 
@@ -12,48 +12,14 @@ import Foundation
 /// opened only through `openSettings(for:)`, which uses an injectable opener.
 @MainActor
 final class PermissionManager: ObservableObject {
-    static let shared = PermissionManager()
-
-    /// Shared AppzPermissions coordinator kept for the legacy permission window and the music-blocker callback.
-    let coordinator: PermissionCoordinator
-
-    static let accessibilityItem = PermissionItem(
-        id: "accessibility",
-        type: .accessibility,
-        title: "Trợ năng (Phím media)",
-        description: "Nhận phím Play media toàn cục và tạm dừng Apple Music/iTunes khi chặn nhạc đang bật.",
-        iconSystemName: "hand.point.up.braille.fill",
-        isRequired: true
-    )
-
-    static let automationItem = PermissionItem(
-        id: "appleEvents",
-        type: .automation(),
-        title: "Apple Events (Tab trình duyệt)",
-        description: "Đọc các tab Safari/Google Chrome đang phát và đổi âm lượng từng tab.",
-        iconSystemName: "applescript.fill",
-        isRequired: false
-    )
-
-    static let audioCaptureItem = PermissionItem(
-        id: "audioCapture",
-        type: .screenCapture,
-        title: "Ghi âm thanh hệ thống (Âm lượng từng ứng dụng)",
-        description: "Ghi âm thanh đầu ra qua các tap tiến trình Core Audio cho bộ trộn âm lượng từng ứng dụng.",
-        iconSystemName: "waveform.badge.mic",
-        isRequired: false
-    )
-
-    /// Backwards-compatible alias: the old code called this Screen Recording even though only audio is captured.
-    static let screenCaptureItem = audioCaptureItem
-
     private let checker: any MonitorPermissionChecking
     private let settingsOpener: any SystemSettingsOpening
 
     @Published private(set) var statuses: [MonitorPermission: MonitorPermissionStatus]
-    @Published private(set) var isMonitoring = false
-    private(set) var lastCheckTime = Date.distantPast
-    private(set) var lastRequestedPermission: MonitorPermission?
+    /// Per-browser Apple Events states (Automation is per target app, not one global grant).
+    @Published private(set) var browserAutomationStatuses: [String: MonitorPermissionStatus] = [:]
+    /// Token for the activation-refresh observer; removed in deinit.
+    private var activationObserver: NSObjectProtocol?
 
     private var monitoringTask: Task<Void, Never>?
     private var monitoringInterval: TimeInterval?
@@ -61,6 +27,8 @@ final class PermissionManager: ObservableObject {
     /// Invoked when Accessibility transitions to granted. Kept as a plain callback so the music blocker can wire
     /// itself without knowing about the permission model.
     var onAccessibilityGranted: (() -> Void)?
+    /// Invoked on a transition into `.denied` (revoked while running), so dependents can stop.
+    var onAccessibilityDenied: (() -> Void)?
 
     init(
         checker: any MonitorPermissionChecking = SystemMonitorPermissionChecker(),
@@ -72,15 +40,17 @@ final class PermissionManager: ObservableObject {
             uniqueKeysWithValues: MonitorPermission.allCases.map { ($0, MonitorPermissionStatus.unknown) }
         )
 
-        // The SwiftUI `Color` gradient for AppIdentity lives in the UI-layer factory (Views/).
-        coordinator = Self.makeCoordinator(checker: checker, settingsOpener: settingsOpener)
-        // The new manager owns monitoring; stop the coordinator's launch loop to avoid duplicate polling.
-        coordinator.stopMonitoring()
-        coordinator.onPermissionsChanged = { [weak self] in
-            self?.refresh(notifyIfChanged: true)
-        }
-
         refresh(notifyIfChanged: false)
+
+        // Refresh (preflight only, no prompts) whenever the app becomes active, so a grant made in
+        // System Settings while the menu was closed is picked up without polling.
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            _ = self?.refresh(notifyIfChanged: true)
+        }
 
         // Detect a grant made while the menu is closed (for example for the music blocker) without prompting.
         if !AppInstanceGuard.isRunningTests, !missingRequired.isEmpty {
@@ -90,6 +60,9 @@ final class PermissionManager: ObservableObject {
 
     isolated deinit {
         monitoringTask?.cancel()
+        if let activationObserver {
+            NotificationCenter.default.removeObserver(activationObserver)
+        }
     }
 
     func status(for permission: MonitorPermission) -> MonitorPermissionStatus {
@@ -99,21 +72,52 @@ final class PermissionManager: ObservableObject {
     /// Preflights every permission. Never prompts and never opens System Settings.
     @discardableResult
     func refresh(notifyIfChanged: Bool = true) -> [MonitorPermission: MonitorPermissionStatus] {
-        let previous = statuses
         var updated: [MonitorPermission: MonitorPermissionStatus] = [:]
         for permission in MonitorPermission.allCases {
             updated[permission] = checker.preflight(permission)
         }
+        apply(
+            statuses: updated,
+            notifyIfChanged: notifyIfChanged,
+            browserAutomationStatuses: checker.browserAutomationStatuses()
+        )
+        return updated
+    }
 
+    /// Single status-application path for refresh/request/polling: stores changed statuses and fires
+    /// the accessibility-granted callback only on a transition into `.granted`, and the denied
+    /// callback (plus a monitoring restart, so a later re-grant is noticed) on a transition
+    /// into `.denied`.
+    private func apply(
+        statuses updated: [MonitorPermission: MonitorPermissionStatus],
+        notifyIfChanged: Bool,
+        browserAutomationStatuses updatedBrowsers: [String: MonitorPermissionStatus]? = nil
+    ) {
+        let previous = statuses
         if updated != previous {
             statuses = updated
         }
-        lastCheckTime = Date()
-
+        if let updatedBrowsers, updatedBrowsers != browserAutomationStatuses {
+            browserAutomationStatuses = updatedBrowsers
+        }
         if notifyIfChanged, previous[.accessibility] != .granted, updated[.accessibility] == .granted {
             onAccessibilityGranted?()
         }
-        return updated
+        if notifyIfChanged, previous[.accessibility] != .denied, updated[.accessibility] == .denied {
+            onAccessibilityDenied?()
+            if !AppInstanceGuard.isRunningTests, !missingRequired.isEmpty {
+                startMonitoring(interval: 2.0)
+            }
+        }
+    }
+
+    /// Accessibility-only preflight used by the monitoring loop: the loop exists solely to notice a
+    /// grant of a missing required permission, so it must not re-preflight Apple Events every tick.
+    private func refreshAccessibilityOnly() {
+        guard !missingRequired.isEmpty else { return }
+        var updated = statuses
+        updated[.accessibility] = checker.preflight(.accessibility)
+        apply(statuses: updated, notifyIfChanged: true)
     }
 
     /// Explicit user action. Requests at most one OS prompt, then re-reads all statuses without prompting again.
@@ -121,24 +125,19 @@ final class PermissionManager: ObservableObject {
     func request(_ permission: MonitorPermission) -> MonitorPermissionStatus {
         guard !status(for: permission).isGranted else { return .granted }
 
-        lastRequestedPermission = permission
         let requested = checker.request(permission)
 
         var updated = statuses
-        let previous = updated
         // The request result is authoritative for the permission the user acted on (a prompt can still be pending).
         updated[permission] = requested
         for other in MonitorPermission.allCases where other != permission {
             updated[other] = checker.preflight(other)
         }
-        if updated != previous {
-            statuses = updated
-        }
-        lastCheckTime = Date()
-
-        if previous[.accessibility] != .granted, updated[.accessibility] == .granted {
-            onAccessibilityGranted?()
-        }
+        apply(
+            statuses: updated,
+            notifyIfChanged: true,
+            browserAutomationStatuses: checker.browserAutomationStatuses()
+        )
         return requested
     }
 
@@ -157,10 +156,6 @@ final class PermissionManager: ObservableObject {
         settingsOpener.open(permission.settingsURL)
     }
 
-    func openAccessibilitySettings() {
-        openSettings(for: .accessibility)
-    }
-
     /// Poll preflight status (no prompts) so a grant made in System Settings is picked up without restarting.
     func startMonitoring(interval: TimeInterval = 0.8) {
         if monitoringTask != nil {
@@ -170,19 +165,17 @@ final class PermissionManager: ObservableObject {
 
         let clamped = min(max(interval, 0.1), 3600)
         monitoringInterval = clamped
-        isMonitoring = true
         monitoringTask = Task { [weak self] in
             let sleepNanoseconds = UInt64(clamped * 1_000_000_000)
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: sleepNanoseconds)
                 guard !Task.isCancelled, let self else { break }
-                refresh(notifyIfChanged: true)
+                refreshAccessibilityOnly()
                 if missingRequired.isEmpty {
                     break
                 }
             }
             guard let self, !Task.isCancelled else { return }
-            isMonitoring = false
             monitoringTask = nil
             monitoringInterval = nil
         }
@@ -192,6 +185,5 @@ final class PermissionManager: ObservableObject {
         monitoringTask?.cancel()
         monitoringTask = nil
         monitoringInterval = nil
-        isMonitoring = false
     }
 }

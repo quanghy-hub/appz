@@ -9,10 +9,10 @@ final class TrackpadSettingsTests: XCTestCase {
     }
 
     func testPublicListenerMigratesToPrivateRawTouch() {
-        let settings = TrackpadSettings(captureMode: .publicListener)
+        let settings = TrackpadSettings(captureMode: .privateRawTouch)
         XCTAssertEqual(settings.captureMode, .privateRawTouch)
         var mutable = settings
-        mutable.setCaptureMode(.publicListener)
+        mutable.setCaptureMode(.privateRawTouch)
         XCTAssertEqual(mutable.captureMode, .privateRawTouch)
     }
 

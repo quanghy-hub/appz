@@ -68,7 +68,7 @@ struct FolderMatcherTests {
             makeEntry(name: "seek", path: "/Users/testuser/repo/appz/seek"),
             makeEntry(name: "appz", path: "/Users/testuser/repo/appz")
         ]
-        // needle "appz/seek" → match against displayPath = "~/repo/appz/seek"
+        // needle "appz/seek" → match against the home-abbreviated path "~/repo/appz/seek"
         let result = FolderMatcher.rank(query: "appz/seek", entries: entries, usage: [:], home: home)
         #expect(result.first?.name == "seek")
     }

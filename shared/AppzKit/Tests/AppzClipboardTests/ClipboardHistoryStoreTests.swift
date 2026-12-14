@@ -124,7 +124,7 @@ struct ClipboardHistoryStoreTests {
     }
 
     @MainActor
-    @Test("Cùng một nội dung nhưng khác origin (clipboard vs OCR) là hai item riêng")
+    @Test("Cùng một nội dung nhưng khác origin (clipboard vs OCR) thì dedup theo nội dung, origin mới nhất thắng")
     func sameTextDifferentOriginIsNotDuplicate() {
         let (store, directory) = makeStore()
         defer { removeDirectory(directory) }
@@ -132,9 +132,9 @@ struct ClipboardHistoryStoreTests {
         addText(store, "same")
         addOCRText(store, "same")
 
-        #expect(store.items.count == 2)
-        #expect(store.items.contains { $0.origin == .clipboard && !$0.isOCRText })
-        #expect(store.items.contains { $0.origin == .ocr && $0.isOCRText })
+        #expect(store.items.count == 1)
+        #expect(store.items.first?.origin == .ocr)
+        #expect(store.items.first?.isOCRText == true)
     }
 
     // MARK: - Pin / unpin

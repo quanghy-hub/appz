@@ -21,7 +21,7 @@ enum SearchKeyCommand: Equatable {
     /// Footer hints derived from the key map above: selection, confirm, reveal, copy quoting and cancel.
     static func footerHints(isFolderMode: Bool) -> String {
         var hints = ["↑↓ chọn"]
-        hints.append(isFolderMode ? "⏎ mở thư mục" : "⏎ mở")
+        hints.append(isFolderMode ? "⏎ mở tệp/thư mục" : "⏎ mở")
         hints.append("⌘⏎ hiện trong Finder")
         if isFolderMode {
             hints.append("⌘C chép đường dẫn")

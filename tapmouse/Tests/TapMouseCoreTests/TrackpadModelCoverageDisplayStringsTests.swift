@@ -12,9 +12,6 @@ final class TrackpadModelCoverageDisplayStringsTests: XCTestCase {
         for dir in ScrollDirection.allCases {
             XCTAssertFalse(TapMouseStrings.ScrollDirections.displayName(dir).isEmpty)
         }
-        for mod in AppzKeyModifier.allCases {
-            XCTAssertFalse(TapMouseStrings.KeyModifiers.displayName(mod).isEmpty)
-        }
         for trigger in ButtonTrigger.allCases {
             XCTAssertFalse(TapMouseStrings.ButtonTriggers.displayName(trigger).isEmpty)
         }
@@ -34,7 +31,7 @@ final class TrackpadModelCoverageDisplayStringsTests: XCTestCase {
             XCTAssertFalse(TapMouseStrings.TrackpadRuntimeSupports.detail(support).isEmpty)
         }
 
-        let modes: [TrackpadCaptureMode] = [.publicListener, .privateRawTouch]
+        let modes: [TrackpadCaptureMode] = [.privateRawTouch]
         for mode in modes {
             XCTAssertFalse(TapMouseStrings.TrackpadCaptureModes.displayName(mode).isEmpty)
         }

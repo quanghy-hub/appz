@@ -111,7 +111,7 @@ final class ActionRunnerSystemTests: XCTestCase {
 
         XCTAssertEqual(event.location.x, 200)
         XCTAssertEqual(event.location.y, 350)
-        XCTAssertEqual(event.getIntegerValueField(.eventSourceUserData), runner.eventSourceTag)
+        XCTAssertEqual(event.getIntegerValueField(.eventSourceUserData), TapMouseConstants.eventSourceTag)
         XCTAssertEqual(event.getIntegerValueField(.scrollWheelEventDeltaAxis1), 0)
         XCTAssertEqual(event.getIntegerValueField(.scrollWheelEventDeltaAxis2), 0)
         XCTAssertEqual(event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1), 0)

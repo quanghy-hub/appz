@@ -28,8 +28,9 @@ final class SearchActions {
     var onError: ((String) -> Void)?
 
     private let launcher: @MainActor (AppEntry, @escaping (Error?) -> Void) -> Void
-    private let folderOpener: @MainActor (URL) -> Void
-    private let folderRevealer: @MainActor (URL) -> Void
+    /// Returns whether the folder actually opened/was revealed; failures keep the panel open.
+    private let folderOpener: @MainActor (URL) -> Bool
+    private let folderRevealer: @MainActor (URL) -> Bool
     private let pathPasteboardWriter: @MainActor (String) -> Void
     private let usage: UsageStore
     private let folderUsage: UsageStore
@@ -38,8 +39,8 @@ final class SearchActions {
 
     init(
         launcher: @escaping @MainActor (AppEntry, @escaping (Error?) -> Void) -> Void,
-        folderOpener: @escaping @MainActor (URL) -> Void,
-        folderRevealer: @escaping @MainActor (URL) -> Void,
+        folderOpener: @escaping @MainActor (URL) -> Bool,
+        folderRevealer: @escaping @MainActor (URL) -> Bool,
         pathPasteboardWriter: @escaping @MainActor (String) -> Void,
         usage: UsageStore,
         folderUsage: UsageStore,
@@ -77,14 +78,22 @@ final class SearchActions {
 
     func open(_ folder: FolderEntry?) {
         guard let folder else { return }
-        folderOpener(folder.url)
+        guard folderOpener(folder.url) else {
+            launchLogger.error("Open failed for folder \(folder.url.path, privacy: .public)")
+            onError?("Không mở được thư mục.")
+            return
+        }
         recordUsage(folder)
         onLaunched?()
     }
 
     func reveal(_ folder: FolderEntry?) {
         guard let folder else { return }
-        folderRevealer(folder.url)
+        guard folderRevealer(folder.url) else {
+            launchLogger.error("Reveal failed for folder \(folder.url.path, privacy: .public)")
+            onError?("Không hiện được thư mục trong Finder.")
+            return
+        }
         recordUsage(folder)
         onLaunched?()
     }
@@ -128,8 +137,6 @@ final class SearchActions {
 
     private func recordUsage(_ folder: FolderEntry) {
         recentFolders.record(folder.url.path)
-        folderUsage.recordLaunch(AppEntry(
-            name: folder.name, fileName: folder.name, url: folder.url, bundleID: nil
-        ))
+        folderUsage.recordLaunch(AppEntry(bundleURL: folder.url, name: folder.name, bundleID: nil))
     }
 }

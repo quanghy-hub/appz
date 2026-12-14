@@ -26,6 +26,8 @@ public struct ClipboardHistoryItem: Identifiable, Codable, Equatable, Sendable {
     public var imageHeight: Double?
     public var filePath: String?
     public var contentHash: String
+    /// Size of the stored PNG in bytes (nil on older manifests; derived from disk on load).
+    public var imageByteSize: Int?
     public var isTruncated: Bool
 
     public enum CodingKeys: String, CodingKey {
@@ -42,6 +44,7 @@ public struct ClipboardHistoryItem: Identifiable, Codable, Equatable, Sendable {
         case imageHeight
         case filePath
         case contentHash
+        case imageByteSize
         case isTruncated
     }
 
@@ -59,6 +62,7 @@ public struct ClipboardHistoryItem: Identifiable, Codable, Equatable, Sendable {
         imageHeight: Double? = nil,
         filePath: String? = nil,
         contentHash: String,
+        imageByteSize: Int? = nil,
         isTruncated: Bool = false
     ) {
         self.id = id
@@ -74,6 +78,7 @@ public struct ClipboardHistoryItem: Identifiable, Codable, Equatable, Sendable {
         self.imageHeight = imageHeight
         self.filePath = filePath
         self.contentHash = contentHash
+        self.imageByteSize = imageByteSize
         self.isTruncated = isTruncated
     }
 
@@ -92,6 +97,7 @@ public struct ClipboardHistoryItem: Identifiable, Codable, Equatable, Sendable {
         imageHeight = try container.decodeIfPresent(Double.self, forKey: .imageHeight)
         filePath = try container.decodeIfPresent(String.self, forKey: .filePath)
         contentHash = try container.decode(String.self, forKey: .contentHash)
+        imageByteSize = try container.decodeIfPresent(Int.self, forKey: .imageByteSize)
         isTruncated = try container.decodeIfPresent(Bool.self, forKey: .isTruncated) ?? false
     }
 
@@ -110,11 +116,8 @@ public struct ClipboardHistoryItem: Identifiable, Codable, Equatable, Sendable {
         try container.encodeIfPresent(imageHeight, forKey: .imageHeight)
         try container.encodeIfPresent(filePath, forKey: .filePath)
         try container.encode(contentHash, forKey: .contentHash)
+        try container.encodeIfPresent(imageByteSize, forKey: .imageByteSize)
         try container.encode(isTruncated, forKey: .isTruncated)
-    }
-
-    public var isImage: Bool {
-        kind == .image
     }
 
     public var isOCRText: Bool {

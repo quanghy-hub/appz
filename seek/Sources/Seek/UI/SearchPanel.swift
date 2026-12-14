@@ -10,7 +10,7 @@ final class SearchPanel: AppzFloatingPanel {
 
     init() {
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: 680, height: 56),
+            contentRect: NSRect(x: 0, y: 0, width: PanelGeometry.maxPanelWidth, height: PanelGeometry.headerHeight),
             enableOutsideClickDismiss: false
         )
         hidesOnDeactivate = false

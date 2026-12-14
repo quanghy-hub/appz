@@ -16,7 +16,7 @@ final class EventTapLifecycleTests: XCTestCase {
         // Mở session
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown))
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
-        XCTAssertNotNil(ctrl.activeSessions[.right], "Session phải mở trước khi tap bị disable")
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.right], "Session phải mở trước khi tap bị disable")
 
         // tapDisabledByTimeout: tap gửi event loại .tapDisabledByTimeout
         // Fake event (loại bất kỳ, chỉ cần type == .tapDisabledByTimeout)
@@ -26,7 +26,7 @@ final class EventTapLifecycleTests: XCTestCase {
         // Phải pass through (trả về event gốc, không consume)
         XCTAssertFalse(consumed, "tapDisabledByTimeout phải pass through event")
         // Input state phải được reset (session xoá)
-        XCTAssertNil(ctrl.activeSessions[.right], "Session phải xoá sau tapDisabledByTimeout reset")
+        XCTAssertNil(ctrl.sessionCoordinator.activeSessions[.right], "Session phải xoá sau tapDisabledByTimeout reset")
     }
 
     func testTapDisabledByUserInput_resetsInputStateAndPassesThrough() throws {
@@ -37,13 +37,13 @@ final class EventTapLifecycleTests: XCTestCase {
 
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown))
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
-        XCTAssertNotNil(ctrl.activeSessions[.right])
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.right])
 
         let fakeEvent = try XCTUnwrap(makeMouseDown(.rightMouseDown))
         let consumed = ctrl.handleForTesting(type: .tapDisabledByUserInput, event: fakeEvent)
 
         XCTAssertFalse(consumed, "tapDisabledByUserInput phải pass through event")
-        XCTAssertNil(ctrl.activeSessions[.right], "Session phải xoá sau tapDisabledByUserInput")
+        XCTAssertNil(ctrl.sessionCoordinator.activeSessions[.right], "Session phải xoá sau tapDisabledByUserInput")
     }
 
     // MARK: Accessibility not trusted → pass through (không consume)
@@ -63,7 +63,7 @@ final class EventTapLifecycleTests: XCTestCase {
         let consumed = ctrl.handleForTesting(type: .rightMouseDown, event: down)
 
         XCTAssertFalse(consumed, "Khi Accessibility không được cấp, mọi event phải pass through")
-        XCTAssertNil(ctrl.activeSessions[.right], "Không tạo session khi trust = false")
+        XCTAssertNil(ctrl.sessionCoordinator.activeSessions[.right], "Không tạo session khi trust = false")
     }
 
     func testAccessibilityNotTrusted_existingSessionsReset() throws {
@@ -82,7 +82,7 @@ final class EventTapLifecycleTests: XCTestCase {
         // Tạo session khi trusted = true
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown))
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
-        XCTAssertNotNil(ctrl.activeSessions[.right])
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.right])
 
         // Trust thay đổi → false
         trusted = false
@@ -92,7 +92,7 @@ final class EventTapLifecycleTests: XCTestCase {
         let scroll = try XCTUnwrap(makeDiscreteScroll(deltaY: 1))
         let consumed = ctrl.handleForTesting(type: .scrollWheel, event: scroll)
         XCTAssertFalse(consumed, "Event phải pass through khi trust mất")
-        XCTAssertNil(ctrl.activeSessions[.right], "Session phải xoá khi trust mất")
+        XCTAssertNil(ctrl.sessionCoordinator.activeSessions[.right], "Session phải xoá khi trust mất")
     }
 
     // MARK: TapMouse-generated events pass through without processing
@@ -104,14 +104,14 @@ final class EventTapLifecycleTests: XCTestCase {
         let ctrl = makeController(holdSettings: holdSettings, sessionScheduler: scheduler, poster: poster)
 
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown))
-        down.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
+        down.setIntegerValueField(.eventSourceUserData, value: TapMouseConstants.eventSourceTag)
 
         let consumed = ctrl.handleForTesting(type: .rightMouseDown, event: down)
 
         // Event tự post không được consume (bypass FSM hoàn toàn)
         XCTAssertFalse(consumed, "TapMouse-generated event phải pass through (không vào FSM)")
         // Không tạo session (vì event bypass hoàn toàn)
-        XCTAssertNil(ctrl.activeSessions[.right], "Không tạo session cho TapMouse-generated event")
+        XCTAssertNil(ctrl.sessionCoordinator.activeSessions[.right], "Không tạo session cho TapMouse-generated event")
     }
 
     func testTapMouseGeneratedTag_pressLedgerRecordsSynthetic() throws {
@@ -122,7 +122,7 @@ final class EventTapLifecycleTests: XCTestCase {
         let ctrl = makeController(holdSettings: holdSettings, sessionScheduler: scheduler, poster: poster)
 
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown))
-        down.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
+        down.setIntegerValueField(.eventSourceUserData, value: TapMouseConstants.eventSourceTag)
 
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
 
@@ -147,13 +147,13 @@ final class EventTapLifecycleTests: XCTestCase {
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown))
         let up = try XCTUnwrap(makeMouseUp(.rightMouseUp))
 
-        ctrl.postNativeClickTransaction(down: down, up: up)
+        ctrl.eventInputNormalizer.postNativeClickTransaction(down: down, up: up)
         XCTAssertEqual(poster.posted.count, 1, "DOWN phải post ngay")
-        XCTAssertEqual(ctrl.pendingReplayUps.count, 1, "UP phải pending")
+        XCTAssertEqual(ctrl.eventInputNormalizer.pendingReplayUps.count, 1, "UP phải pending")
 
         // Reset → flush UP
         ctrl.resetInputState()
         XCTAssertEqual(poster.posted.count, 2, "I10: resetInputState phải flush UP pending")
-        XCTAssertTrue(ctrl.pendingReplayUps.isEmpty, "pendingReplayUps phải rỗng sau reset")
+        XCTAssertTrue(ctrl.eventInputNormalizer.pendingReplayUps.isEmpty, "pendingReplayUps phải rỗng sau reset")
     }
 }

@@ -21,13 +21,13 @@ final class EventTapComboSuppressionTests: XCTestCase {
         // B1 DOWN → pending
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown, at: origin))
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
-        XCTAssertNotNil(ctrl.activeSessions[.right])
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.right])
 
         // Drag past threshold → dragForwarded = true
         let farPt = CGPoint(x: origin.x + 20, y: origin.y)
         let drag = try XCTUnwrap(makeMouseDrag(.rightMouseDragged, at: farPt))
         ctrl.handleForTesting(type: .rightMouseDragged, event: drag)
-        XCTAssertTrue(ctrl.activeSessions[.right]?.dragForwarded == true)
+        XCTAssertTrue(ctrl.sessionCoordinator.activeSessions[.right]?.dragForwarded == true)
 
         // Scroll during drag → PressGestureExclusion should suppress combo → scroll passes through
         let scroll = try XCTUnwrap(makeDiscreteScroll(deltaY: 2))
@@ -48,7 +48,7 @@ final class EventTapComboSuppressionTests: XCTestCase {
         let consumed = ctrl.handleForTesting(type: .otherMouseDown, event: down)
         // button3 has hold-combo enabled → DOWN consumed (session created)
         XCTAssertTrue(consumed, "otherMouseDown button3 với hold-combo bật phải bị consume")
-        XCTAssertNotNil(ctrl.activeSessions[.button3], "Session phải tạo cho button3")
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.button3], "Session phải tạo cho button3")
     }
 
     func testOtherMouseUp_button3_holdComboEnabled_sessionClosed() throws {
@@ -59,14 +59,14 @@ final class EventTapComboSuppressionTests: XCTestCase {
         // DOWN first → creates session
         let down = try XCTUnwrap(makeMouseDown(.otherMouseDown, buttonNum: 3))
         ctrl.handleForTesting(type: .otherMouseDown, event: down)
-        XCTAssertNotNil(ctrl.activeSessions[.button3])
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.button3])
 
         // UP → session closes (hold-combo path: short click replays or closes)
         let up = try XCTUnwrap(makeMouseUp(.otherMouseUp, buttonNum: 3))
         ctrl.handleForTesting(type: .otherMouseUp, event: up)
         // Session transitions after UP (may still be in clickPending or closed by single resolution)
         // Key invariant: not still in .pending
-        XCTAssertNotEqual(ctrl.activeSessions[.button3]?.state, .pending, "Session phải rời khỏi pending sau UP")
+        XCTAssertNotEqual(ctrl.sessionCoordinator.activeSessions[.button3]?.state, .pending, "Session phải rời khỏi pending sau UP")
     }
 
     func testOtherMouseDragged_button3_holdCombo_swallowedBelowThreshold() throws {
@@ -77,7 +77,7 @@ final class EventTapComboSuppressionTests: XCTestCase {
         let origin = CGPoint(x: 100, y: 100)
         let down = try XCTUnwrap(makeMouseDown(.otherMouseDown, buttonNum: 3))
         ctrl.handleForTesting(type: .otherMouseDown, event: down)
-        XCTAssertNotNil(ctrl.activeSessions[.button3])
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.button3])
 
         // Drag below threshold (5pt) → swallowed by hold-combo session (I3)
         let nearPt = CGPoint(x: origin.x + 5, y: origin.y)
@@ -100,13 +100,13 @@ final class EventTapComboSuppressionTests: XCTestCase {
 
         // t1 expires → HOLD
         scheduler.advance(by: 0.2)
-        XCTAssertEqual(ctrl.activeSessions[.right]?.state, .hold)
+        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .hold)
 
         // Scroll event when HOLD → consumed (I1)
         let scroll = try XCTUnwrap(makeDiscreteScroll(deltaY: 1))
         let consumed = ctrl.handleForTesting(type: .scrollWheel, event: scroll)
         XCTAssertTrue(consumed, "I1: scroll phải bị consume khi hold đang active")
-        XCTAssertEqual(ctrl.activeSessions[.right]?.state, .consumedByCombo)
+        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .consumedByCombo)
     }
 
     // MARK: LongHold suppressed when drag already claimed
@@ -139,13 +139,13 @@ final class EventTapComboSuppressionTests: XCTestCase {
         let farPt = CGPoint(x: origin.x + 20, y: origin.y)
         let drag = try XCTUnwrap(makeMouseDrag(.rightMouseDragged, at: farPt))
         ctrl.handleForTesting(type: .rightMouseDragged, event: drag)
-        XCTAssertTrue(ctrl.activeSessions[.right]?.dragForwarded == true)
+        XCTAssertTrue(ctrl.sessionCoordinator.activeSessions[.right]?.dragForwarded == true)
 
         // Advance past longHoldDelay → longHold should be suppressed (drag already claimed)
         etAdvanceDrain(scheduler, by: 0.5)
 
         // longHoldFired must NOT be true (drag exclusion blocked it)
-        XCTAssertFalse(ctrl.activeSessions[.right]?.longHoldFired == true, "longHold phải bị suppress khi drag đã chiếm cú bấm")
+        XCTAssertFalse(ctrl.sessionCoordinator.activeSessions[.right]?.longHoldFired == true, "longHold phải bị suppress khi drag đã chiếm cú bấm")
         // Action must NOT have run
         let lhRan = runner.ran.contains(where: {
             if case let .catalogAction(id) = $0 {
@@ -176,7 +176,7 @@ final class EventTapComboSuppressionTests: XCTestCase {
         // Scroll → consumedByCombo
         let scroll = try XCTUnwrap(makeDiscreteScroll(deltaY: 2))
         ctrl.handleForTesting(type: .scrollWheel, event: scroll)
-        XCTAssertEqual(ctrl.activeSessions[.right]?.state, .consumedByCombo)
+        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .consumedByCombo)
 
         poster.reset()
         replayScheduler.advance(by: 0) // no pending UPs
@@ -186,7 +186,7 @@ final class EventTapComboSuppressionTests: XCTestCase {
         ctrl.handleForTesting(type: .rightMouseUp, event: up)
         replayScheduler.advance(by: 0.1)
 
-        XCTAssertNil(ctrl.activeSessions[.right], "Session phải đóng sau UP trong consumedByCombo")
+        XCTAssertNil(ctrl.sessionCoordinator.activeSessions[.right], "Session phải đóng sau UP trong consumedByCombo")
         // No replay events posted
         XCTAssertTrue(poster.posted.isEmpty, "consumedByCombo UP: không được replay native click")
     }
@@ -202,6 +202,6 @@ final class EventTapComboSuppressionTests: XCTestCase {
 
         // updateSettings must not crash
         ctrl.updateSettings(holdCombo: holdSettings, buttonActions: ButtonActionSettings.default, mouseScroll: newScrollSettings)
-        XCTAssertTrue(ctrl.pendingReleaseEvents.isEmpty, "updateSettings phải flush pending releases")
+        XCTAssertTrue(ctrl.eventInputNormalizer.pendingReleaseEvents.isEmpty, "updateSettings phải flush pending releases")
     }
 }

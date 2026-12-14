@@ -306,71 +306,73 @@ struct SmartPasteControllerTests {
     }
 }
 
-// MARK: - SmartPasteController warning property tests
+// MARK: - SmartPasteController local-monitor tap tests
 
-@Suite("SmartPasteController.warning")
+//
+// The non-system-wide tap fallback is log-only now (no `warning` property):
+// the tap still installs and works locally, and disable/enable still cycle it.
+
+@Suite("SmartPasteController.localMonitorTap")
 @MainActor
-struct SmartPasteControllerWarningTests {
-    @Test("system-wide tap leaves warning nil")
-    func systemWideTapNoWarning() {
+struct SmartPasteControllerLocalMonitorTapTests {
+    @Test("non-system-wide tap still installs and starts")
+    func localMonitorTapInstalls() throws {
         let perm = FakeSmartPastePermProvider(granted: true)
+        var captured: FakeEventTap?
         let ctrl = SmartPasteController(
             permissionManager: perm,
-            tapFactory: { handler in FakeEventTap(handler: handler, systemWide: true) },
+            tapFactory: { handler in
+                let tap = FakeEventTap(handler: handler, systemWide: false)
+                captured = tap
+                return tap
+            },
             frontmostBundleID: { nil },
             clipboardImageOnly: { false },
             postControlV: { false }
         )
         ctrl.setEnabled(true)
-        #expect(ctrl.warning == nil)
+        #expect(try #require(captured).startCount == 1)
     }
 
-    @Test("local-monitor-only tap sets warning")
-    func localMonitorOnlyTapSetsWarning() {
+    @Test("disable stops a local-monitor tap")
+    func disableStopsLocalMonitorTap() throws {
         let perm = FakeSmartPastePermProvider(granted: true)
+        var captured: FakeEventTap?
         let ctrl = SmartPasteController(
             permissionManager: perm,
-            tapFactory: { handler in FakeEventTap(handler: handler, systemWide: false) },
+            tapFactory: { handler in
+                let tap = FakeEventTap(handler: handler, systemWide: false)
+                captured = tap
+                return tap
+            },
             frontmostBundleID: { nil },
             clipboardImageOnly: { false },
             postControlV: { false }
         )
         ctrl.setEnabled(true)
-        #expect(ctrl.warning != nil)
-    }
-
-    @Test("disable clears warning")
-    func disableClearsWarning() {
-        let perm = FakeSmartPastePermProvider(granted: true)
-        let ctrl = SmartPasteController(
-            permissionManager: perm,
-            tapFactory: { handler in FakeEventTap(handler: handler, systemWide: false) },
-            frontmostBundleID: { nil },
-            clipboardImageOnly: { false },
-            postControlV: { false }
-        )
-        ctrl.setEnabled(true)
-        #expect(ctrl.warning != nil)
         ctrl.setEnabled(false)
-        #expect(ctrl.warning == nil)
+        #expect(try #require(captured).stopCount == 1)
     }
 
-    @Test("re-enable with system-wide tap clears warning")
-    func reEnableSystemWideClearsWarning() {
+    @Test("re-enable after disable installs a fresh tap")
+    func reEnableInstallsFreshTap() {
         let perm = FakeSmartPastePermProvider(granted: true)
-        var makeSystemWide = false
+        var madeSystemWide = false
+        var instances = 0
         let ctrl = SmartPasteController(
             permissionManager: perm,
-            tapFactory: { handler in FakeEventTap(handler: handler, systemWide: makeSystemWide) },
+            tapFactory: { handler in
+                instances += 1
+                return FakeEventTap(handler: handler, systemWide: madeSystemWide)
+            },
             frontmostBundleID: { nil },
             clipboardImageOnly: { false },
             postControlV: { false }
         )
         ctrl.setEnabled(true)
-        #expect(ctrl.warning != nil)
         ctrl.setEnabled(false)
-        makeSystemWide = true
+        madeSystemWide = true
         ctrl.setEnabled(true)
-        #expect(ctrl.warning == nil)
+        #expect(instances == 2)
     }
 }

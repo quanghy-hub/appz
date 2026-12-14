@@ -5,7 +5,7 @@ import Foundation
 /// list of seams instead of a wall of closures.
 enum SearchDefaults {
     static var runningProvider: @MainActor () -> [AppEntry] {
-        { RunningApps.current(limit: 30) }
+        { RunningApps.current(limit: SearchLimits.runningAppsLimit) }
     }
 
     static var appScanner: @Sendable () async -> [AppEntry] {
@@ -25,10 +25,7 @@ enum SearchDefaults {
     }
 
     static var folderRoots: @MainActor () -> [URL] {
-        {
-            SeekSettings.defaultFolderRoots(home: NSHomeDirectory())
-                .map { URL(fileURLWithPath: $0, isDirectory: true) }
-        }
+        { SeekSettings.defaultFolderRoots(home: NSHomeDirectory()).folderURLs }
     }
 
     static var folderOpener: @MainActor (URL) -> Void {
@@ -39,10 +36,35 @@ enum SearchDefaults {
         { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
     }
 
+    /// Checked variants: report whether the open/reveal actually happened, so a failure can
+    /// keep the panel open (mirroring the app-launch path) instead of dismissing silently.
+    static var folderOpenerChecked: @MainActor (URL) -> Bool {
+        // `NSWorkspace.open` is fire-and-forget here (no synchronous result), so treat a
+        // still-existing folder as opened; a vanished/unmounted path is the failure case.
+        { url in
+            NSWorkspace.shared.open(url)
+            return FileManager.default.fileExists(atPath: url.path)
+        }
+    }
+
+    static var folderRevealerChecked: @MainActor (URL) -> Bool {
+        { url in
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+            return FileManager.default.fileExists(atPath: url.path)
+        }
+    }
+
     static var pathPasteboardWriter: @MainActor (String) -> Void {
         { path in
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(path, forType: .string)
         }
+    }
+}
+
+/// `[String]` folder-root paths as directory URLs (used by the defaults and the app delegate).
+extension [String] {
+    var folderURLs: [URL] {
+        map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 }

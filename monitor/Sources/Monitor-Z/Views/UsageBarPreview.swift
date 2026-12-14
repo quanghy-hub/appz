@@ -1,16 +1,37 @@
+import AppKit
 import SwiftUI
 
-/// Converts a 0.0–1.0 usage fraction to a display percentage integer,
-/// clamped to 0...100 and using rounded() to avoid truncation bias.
-/// NaN and out-of-range inputs are clamped safely.
-func usageDisplayPercent(_ usage: Double) -> Int {
-    guard usage.isFinite else { return 0 }
-    return Int((usage * 100).rounded().clamped(to: 0 ... 100))
-}
+/// Shared percent conversion (once): finite non-negative values round to the nearest
+/// integer percent; NaN/infinite/negative fall back to 0. Callers clamp if they need a cap.
+extension Double {
+    var percent: Int {
+        guard isFinite, self >= 0 else { return 0 }
+        return Int((self * 100).rounded())
+    }
 
-private extension Double {
     func clamped(to range: ClosedRange<Double>) -> Double {
         min(max(self, range.lowerBound), range.upperBound)
+    }
+}
+
+/// Converts a 0.0–1.0 usage fraction to a display percentage integer, clamped to 0...100.
+func usageDisplayPercent(_ usage: Double) -> Int {
+    min(usage.percent, 100)
+}
+
+/// Threshold tint for usage bars (CPU/RAM): red above 90%, orange above 75%, else the base color.
+/// Battery uses separate low-level thresholds in BatteryBarRenderer and does not use this.
+enum UsageTint {
+    static func color(for usage: Double, base: Color) -> Color {
+        if usage > 0.9 { return .red }
+        if usage > 0.75 { return .orange }
+        return base
+    }
+
+    static func nsColor(for usage: Double, base: NSColor) -> NSColor {
+        if usage > 0.9 { return .systemRed }
+        if usage > 0.75 { return .systemOrange }
+        return base
     }
 }
 
@@ -30,11 +51,7 @@ struct UsageBarPreview: View {
                 GeometryReader { geometry in
                     RoundedRectangle(cornerRadius: 3)
                         .fill(
-                            useThresholdColoring ? (
-                                usage > 0.9 ? Color.red :
-                                    usage > 0.75 ? Color.orange :
-                                    color
-                            ) : color
+                            useThresholdColoring ? UsageTint.color(for: usage, base: color) : color
                         )
                         .frame(
                             width: geometry.size.width * min(max(usage, 0), 1),

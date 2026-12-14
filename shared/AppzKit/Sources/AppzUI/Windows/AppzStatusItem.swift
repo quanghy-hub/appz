@@ -10,6 +10,11 @@ public final class AppzStatusItem {
         item.button?.imagePosition = .imageOnly
     }
 
+    isolated deinit {
+        // Gỡ khỏi menu bar khi bị giải phóng (gán lại/nil) để không còn ghost item.
+        NSStatusBar.system.removeStatusItem(item)
+    }
+
     public var button: NSStatusBarButton? {
         item.button
     }

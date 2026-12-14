@@ -118,6 +118,39 @@ public extension TrackpadGestureKind {
         }
     }
 
+    /// The 8 special (force) positions shown in edge settings (#27): single catalog
+    /// replacing per-view tables in SettingsEdgeView/MiniTrackpadView/GestureCueView.
+    public static let specialPositions: [TrackpadGestureKind] = [
+        .leftEdgeForceTop, .leftEdgeForceBottom,
+        .topEdgeForceLeft, .topEdgeForceCenterLeft, .topEdgeForceRight,
+        .bottomEdgeForceLeft, .bottomEdgeForceCenterLeft, .bottomEdgeForceRight
+    ]
+
+    /// Fractional rect (x,y,w,h in 0...1) of this position on a mini trackpad, or nil.
+    public var miniTrackpadRect: (x: Double, y: Double, w: Double, h: Double)? {
+        switch self {
+        case .leftEdgeForceTop: (0, 0, 0.25, 0.5)
+        case .leftEdgeForceMiddle: (0, 0.25, 0.25, 0.5)
+        case .leftEdgeForceBottom: (0, 0.5, 0.25, 0.5)
+        case .rightEdgeForceTop: (0.75, 0, 0.25, 0.5)
+        case .rightEdgeForceMiddle: (0.75, 0.25, 0.25, 0.5)
+        case .rightEdgeForceBottom: (0.75, 0.5, 0.25, 0.5)
+        case .topEdgeForceLeft: (0, 0, 0.33, 0.25)
+        case .topEdgeForceCenterLeft: (0.33, 0, 0.34, 0.25)
+        case .topEdgeForceCenterRight: (0.34, 0, 0.33, 0.25)
+        case .topEdgeForceRight: (0.67, 0, 0.33, 0.25)
+        case .bottomEdgeForceLeft: (0, 0.75, 0.33, 0.25)
+        case .bottomEdgeForceCenterLeft: (0.33, 0.75, 0.34, 0.25)
+        case .bottomEdgeForceCenterRight: (0.34, 0.75, 0.33, 0.25)
+        case .bottomEdgeForceRight: (0.67, 0.75, 0.33, 0.25)
+        case .edgeSwipeLeft: (0, 0, 0.35, 1)
+        case .edgeSwipeRight: (0.65, 0, 0.35, 1)
+        case .edgeSwipeUp: (0, 0, 1, 0.35)
+        case .edgeSwipeDown: (0, 0.65, 1, 0.35)
+        default: nil
+        }
+    }
+
     func scoped(to edgeGesture: TrackpadGestureID) -> TrackpadGestureID {
         TrackpadGestureID(
             fingerCount: edgeGesture.fingerCount,

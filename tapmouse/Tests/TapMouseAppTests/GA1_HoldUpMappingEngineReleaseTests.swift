@@ -23,11 +23,11 @@ final class GA1HoldUpMappingEngineReleaseTests: XCTestCase {
         // B1 DOWN
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown))
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
-        XCTAssertNotNil(ctrl.activeSessions[.right], "Session phải tạo cho RIGHT DOWN")
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.right], "Session phải tạo cho RIGHT DOWN")
 
         // Advance past t1 (250ms) → session chuyển .hold
         etAdvanceDrain(scheduler, by: 0.3)
-        XCTAssertEqual(ctrl.activeSessions[.right]?.state, .hold, "Session phải ở .hold sau t1")
+        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .hold, "Session phải ở .hold sau t1")
 
         // B1 UP trong trạng thái .hold, không có longHold → resolutionAfterHoldUp == .normalClick
         let up = try XCTUnwrap(makeMouseUp(.rightMouseUp))
@@ -35,7 +35,7 @@ final class GA1HoldUpMappingEngineReleaseTests: XCTestCase {
         etDrainMainQueue()
 
         // Session phải đóng
-        XCTAssertNil(ctrl.activeSessions[.right], "Session phải đóng sau RIGHT UP trong .hold")
+        XCTAssertNil(ctrl.sessionCoordinator.activeSessions[.right], "Session phải đóng sau RIGHT UP trong .hold")
 
         // Scroll event ngay sau → PHẢI pass through (không bị consume bởi hold-combo).
         // Bug: activePrimaryButton còn set → engine treat scroll như hold-combo secondary.
@@ -57,7 +57,7 @@ final class GA1HoldUpMappingEngineReleaseTests: XCTestCase {
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown))
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
         etAdvanceDrain(scheduler, by: 0.3)
-        XCTAssertEqual(ctrl.activeSessions[.right]?.state, .hold)
+        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .hold)
 
         let up = try XCTUnwrap(makeMouseUp(.rightMouseUp))
         ctrl.handleForTesting(type: .rightMouseUp, event: up)
@@ -80,7 +80,7 @@ final class GA1HoldUpMappingEngineReleaseTests: XCTestCase {
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown))
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
         etAdvanceDrain(scheduler, by: 0.3)
-        XCTAssertEqual(ctrl.activeSessions[.right]?.state, .hold)
+        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .hold)
 
         // Scroll TRONG hold → phải bị consume (control assertion)
         let scroll = try XCTUnwrap(makeDiscreteScroll(deltaY: 1))

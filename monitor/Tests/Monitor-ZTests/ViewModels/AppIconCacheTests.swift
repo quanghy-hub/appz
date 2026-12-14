@@ -107,20 +107,4 @@ struct AppIconCacheTests {
         // All 20 were loaded (each distinct key calls loader)
         #expect(callCount == 20)
     }
-
-    @Test("evictAll: clears all entries")
-    func evictAll() {
-        var callCount = 0
-        let img = makeImage()
-        let cache = AppIconCache(maxSize: 10, loader: { _, _ in
-            callCount += 1
-            return img
-        })
-
-        _ = cache.icon(processID: 1, bundleIdentifier: nil)
-        #expect(callCount == 1)
-        cache.evictAll()
-        _ = cache.icon(processID: 1, bundleIdentifier: nil)
-        #expect(callCount == 2, "Should call loader again after evictAll")
-    }
 }

@@ -2,7 +2,6 @@ import AppzFoundation
 import AppzHotKey
 import Combine
 import Foundation
-import os.log
 
 /// Result of `addFolderRoot(_:)`.
 enum FolderRootChange: Equatable {
@@ -27,7 +26,7 @@ final class SeekSettings: ObservableObject {
     /// Injectable encoder — replace in tests to simulate encode failures.
     var encode: (AppzShortcut) throws -> Data = { try JSONEncoder().encode($0) }
 
-    private static let logger = Logger(subsystem: "seek", category: "SeekSettings")
+    private static let logger = AppLogger.make(category: "SeekSettings")
 
     // Manual publisher to control exactly when change events are emitted.
     @Published private var _shortcut: AppzShortcut?

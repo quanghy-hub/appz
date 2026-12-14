@@ -7,7 +7,7 @@ import TapMouseCore
 
 /// Chuẩn hoá đầu vào (chống chatter/bounce) cho event tap: giữ UP trong grace period,
 /// giao/nén các cú bấm đã hoãn, và post các sự kiện native replay/UP đã hoãn.
-/// Tách ra từ `EventTapController+InputNormalization`; logic giữ nguyên 1-1,
+/// (Logic originally in EventTapController; dependencies injected via providers.)
 /// chỉ khác là các dependency (scheduler, poster, engine…) được truyền vào qua provider
 /// closure thay vì truy cập trực tiếp thuộc tính của controller. **Main thread only**
 /// (cùng run loop với event tap), như controller sở hữu nó.
@@ -35,7 +35,7 @@ final class EventTapInputNormalizer {
     }
 
     /// Chốt quyết định engine cho một UP logic bị hoãn (mang nguyên logic từ
-    /// `EventTapController+DecisionRouting.processLogicalButtonUp`).
+    /// (logic moved from EventTapController into this file).
     func processLogicalButtonUp(_ button: MouseButton) -> MappingDecision {
         let wasActivePrimary = mappingEngine.isActivePrimary(button)
         let decision = mappingEngine.handle(.buttonUp(button), settings: holdComboSettingsProvider())
@@ -89,7 +89,11 @@ final class EventTapInputNormalizer {
             return true
         case .deliverThenDeliver:
             cancelPendingRelease(for: button)
-            let decision = pendingReleaseDecisions.removeValue(forKey: button) ?? .passThrough
+            // Let the engine learn the held UP now (sets decision/wasActivePrimary);
+            // reading the pending-decision dict here could yield .passThrough because
+            // processLogicalButtonUp was never called for this UP.
+            let decision = processLogicalButtonUp(button)
+            pendingReleaseDecisions.removeValue(forKey: button)
             pendingReleaseWasActivePrimary.remove(button)
             deliverPendingRelease(
                 button,
@@ -100,6 +104,8 @@ final class EventTapInputNormalizer {
         case .suppress:
             cancelPendingRelease(for: button)
             pendingReleaseEvents[button] = nil
+            pendingReleaseDecisions.removeValue(forKey: button)
+            pendingReleaseWasActivePrimary.remove(button)
             return true
         }
     }
@@ -146,7 +152,7 @@ final class EventTapInputNormalizer {
         guard settleUpDeliveryProvider(button, fsmPasses) else {
             return
         }
-        event.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
+        event.setIntegerValueField(.eventSourceUserData, value: TapMouseConstants.eventSourceTag)
         eventPosterProvider()(event)
     }
 
@@ -184,80 +190,34 @@ final class EventTapInputNormalizer {
                 continue
             }
 
-            switch session.button {
-            case .left:
-                upEvent.type = .leftMouseUp
-            case .right:
-                upEvent.type = .rightMouseUp
-            case .middle, .button3, .button4:
-                upEvent.type = .otherMouseUp
-                upEvent.setIntegerValueField(
-                    .mouseEventButtonNumber,
-                    value: Int64(session.button.rawValue)
-                )
+            // #11/#21: single Core release-type gate.
+            upEvent.type = PressLedger.releaseEventType(for: session.button)
+            if session.button == .middle || session.button == .button3 || session.button == .button4 {
+                upEvent.setIntegerValueField(.mouseEventButtonNumber, value: Int64(session.button.rawValue))
             }
-            upEvent.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
+            upEvent.setIntegerValueField(.eventSourceUserData, value: TapMouseConstants.eventSourceTag)
             // A1: dùng eventPoster để test có thể capture thay vì post thật lên hệ thống.
             eventPosterProvider()(upEvent)
         }
     }
 
     func postNativeClickTransaction(down: CGEvent, up upArg: CGEvent) {
-        // Phòng thủ: nếu down và up là cùng một object, tạo bản sao độc lập cho up
-        // trước khi cần mutate type. Nếu copy thất bại thì bỏ qua transaction.
-        let up: CGEvent
-        if upArg === down {
-            guard let copied = down.copy() else {
-                TapMouseFileLog.shared.write("FSM replay skipped: failed to copy event for up")
-                return
-            }
-            up = copied
-        } else {
-            up = upArg
+        // #20: shared preparation (tag/type/location/timestamp) via Core plan.
+        let plan = PressGestureExclusion.NativeClickReplayPlan()
+        guard let prepared = prepareNativeClick(down: down, up: upArg, plan: plan) else {
+            TapMouseFileLog.shared.write("FSM replay skipped: failed to copy event for up")
+            return
         }
-
-        down.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
-        up.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
-
-        // Ensure up is guaranteed to be an UP event matching down
-        switch down.type {
-        case .leftMouseDown:
-            up.type = .leftMouseUp
-        case .rightMouseDown:
-            up.type = .rightMouseUp
-        case .otherMouseDown:
-            up.type = .otherMouseUp
-            let btn = down.getIntegerValueField(.mouseEventButtonNumber)
-            up.setIntegerValueField(.mouseEventButtonNumber, value: btn)
-        default:
-            break
-        }
-
-        let upLocation = up.location
-        down.location = upLocation
-        up.location = upLocation
-
-        let downTime = down.timestamp
-        if up.timestamp <= downTime {
-            up.timestamp = downTime + TapMouseConstants.nativeClickTimestampOffset
-        }
-
+        let (downEvent, up) = (prepared.down, prepared.up)
         TapMouseFileLog.shared.write(
-            "FSM replay native click downUpGapMs=\((up.timestamp - down.timestamp) / 1_000_000)"
-                + " at=(\(Int(upLocation.x)),\(Int(upLocation.y))) (up deferred)"
+            "FSM replay native click downUpGapMs=\((up.timestamp - downEvent.timestamp) / 1_000_000)"
+                + " at=(\(Int(up.location.x)),\(Int(up.location.y))) (up deferred)"
         )
-        eventPosterProvider()(down)
-        // KHÔNG post down+up atomic cùng một batch: AppKit (NSMenu) xử lý cả hai
-        // trong cùng một run-loop pass → menu tracking thoát ngay khi vừa mở,
-        // để lại menu "zombie" không nhận click đóng. Tách UP sang pass sau để
-        // app xử lý DOWN trước (mở menu tracking bình thường) rồi mới nhận UP.
-        // Track UP đang hoãn để stop/reset flush đồng bộ: session đã xóa nên
-        // releaseSuppressedButtons không thấy được, không track sẽ thành DOWN
-        // mồ côi nếu process chết trước 40ms → drag dính, chỉ Esc mới hủy.
+        eventPosterProvider()(downEvent)
+        // I2: UP deferred by plan.postUpDelay (never atomic with DOWN).
         pendingReplayUps.append(up)
-        replaySchedulerProvider().schedule(after: TapMouseConstants.nativeClickUpSplitDelay) { [weak self] in
+        replaySchedulerProvider().schedule(after: plan.postUpDelay) { [weak self] in
             guard let self else { return }
-            // Post only nếu UP vẫn còn trong hàng chờ (chưa bị flushPendingReplayUps gọi trước).
             let wasPresent = pendingReplayUps.contains(where: { $0 === up })
             pendingReplayUps.removeAll(where: { $0 === up })
             if wasPresent {
@@ -283,7 +243,7 @@ final class EventTapInputNormalizer {
         guard let downCopy = down.copy() else {
             return
         }
-        downCopy.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
+        downCopy.setIntegerValueField(.eventSourceUserData, value: TapMouseConstants.eventSourceTag)
         TapMouseFileLog.shared.write("FSM drag native down posted")
         // A1: dùng eventPoster để test capture được.
         eventPosterProvider()(downCopy)
@@ -297,16 +257,12 @@ final class EventTapInputNormalizer {
         guard let upCopy = down.copy() else {
             return
         }
-        switch button {
-        case .left:
-            upCopy.type = .leftMouseUp
-        case .right:
-            upCopy.type = .rightMouseUp
-        case .middle, .button3, .button4:
-            upCopy.type = .otherMouseUp
+        // #11/#21: single Core release-type gate.
+        upCopy.type = PressLedger.releaseEventType(for: button)
+        if button == .middle || button == .button3 || button == .button4 {
             upCopy.setIntegerValueField(.mouseEventButtonNumber, value: Int64(button.rawValue))
         }
-        upCopy.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
+        upCopy.setIntegerValueField(.eventSourceUserData, value: TapMouseConstants.eventSourceTag)
         TapMouseFileLog.shared.write("FSM drag native up posted for \(button.displayName)")
         eventPosterProvider()(upCopy)
         recordSyntheticPress(.up, button)

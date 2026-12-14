@@ -11,7 +11,7 @@ actor FakeSystemStatsMonitor: SystemStatsProviding {
     init(
         cpuUsage: Double = 0.0,
         ramUsage: Double = 0.0,
-        batteryInfo: BatteryInfo = BatteryInfo(level: 1.0, isCharging: false, isPluggedIn: false)
+        batteryInfo: BatteryInfo = BatteryInfo(level: 1.0, isCharging: false)
     ) {
         self.cpuUsage = cpuUsage
         self.ramUsage = ramUsage
@@ -37,10 +37,6 @@ actor FakeNetworkTraffic: NetworkTrafficProviding {
 
     func getSpeed(for _: String) async -> (upload: Double, download: Double)? {
         speed
-    }
-
-    func reset() async {
-        speed = nil
     }
 }
 

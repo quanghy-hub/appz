@@ -125,27 +125,6 @@ func debouncedIntCommit(text: String, range: ClosedRange<Int>, current: Int) -> 
     return clamped == current ? .unchanged : .value(clamped)
 }
 
-func parseAndClampDebouncedInt(text: String, range: ClosedRange<Int>, fallback: Int) -> Int {
-    switch debouncedIntCommit(text: text, range: range, current: fallback) {
-    case .invalid:
-        // Backward-compatible convenience for callers that pass a value with a unit suffix
-        // ("40 ms"): parse the leading token strictly instead of stripping every non-digit.
-        let leadingToken = text
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .split(whereSeparator: \.isWhitespace)
-            .first
-            .map(String.init)
-        guard let leadingToken, let number = Int(leadingToken) else {
-            return fallback
-        }
-        return clampDebouncedInt(number, to: range)
-    case .unchanged:
-        return fallback
-    case let .value(value):
-        return value
-    }
-}
-
 func shouldCommitDebouncedFieldOnDisappear(hasPendingWorkItem: Bool) -> Bool {
     hasPendingWorkItem
 }

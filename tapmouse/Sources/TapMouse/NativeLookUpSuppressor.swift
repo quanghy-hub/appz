@@ -17,6 +17,7 @@ final class NativeLookUpSuppressor {
 
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
+    private var sleepObserver: NSObjectProtocol?
 
     func start() {
         guard eventTap == nil else {
@@ -54,10 +55,40 @@ final class NativeLookUpSuppressor {
             CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
         }
         CGEvent.tapEnable(tap: tap, enable: true)
+        registerSleepObserver()
         tapMouseLog("Native Look Up suppressor started")
     }
 
+    private func registerSleepObserver() {
+        guard sleepObserver == nil else { return }
+        let center = NSWorkspace.shared.notificationCenter
+        sleepObserver = center.addObserver(
+            forName: NSWorkspace.willSleepNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            NativeLookUpSuppressor.resetPendingStateForSleep()
+        }
+    }
+
+    private func removeSleepObserver() {
+        if let sleepObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(sleepObserver)
+        }
+        sleepObserver = nil
+    }
+
+    /// Sleep must not let a pending suppress flag / press ledger survive and fire on wake.
+    static func resetPendingStateForSleep() {
+        pendingLock.lock()
+        _pendingSuppressClick = false
+        _pendingSuppressTimestamp = 0
+        _pressLedger.reset()
+        pendingLock.unlock()
+    }
+
     func stop() {
+        removeSleepObserver()
         if let eventTap {
             CGEvent.tapEnable(tap: eventTap, enable: false)
         }
@@ -87,6 +118,14 @@ final class NativeLookUpSuppressor {
         }
 
         if event.getIntegerValueField(.eventSourceUserData) == TapMouseConstants.eventSourceTag {
+            // Synthetic press (replay/drag native down/up posted by TapMouse): record it
+            // in this tap's own ledger, mirroring the main tap, so tap-order flips
+            // cannot swallow the dragged/UP of a synthetic-down press.
+            pendingLock.lock()
+            if let press = PressEvent(type: type, event: event) {
+                _pressLedger.recordSynthetic(press.phase, button: press.button)
+            }
+            pendingLock.unlock()
             return Unmanaged.passUnretained(event)
         }
 
@@ -96,7 +135,7 @@ final class NativeLookUpSuppressor {
         if _pendingSuppressClick {
             // Watchdog: auto-expire after 300ms if no leftMouseUp arrived,
             // or immediately if all fingers were lifted from trackpad.
-            if (now - _pendingSuppressTimestamp > 0.3) || RawTouchTrackpadRecognizer.activeFingerCount == 0 {
+            if (now - _pendingSuppressTimestamp > 0.3) || RawTouchTrackpadRecognizer.fingerCounts().active == 0 {
                 _pendingSuppressClick = false
             } else {
                 isSuppressing = true
@@ -122,10 +161,9 @@ final class NativeLookUpSuppressor {
             return nil
         }
 
-        let fingerCount = max(
-            RawTouchTrackpadRecognizer.activeFingerCount,
-            RawTouchTrackpadRecognizer.activePeakFingerCount
-        )
+        // #36: one lock for both counts.
+        let counts = RawTouchTrackpadRecognizer.fingerCounts()
+        let fingerCount = max(counts.active, counts.peak)
 
         if fingerCount >= 3, type == Self.pressureEventType {
             pendingLock.lock()

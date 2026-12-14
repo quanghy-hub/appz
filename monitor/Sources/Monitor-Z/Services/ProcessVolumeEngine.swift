@@ -1,12 +1,10 @@
 import Foundation
+import os
 
 @MainActor
 final class ProcessVolumeEngine {
     static let shared = ProcessVolumeEngine()
     nonisolated static let maxVolume = 2.0
-    /// Volume within 0.5% of 1.0 is considered passthrough (no processing needed)
-    private static let passthroughThreshold = 0.005
-
     private var engines: [String: ProcessGainRendering] = [:]
     private var buildTokens: [String: UUID] = [:]
     private var pendingRequests: [String: VolumeRequest] = [:]
@@ -16,12 +14,22 @@ final class ProcessVolumeEngine {
     /// Persisted per-target volume, read from the same store the audio mixer catalog uses.
     /// Used to re-apply the user's setting after a target's AudioObjectIDs change (the engine is rebuilt then).
     private let volumeLookup: ((String) -> Double)?
+    private let defaultOutputUIDProvider: @Sendable () -> String?
+    /// Fired only when a volume has actually been applied (existing renderer updated, renderer
+    /// build succeeded, or passthrough stop), never for a failed/fire-and-forget build. The catalog
+    /// persists preferences from this callback so a failed build cannot resurrect itself on refresh.
+    /// Lock-backed so the (actor-isolated) catalog can install it synchronously at init.
+    private let appliedCallback = OSAllocatedUnfairLock<(@Sendable (String, Double) -> Void)?>(initialState: nil)
+
+    nonisolated var onVolumeApplied: (@Sendable (String, Double) -> Void)? {
+        get { appliedCallback.withLock { $0 } }
+        set { appliedCallback.withLock { $0 = newValue } }
+    }
 
     // A3: Keep shared behaviour identical
     static func makeLiveFactory() -> @Sendable (_ audioObjectIDs: [UInt32], _ gain: Float) -> ProcessGainRendering? {
         { audioObjectIDs, gain in
-            guard #available(macOS 14.4, *) else { return nil }
-            return ProcessGainRenderer(
+            ProcessGainRenderer(
                 audioObjectIDs: audioObjectIDs,
                 gain: gain,
                 maxGain: Float(ProcessVolumeEngine.maxVolume)
@@ -33,7 +41,7 @@ final class ProcessVolumeEngine {
         let store = AudioVolumePreferenceStore()
         self.init(
             queue: DispatchQueue(
-                label: "com.elegracer.NetSpeedMonitor.process-volume",
+                label: "com.elegracer.monitor-z.process-volume",
                 qos: .userInitiated
             ),
             rendererFactory: ProcessVolumeEngine.makeLiveFactory(),
@@ -44,23 +52,32 @@ final class ProcessVolumeEngine {
     init(
         queue: DispatchQueue,
         rendererFactory: @escaping @Sendable (_ audioObjectIDs: [UInt32], _ gain: Float) -> ProcessGainRendering?,
-        volumeLookup: ((String) -> Double)? = nil
+        volumeLookup: ((String) -> Double)? = nil,
+        defaultOutputUIDProvider: @escaping @Sendable () -> String? = { ProcessGainRenderer.currentDefaultOutputDeviceUID() }
     ) {
         self.queue = queue
         self.rendererFactory = rendererFactory
         self.volumeLookup = volumeLookup
+        self.defaultOutputUIDProvider = defaultOutputUIDProvider
     }
 
     func apply(volume: Double, targetID: String, audioObjectIDs: [UInt32]) {
         let clamped = Self.clamp(volume)
-        if isPassthrough(clamped) || audioObjectIDs.isEmpty {
+        if audioObjectIDs.isEmpty {
             pendingRequests.removeValue(forKey: targetID)
             stop(targetID: targetID)
+            return
+        }
+        if isPassthrough(clamped) {
+            pendingRequests.removeValue(forKey: targetID)
+            stop(targetID: targetID)
+            onVolumeApplied?(targetID, clamped)
             return
         }
 
         if let engine = engines[targetID], engine.audioObjectIDs == audioObjectIDs {
             engine.gain = Float(clamped)
+            onVolumeApplied?(targetID, clamped)
             return
         }
 
@@ -109,6 +126,7 @@ final class ProcessVolumeEngine {
 
                 self.buildTokens.removeValue(forKey: targetID)
                 let pending = self.pendingRequests.removeValue(forKey: targetID)
+                var effectiveVolume = volume
                 if let pending {
                     guard pending.audioObjectIDs == renderer.audioObjectIDs,
                           !self.isPassthrough(pending.volume)
@@ -118,10 +136,13 @@ final class ProcessVolumeEngine {
                         return
                     }
                     renderer.gain = Float(pending.volume)
+                    effectiveVolume = pending.volume
                 } else {
                     renderer.gain = Float(volume)
                 }
                 self.engines[targetID] = renderer
+                // Build succeeded: only now may the volume be persisted (see `onVolumeApplied`).
+                self.onVolumeApplied?(targetID, Self.clamp(effectiveVolume))
             }
         }
     }
@@ -133,8 +154,13 @@ final class ProcessVolumeEngine {
     /// A target whose IDs changed keeps playing, so its engine is rebuilt immediately with the persisted volume:
     /// otherwise the rebuilt renderer would start at 100% while the UI still shows the user's setting.
     func reconcile(activeTargets: [String: [UInt32]]) {
-        // Remove engines for targets no longer active OR whose audio object IDs changed
-        for (targetID, engine) in Array(engines) where activeTargets[targetID] != engine.audioObjectIDs {
+        // Remove engines for targets no longer active, whose audio object IDs changed, or whose
+        // built-against default output device is no longer the current default output (e.g.
+        // AirPods disconnected): stopping here lets the restore below rebuild on the new device
+        // with the persisted gain instead of staying silent on the old aggregate device.
+        let currentOutputUID = defaultOutputUIDProvider()
+        for (targetID, engine) in Array(engines) where activeTargets[targetID] != engine.audioObjectIDs
+            || Self.isStaleOutputDevice(engine.outputDeviceUID, currentOutputUID: currentOutputUID) {
             engines.removeValue(forKey: targetID)
             stopOffMain(engine)
         }
@@ -184,8 +210,14 @@ final class ProcessVolumeEngine {
         }
     }
 
+    /// True only when both UIDs are known and differ; unknown (test fakes) never invalidate.
+    static func isStaleOutputDevice(_ builtUID: String?, currentOutputUID: String?) -> Bool {
+        guard let builtUID, let currentOutputUID else { return false }
+        return builtUID != currentOutputUID
+    }
+
     private func isPassthrough(_ volume: Double) -> Bool {
-        abs(volume - 1) < Self.passthroughThreshold
+        VolumeMath.isPassthrough(volume)
     }
 
     /// Persisted volume for `targetID`, clamped to the supported range.
@@ -203,8 +235,7 @@ final class ProcessVolumeEngine {
     }
 
     static func clamp(_ volume: Double) -> Double {
-        guard volume.isFinite else { return 1 }
-        return min(max(volume, 0), maxVolume)
+        VolumeMath.clamp(volume, maxVolume: maxVolume)
     }
 }
 

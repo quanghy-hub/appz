@@ -13,10 +13,36 @@ public protocol SearchExecutor: Sendable {
         _ operation: @escaping @Sendable () -> T,
         onCancel: @escaping @Sendable () -> Void
     ) async -> T
+
+    /// Cancellable variant of `run`: `nil` (and `operation` never invoked) when the
+    /// surrounding task was already cancelled before the operation started.
+    func runCancellable<T: Sendable>(
+        _ operation: @escaping @Sendable () -> T,
+        onCancel: @escaping @Sendable () -> Void
+    ) async -> T?
 }
 
 public extension SearchExecutor {
     func run<T: Sendable>(_ operation: @escaping @Sendable () -> T) async -> T {
         await run(operation, onCancel: {})
+    }
+
+    /// Like `run`, but bails out with `nil` — without invoking `operation` — when the
+    /// surrounding task is already cancelled before the operation starts. Executors that
+    /// dispatch (`DispatchSearchExecutor`) override this to also skip work queued before
+    /// cancellation landed; the default keeps the plain `run` contract for other conformers.
+    func runCancellable<T: Sendable>(
+        _ operation: @escaping @Sendable () -> T,
+        onCancel: @escaping @Sendable () -> Void
+    ) async -> T? {
+        guard !Task.isCancelled else {
+            onCancel()
+            return nil
+        }
+        return await run(operation, onCancel: onCancel)
+    }
+
+    func runCancellable<T: Sendable>(_ operation: @escaping @Sendable () -> T) async -> T? {
+        await runCancellable(operation, onCancel: {})
     }
 }

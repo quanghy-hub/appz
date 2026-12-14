@@ -50,7 +50,7 @@ final class EventTapReplayTimingTests: XCTestCase {
         let down = try makeMouseEvent(.otherMouseDown)
         let up = try makeMouseEvent(.otherMouseUp)
 
-        controller.postNativeClickTransaction(down: down, up: up)
+        controller.eventInputNormalizer.postNativeClickTransaction(down: down, up: up)
 
         // DOWN phải đã post, UP chưa
         XCTAssertEqual(poster.posted.count, 1, "DOWN phải post ngay")
@@ -77,7 +77,7 @@ final class EventTapReplayTimingTests: XCTestCase {
         let down = try makeMouseEvent(.otherMouseDown)
         let up = try makeMouseEvent(.otherMouseUp)
 
-        controller.postNativeClickTransaction(down: down, up: up)
+        controller.eventInputNormalizer.postNativeClickTransaction(down: down, up: up)
 
         // Trước timer: chỉ 1 event (DOWN)
         let postedBeforeTimer = poster.posted.map(\.type)
@@ -104,12 +104,12 @@ final class EventTapReplayDoublePostTests: XCTestCase {
         let down = try makeMouseEvent(.otherMouseDown)
         let up = try makeMouseEvent(.otherMouseUp)
 
-        controller.postNativeClickTransaction(down: down, up: up)
+        controller.eventInputNormalizer.postNativeClickTransaction(down: down, up: up)
         // DOWN đã post
         XCTAssertEqual(poster.posted.count, 1)
 
         // Flush trước timer (simulate stop/reset)
-        controller.flushPendingReplayUps()
+        controller.eventInputNormalizer.flushPendingReplayUps()
         let countAfterFlush = poster.posted.count
         XCTAssertEqual(countAfterFlush, 2, "flush phải post UP một lần")
         XCTAssertEqual(poster.posted.last?.type, .otherMouseUp)
@@ -128,7 +128,7 @@ final class EventTapReplayDoublePostTests: XCTestCase {
         let down = try makeMouseEvent(.otherMouseDown)
         let up = try makeMouseEvent(.otherMouseUp)
 
-        controller.postNativeClickTransaction(down: down, up: up)
+        controller.eventInputNormalizer.postNativeClickTransaction(down: down, up: up)
         XCTAssertEqual(poster.posted.count, 1)
 
         scheduler.advance(by: 0.04)
@@ -145,7 +145,7 @@ final class EventTapReplayDoublePostTests: XCTestCase {
 
         let event = try makeMouseEvent(.otherMouseDown)
         // Truyền cùng object làm cả down và up
-        controller.postNativeClickTransaction(down: event, up: event)
+        controller.eventInputNormalizer.postNativeClickTransaction(down: event, up: event)
 
         // DOWN không được bị biến đổi thành otherMouseUp
         XCTAssertEqual(poster.posted[0].type, .otherMouseDown, "DOWN phải giữ nguyên type dù down === up")

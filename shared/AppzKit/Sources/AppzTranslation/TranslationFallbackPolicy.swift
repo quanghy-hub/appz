@@ -2,8 +2,10 @@ import Foundation
 
 /// Explicit policy describing when the manager may move on to another configured engine.
 ///
-/// Cancellation, configuration and unsupported-language failures are terminal: they are
-/// reported to the user instead of being masked by a different engine.
+/// Every failure except cancellation is fallback-eligible *when another candidate engine
+/// supports the language pair*: unsupported-language and configuration failures are
+/// engine-specific (one engine's missing pair/credentials must not mask a capable engine),
+/// so they are terminal only when no candidates remain.
 public struct TranslationFallbackPolicy: Equatable, Sendable {
     public var isEnabled: Bool
     /// Let the offline phrasebook be used when the online engines fail.
@@ -24,14 +26,15 @@ public struct TranslationFallbackPolicy: Equatable, Sendable {
 
     /// Whether another engine should be tried after `error`.
     ///
-    /// Transient failures (network, rate limit), credential failures and malformed provider
-    /// payloads are engine-specific, so another engine can succeed. Cancellation,
-    /// configuration and unsupported-language failures are not.
+    /// Only cancellation is never fall-backable. The manager additionally requires a
+    /// remaining candidate that supports the pair before actually falling back, so in
+    /// practice unsupported-language/configuration failures surface as-is at chain end.
     public func allowsFallback(after error: TranslationEngineError) -> Bool {
         guard isEnabled else { return false }
         switch error.kind {
-        case .network, .rateLimited, .authentication, .invalidResponse: return true
-        case .cancelled, .unsupportedLanguage, .configuration: return false
+        case .cancelled: return false
+        case .network, .rateLimited, .authentication, .invalidResponse,
+             .unsupportedLanguage, .configuration, .textTooLong: return true
         }
     }
 }

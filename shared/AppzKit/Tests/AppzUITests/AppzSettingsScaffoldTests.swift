@@ -6,7 +6,6 @@ struct AppzSettingsScaffoldTests {
     @Test
     func metricsArePositive() {
         #expect(AppzSettingsMetrics.sidebarMinWidth > 0)
-        #expect(AppzSettingsMetrics.sidebarIdealWidth > 0)
         #expect(AppzSettingsMetrics.sidebarMaxWidth > 0)
         #expect(AppzSettingsMetrics.detailPadding > 0)
         #expect(AppzSettingsMetrics.detailMaxWidth > 0)
@@ -18,8 +17,7 @@ struct AppzSettingsScaffoldTests {
 
     @Test
     func sidebarWidthsAreOrdered() {
-        #expect(AppzSettingsMetrics.sidebarMinWidth <= AppzSettingsMetrics.sidebarIdealWidth)
-        #expect(AppzSettingsMetrics.sidebarIdealWidth <= AppzSettingsMetrics.sidebarMaxWidth)
+        #expect(AppzSettingsMetrics.sidebarMinWidth <= AppzSettingsMetrics.sidebarMaxWidth)
     }
 
     @Test

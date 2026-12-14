@@ -113,6 +113,6 @@ final class EventTapBounceTests: XCTestCase {
         // DOWN ngay lập tức không bị filter (window = 0)
         let down2 = try XCTUnwrap(makeMouseDown(.rightMouseDown, at: origin))
         // Với window=0, shouldSuppressBounceDown trả false → không vào bounceIgnoredPresses
-        XCTAssertFalse(ctrl.shouldSuppressBounceDown(.right, event: down2), "Bounce filter tắt khi window = 0")
+        XCTAssertFalse(ctrl.sessionCoordinator.shouldSuppressBounceDown(.right, event: down2), "Bounce filter tắt khi window = 0")
     }
 }

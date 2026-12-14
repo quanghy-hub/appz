@@ -28,8 +28,8 @@ final class GCAC2UnknownButtonDragTests: XCTestCase {
         // DOWN .middle → tạo session
         let middleDown = try XCTUnwrap(makeMouseDown(.otherMouseDown, at: CGPoint(x: 100, y: 100), buttonNum: MouseButton.middle.rawValue))
         ctrl.handleForTesting(type: .otherMouseDown, event: middleDown)
-        XCTAssertNotNil(ctrl.activeSessions[.middle], "C2: .middle session phải được tạo")
-        let sessionBefore = ctrl.activeSessions[.middle]
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.middle], "C2: .middle session phải được tạo")
+        let sessionBefore = ctrl.sessionCoordinator.activeSessions[.middle]
 
         // otherMouseDragged với buttonNumber=7 (không tồn tại trong MouseButton)
         guard let dragEvent = CGEvent(
@@ -49,7 +49,7 @@ final class GCAC2UnknownButtonDragTests: XCTestCase {
         XCTAssertFalse(consumed, "C2: otherMouseDragged với buttonNumber=7 phải pass through")
 
         // .middle session phải không bị thay đổi
-        guard let sessionAfter = ctrl.activeSessions[.middle] else {
+        guard let sessionAfter = ctrl.sessionCoordinator.activeSessions[.middle] else {
             XCTFail("C2: .middle session không được xóa bởi button-7 drag")
             return
         }

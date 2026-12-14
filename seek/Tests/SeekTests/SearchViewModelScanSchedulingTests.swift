@@ -5,47 +5,6 @@ import Testing
 @MainActor
 @Suite("SearchViewModel folder scan scheduling")
 struct SearchViewModelScanSchedulingTests {
-    /// A scanner whose invocations are counted and which can be held open.
-    private final class GatedFolderScanner: @unchecked Sendable {
-        private let lock = NSLock()
-        private var startedCount = 0
-        private var waiters: [CheckedContinuation<Void, Never>] = []
-
-        /// Synchronous helper so `lock()/unlock()` never appear in an async context.
-        private func locked<T>(_ body: () -> T) -> T {
-            lock.lock()
-            defer { lock.unlock() }
-            return body()
-        }
-
-        var started: Int {
-            locked { startedCount }
-        }
-
-        func scan(_: [URL]) async -> FolderScanResult {
-            locked { startedCount += 1 }
-            await withCheckedContinuation { continuation in
-                locked { waiters.append(continuation) }
-            }
-            return FolderScanResult(
-                entries: [FolderEntry(name: "repo", url: URL(fileURLWithPath: "/tmp/repo"))],
-                truncated: false,
-                unreadableRoots: []
-            )
-        }
-
-        func release() {
-            let pending = locked { () -> [CheckedContinuation<Void, Never>] in
-                let pending = waiters
-                waiters = []
-                return pending
-            }
-            for continuation in pending {
-                continuation.resume()
-            }
-        }
-    }
-
     private func makeVM(
         defaults: UserDefaults,
         scanner: @escaping @Sendable ([URL]) async -> FolderScanResult,
@@ -118,7 +77,7 @@ struct SearchViewModelScanSchedulingTests {
         #expect(started)
 
         // The in-flight scan is superseded (e.g. the roots changed).
-        #expect(vm.refreshFolderIndex(force: true))
+        #expect(vm.coordinator.refresh(force: true))
         let restarted = await TestHelpers.eventually(timeout: 2.0) { gated.started == 2 }
         #expect(restarted)
 
@@ -181,7 +140,7 @@ struct SearchViewModelScanSchedulingTests {
             return FolderScanResult(entries: [], truncated: false, unreadableRoots: [])
         })
 
-        #expect(vm.refreshFolderIndex(force: false))
+        #expect(vm.coordinator.refresh(force: false))
         let done = await TestHelpers.eventually(timeout: 2.0) {
             if await counter.value < 1 {
                 return false
@@ -190,7 +149,7 @@ struct SearchViewModelScanSchedulingTests {
         }
         #expect(done)
         // Inside the cooldown nothing new starts.
-        #expect(vm.refreshFolderIndex(force: false) == false)
+        #expect(vm.coordinator.refresh(force: false) == false)
         let rescanned = await TestHelpers.eventually(timeout: 0.4) { await counter.value > 1 }
         #expect(!rescanned)
         #expect(await counter.value == 1)
@@ -206,7 +165,6 @@ struct SearchDebouncerTests {
         for _ in 0 ..< 5 {
             debouncer.schedule { Task { await counter.inc() } }
         }
-        #expect(debouncer.isPending)
         let fired = await TestHelpers.eventually(timeout: 1.0) { await counter.value == 1 }
         #expect(fired)
         let duplicated = await TestHelpers.eventually(timeout: 0.2) { await counter.value > 1 }
@@ -219,7 +177,6 @@ struct SearchDebouncerTests {
         let counter = ScanCounter()
         debouncer.schedule { Task { await counter.inc() } }
         debouncer.cancel()
-        #expect(!debouncer.isPending)
         let fired = await TestHelpers.eventually(timeout: 0.4) { await counter.value > 0 }
         #expect(!fired)
         #expect(await counter.value == 0)

@@ -130,9 +130,7 @@ struct SettingsView: View {
             maxHeight: .infinity
         )
         .onAppear { refresh() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            refresh()
-        }
+        .onChange(of: settings.folderRoots) { refresh() }
         .confirmationDialog(
             pendingFolderAction?.title ?? "",
             isPresented: Binding(
@@ -329,7 +327,7 @@ private struct FolderRootsCard: View {
                                 .font(AppzSettingsMetrics.rowTitleFont)
                                 .foregroundColor(.primary)
                                 .lineLimit(1)
-                            Text(abbreviatedParentPath(of: root, home: home))
+                            Text(AbbreviatedPath.abbreviatedPath(root, home: home))
                                 .font(AppzSettingsMetrics.rowSubtitleFont)
                                 .foregroundColor(.secondary)
                                 .lineLimit(1)

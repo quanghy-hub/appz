@@ -7,6 +7,13 @@ import os
 protocol BrowserAudioControlling: Sendable {
     func audibleTabs(matching audibleProcessIDs: Set<pid_t>) async -> [BrowserAudioTab]
     func setVolume(_ volume: Double, for tab: BrowserAudioTab) async -> Bool
+    /// Whether the most recent `audibleTabs` scan failed (or was partial) for at least one running
+    /// browser, so callers must not treat its (possibly empty) result as ground truth for pruning.
+    func lastScanWasPartialOrFailed() async -> Bool
+}
+
+extension BrowserAudioControlling {
+    func lastScanWasPartialOrFailed() async -> Bool { false }
 }
 
 final class BrowserAudioController: Sendable {
@@ -14,6 +21,7 @@ final class BrowserAudioController: Sendable {
     static let scriptTimeout: TimeInterval = 8.0
 
     private let scriptRunner: AppleScriptRunning
+    private let partialScanFailed = OSAllocatedUnfairLock(initialState: false)
     /// Async so the live default can hop to the main actor: NSWorkspace.runningApplications is AppKit state.
     private let isApplicationRunning: @Sendable (String) async -> Bool
     /// Guarantees at most one in-flight volume write per browser target.
@@ -34,12 +42,17 @@ final class BrowserAudioController: Sendable {
     }
 
     func audibleTabs(matching audibleProcessIDs: Set<pid_t>) async -> [BrowserAudioTab] {
-        let safariRunning = await isApplicationRunning("com.apple.Safari")
-        let chromeRunning = await isApplicationRunning("com.google.Chrome")
+        partialScanFailed.withLock { $0 = false }
+        // One helper path for every supported browser; order follows BrowserTarget.allCases.
+        var collected: [BrowserAudioTab] = []
+        for target in BrowserTarget.allCases where await isApplicationRunning(target.bundleIdentifier) {
+            collected += await tabs(for: target, matching: audibleProcessIDs)
+        }
+        return collected
+    }
 
-        async let safari = safariRunning ? safariTabs(matching: audibleProcessIDs) : []
-        async let chrome = chromeRunning ? chromeTabs(matching: audibleProcessIDs) : []
-        return await safari + chrome
+    func lastScanWasPartialOrFailed() async -> Bool {
+        partialScanFailed.withLock { $0 }
     }
 
     func setVolume(_ volume: Double, for tab: BrowserAudioTab) async -> Bool {
@@ -74,8 +87,11 @@ final class BrowserAudioController: Sendable {
         timeout: TimeInterval
     ) async -> VolumeWriteOutcome {
         do {
-            _ = try await runner.runAsync(script: script, timeout: timeout)
-            return .written(true)
+            let result = try await runner.runAsync(script: script, timeout: timeout)
+            // The volume script returns false without touching anything when the tab at the
+            // addressed window/tab no longer matches the scanned URL/title (tab moved/closed).
+            let refused = result.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "false"
+            return .written(!refused)
         } catch is CancellationError {
             logger.info("Browser audio volume write superseded by a newer write")
             return .superseded
@@ -86,41 +102,49 @@ final class BrowserAudioController: Sendable {
     }
 
     private static func volumeScript(volume: Double, for tab: BrowserAudioTab) -> String? {
+        guard let target = BrowserTarget(browserName: tab.browserName) else { return nil }
         let javaScript = BrowserAudioScripts.setMediaVolumeJavaScript(volume: volume)
-        switch tab.browserName {
-        case "Safari":
-            return """
-            tell application "Safari"
-                do JavaScript "\(javaScript)" in tab \(tab.tabIndex) of window \(tab.windowIndex)
-            end tell
-            """
-        case "Google Chrome":
-            return """
-            tell application "Google Chrome"
-                execute javascript "\(javaScript)" in tab \(tab.tabIndex) of window \(tab.windowIndex)
-            end tell
-            """
-        default:
-            return nil
-        }
+        let verb = target == .safari ? "do JavaScript" : "execute javascript"
+        let titleProperty = target == .safari ? "name" : "title"
+        // Verify tab identity before writing: tabs reorder/close between scan and write, and the
+        // window/tab indexes alone would then hit the wrong tab. Abort (return false, no JS run)
+        // when the addressed tab's URL/title no longer match the scanned ones. Expectations that
+        // are empty (or the parser's unnamed placeholder) are not checked.
+        let expectedURL = tab.url.appleScriptEscaped()
+        let expectedTitle = tab.title.appleScriptEscaped()
+        return """
+        tell application "\(target.applicationName)"
+            set verifyTab to tab \(tab.tabIndex) of window \(tab.windowIndex)
+            if "\(expectedURL)" is not "" and (my cleanText(URL of verifyTab) is not "\(expectedURL)") then return false
+            if "\(expectedTitle)" is not "" and "\(expectedTitle)" is not "Thẻ không tên" and (my cleanText(\(titleProperty) of verifyTab) is not "\(expectedTitle)") then return false
+            \(verb) "\(javaScript)" in verifyTab
+            return true
+        end tell
+
+        on cleanText(valueText)
+            set AppleScript's text item delimiters to {tab, linefeed, return}
+            set parts to text items of (valueText as text)
+            set AppleScript's text item delimiters to " "
+            return parts as text
+        end cleanText
+        """
     }
 
     private static func writeKey(for tab: BrowserAudioTab) -> String {
         "\(tab.browserName):\(tab.windowIndex):\(tab.tabIndex)"
     }
 
-    private func safariTabs(matching audibleProcessIDs: Set<pid_t>) async -> [BrowserAudioTab] {
-        await tabs(from: run(script: BrowserAudioScripts.safariScanScript()), browserName: "Safari")
-            .filter { tab in
-                tab.isAudible || tab.processID.map { audibleProcessIDs.contains($0) } == true
-            }
-    }
-
-    private func chromeTabs(matching audibleProcessIDs: Set<pid_t>) async -> [BrowserAudioTab] {
-        await tabs(from: run(script: BrowserAudioScripts.chromeScanScript()), browserName: "Google Chrome")
-            .filter { tab in
-                tab.isAudible || tab.processID.map { audibleProcessIDs.contains($0) } == true
-            }
+    private func tabs(for target: BrowserTarget, matching _: Set<pid_t>) async -> [BrowserAudioTab] {
+        let script = BrowserAudioScripts.scanScript(for: target)
+        guard let output = await run(script: script) else {
+            partialScanFailed.withLock { $0 = true }
+            return []
+        }
+        // Inclusion uses the per-tab JS audible flag only. The old PID fallback matched Safari's
+        // per-browser PID, so every Safari tab (playing or silent) appeared whenever any tab
+        // played, and removing the playing tab left the others wrongly listed.
+        return tabs(from: output, browserName: target.browserName)
+            .filter(\.isAudible)
     }
 
     private func run(script: String) async -> String? {
@@ -185,11 +209,6 @@ final class InflightVolumeWrites: Sendable {
             guard state.entries[key]?.id == id else { return }
             state.entries.removeValue(forKey: key)
         }
-    }
-
-    /// Number of targets with a registered write (test/diagnostics helper).
-    var targetCount: Int {
-        state.withLock { $0.entries.count }
     }
 
     /// Number of writes ever registered; lets a test wait until a burst has fully registered a target.

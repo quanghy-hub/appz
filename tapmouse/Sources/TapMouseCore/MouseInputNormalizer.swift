@@ -143,8 +143,12 @@ public struct MouseInputNormalizer: Sendable {
 
         let xDelta = pendingRelease.up.location.x - nextDown.location.x
         let yDelta = pendingRelease.up.location.y - nextDown.location.y
-        // Dùng khoảng cách Euclidean (hypot) thay vì hình vuông để khớp với
-        // STATE_MACHINE.md ("≤4px") và EventTapController+Timers.swift ~83.
-        return hypot(xDelta, yDelta) <= configuration.maximumBounceDistance
+        // #19: single Core bounce gate (also used by session/recognizer).
+        return PressGestureExclusion.isBounceDown(
+            sinceLastUp: resumeDelay,
+            distance: hypot(xDelta, yDelta),
+            minimumDoubleClickInterval: configuration.releaseGracePeriod,
+            maximumBounceDistance: configuration.maximumBounceDistance
+        )
     }
 }

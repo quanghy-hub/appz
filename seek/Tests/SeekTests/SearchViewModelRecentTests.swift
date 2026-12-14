@@ -42,12 +42,12 @@ struct SearchViewModelRecentAppsTests {
 
         vm.refreshIndex(force: true)
         let loaded = await TestHelpers.eventually(timeout: 2.0) {
-            await MainActor.run { !vm.entries.isEmpty }
+            await MainActor.run { !vm.catalog.entries.isEmpty }
         }
         #expect(loaded)
 
-        // Browsing with App B recent and App A, App B running
-        #expect(vm.results.map(\.name) == ["App B", "App A"])
+        // Browsing with App B recent and App A, App B running: running first
+        #expect(vm.results.map(\.name) == ["App A", "App B"])
         // App B was deduplicated (not listed twice)
         #expect(vm.results.count == 2)
         // Running IDs contains both running apps so the green dot is intact
@@ -197,7 +197,7 @@ struct SearchViewModelRecentAppsTests {
 
         vm.refreshIndex(force: true)
         let loaded = await TestHelpers.eventually(timeout: 2.0) {
-            await MainActor.run { !vm.entries.isEmpty }
+            await MainActor.run { !vm.catalog.entries.isEmpty }
         }
         #expect(loaded)
 
@@ -336,7 +336,7 @@ struct SearchViewModelRecentFoldersTests {
         vm.query = "x"
         vm.query = "/"
         // Populate folderEntries by executing refresh
-        vm.refreshFolderIndex(force: true)
+        vm.coordinator.refresh(force: true)
 
         let populated = await TestHelpers.eventually(timeout: 2.0) {
             await MainActor.run { vm.folderResults.count == SearchViewModel.folderResultsLimit }
@@ -370,7 +370,7 @@ struct SearchViewModelRecentFoldersTests {
 
         vm.refreshIndex(force: true)
         let loaded = await TestHelpers.eventually(timeout: 2.0) {
-            await MainActor.run { !vm.entries.isEmpty }
+            await MainActor.run { !vm.catalog.entries.isEmpty }
         }
         #expect(loaded)
 

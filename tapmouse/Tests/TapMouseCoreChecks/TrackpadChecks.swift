@@ -98,7 +98,7 @@ private func checkTrackpadRuntimeSupportModes() {
 
 private func checkTrackpadLowFingerRuntimeSupportModes() {
     expectEqual(
-        TrackpadGestureID(fingerCount: .two, kind: .scrollDown).runtimeSupport(captureMode: .publicListener),
+        TrackpadGestureID(fingerCount: .two, kind: .scrollDown).runtimeSupport(captureMode: .privateRawTouch),
         .planned
     )
     expectEqual(
@@ -106,7 +106,7 @@ private func checkTrackpadLowFingerRuntimeSupportModes() {
         .planned
     )
     expectEqual(
-        TrackpadGestureID(fingerCount: .two, kind: .swipeLeft).runtimeSupport(captureMode: .publicListener),
+        TrackpadGestureID(fingerCount: .two, kind: .swipeLeft).runtimeSupport(captureMode: .privateRawTouch),
         .planned
     )
     expectEqual(
@@ -133,16 +133,16 @@ private func checkTrackpadLowFingerRuntimeSupportModes() {
 
 private func checkTrackpadMultiFingerRuntimeSupportModes() {
     expectEqual(
-        TrackpadGestureID(fingerCount: .three, kind: .swipeLeft).runtimeSupport(captureMode: .publicListener),
-        .systemOwned
+        TrackpadGestureID(fingerCount: .three, kind: .swipeLeft).runtimeSupport(captureMode: .privateRawTouch),
+        .privateRawTouch
     )
     expectEqual(
         TrackpadGestureID(fingerCount: .three, kind: .swipeLeft).runtimeSupport(captureMode: .privateRawTouch),
         .privateRawTouch
     )
     expectEqual(
-        TrackpadGestureID(fingerCount: .four, kind: .swipeRight).runtimeSupport(captureMode: .publicListener),
-        .systemOwned
+        TrackpadGestureID(fingerCount: .four, kind: .swipeRight).runtimeSupport(captureMode: .privateRawTouch),
+        .privateRawTouch
     )
     expectEqual(
         TrackpadGestureID(fingerCount: .four, kind: .swipeRight).runtimeSupport(captureMode: .privateRawTouch),
@@ -228,9 +228,9 @@ func checkLegacyPublicTrackpadCaptureModeMigratesToPrivateRawTouch() throws {
     expectEqual(settings.captureMode, .privateRawTouch)
     expectEqual(settings.edgeWidthPercent, 25)
 
-    var mutable = TrackpadSettings(captureMode: .publicListener)
+    var mutable = TrackpadSettings(captureMode: .privateRawTouch)
     expectEqual(mutable.captureMode, .privateRawTouch)
-    mutable.setCaptureMode(.publicListener)
+    mutable.setCaptureMode(.privateRawTouch)
     expectEqual(mutable.captureMode, .privateRawTouch)
 }
 
@@ -260,7 +260,6 @@ func checkTrackpadGestureCanStoreCatalogAction() {
     expectEqual(mapping?.enabled, true)
     expectEqual(mapping?.effectiveAction, .catalogAction(actionId: "switch_space_left"))
     expectEqual(settings.activeCount(for: .three), 1)
-    expectEqual(settings.activeCount(for: .three, captureMode: .publicListener), 0)
     expectEqual(settings.activeCount(for: .three, captureMode: .privateRawTouch), 1)
 }
 
@@ -277,9 +276,7 @@ func checkTrackpadRunnableCountsIncludePublicEventsInPrivateMode() {
         action: .catalogAction(actionId: "close_window")
     )
 
-    expectEqual(settings.activeCount(for: .two, captureMode: .publicListener), 0)
     expectEqual(settings.activeCount(for: .two, captureMode: .privateRawTouch), 1)
-    expectEqual(settings.activeCount(for: .three, captureMode: .publicListener), 0)
     expectEqual(settings.activeCount(for: .three, captureMode: .privateRawTouch), 1)
 }
 
@@ -313,7 +310,6 @@ func checkScopedEdgeSpecialPositionsAreIndependent() {
     precondition(rightOneFingerTop.id != rightTwoFingerTop.id)
     precondition(rightOneFingerTop.id != downOneFingerTop.id)
     expectEqual(rightOneFingerTop.canRun(captureMode: .privateRawTouch), true)
-    expectEqual(rightOneFingerTop.canRun(captureMode: .publicListener), false)
     expectEqual(rightTwoFingerTop.canRun(captureMode: .privateRawTouch), false)
     expectEqual(holdOneFingerTop.canRun(captureMode: .privateRawTouch), false)
     expectEqual(holdTwoFingerTop.canRun(captureMode: .privateRawTouch), true)

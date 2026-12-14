@@ -297,14 +297,17 @@ struct AppleScriptBoundaryContractTests {
             #expect(task.isCancelled, "Write \(index) must be superseded by the write that replaced it")
         }
         #expect(!tasks[99].isCancelled, "Only the newest write may stay in flight")
-        #expect(writes.targetCount == 1)
+        #expect(writes.totalBegins == 100)
 
-        // A stale write finishing later must not free the slot owned by the newest write.
+        // A stale write finishing later must not free the slot owned by the newest write:
+        // a subsequent write still supersedes (cancels) the newest task, proving the slot survived.
         writes.finish(key: "Safari:1:1", id: ids[50])
-        #expect(writes.targetCount == 1, "A stale finish must not drop the newest write's slot")
+        let extraID = UUID()
+        let extraTask = Task<VolumeWriteOutcome, Never> { .written(true) }
+        writes.begin(key: "Safari:1:1", id: extraID, task: extraTask)
+        #expect(tasks[99].isCancelled, "A stale finish must not drop the newest write's slot")
 
-        writes.finish(key: "Safari:1:1", id: ids[99])
-        #expect(writes.targetCount == 0)
+        writes.finish(key: "Safari:1:1", id: extraID)
     }
 
     @Test("Writes to different targets never cancel each other")
@@ -317,7 +320,7 @@ struct AppleScriptBoundaryContractTests {
             writes.begin(key: "Safari:\(index):1", id: UUID(), task: task)
         }
         #expect(tasks.allSatisfy { !$0.isCancelled }, "A write for another target must not be cancelled")
-        #expect(writes.targetCount == 100)
+        #expect(writes.totalBegins == 100)
     }
 
     @Test("200 parallel begin/finish calls on one target stay consistent", .timeLimit(.minutes(1)))
@@ -333,8 +336,8 @@ struct AppleScriptBoundaryContractTests {
                 }
             }
         }
-        // Every write finished, so at most the very last registration can still own the slot.
-        #expect(writes.targetCount <= 1)
+        // Every write finished; all 200 registrations reached the boundary.
+        #expect(writes.totalBegins == 200)
     }
 
     @Test("100 concurrent writes across 100 targets all reach the boundary, one at a time", .timeLimit(.minutes(2)))

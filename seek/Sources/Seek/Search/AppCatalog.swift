@@ -1,38 +1,49 @@
 import Foundation
 
 /// Owns the app index: the (blocking) scan, its cached result and the refresh cooldown.
+/// The scan lifecycle itself lives in the shared `ScanController`.
 @MainActor
 final class AppCatalog {
-    private let scanner: @Sendable () async -> [AppEntry]
     private let usage: UsageStore
-    private let now: () -> Date
-    private let minRefreshInterval: TimeInterval
     private let scanRoots: [URL]
+    private let controller: ScanController<[AppEntry]>
 
     private(set) var entries: [AppEntry] = []
-    /// Time of the last completed scan; `nil` disables the cooldown (see `invalidateCooldown`).
-    private(set) var lastScanDate: Date?
+
+    var lastScanDate: Date? {
+        controller.lastScanDate
+    }
+
     /// True while the app scan is in flight so the panel can show progress instead of an empty list.
-    private(set) var isScanning = false
+    var isScanning: Bool {
+        controller.isScanning
+    }
 
     /// Called on the main actor after a scan superseded nothing and `entries` changed.
     var onUpdate: (@MainActor () -> Void)?
-
-    private var task: Task<Void, Never>?
-    private var generation = 0
 
     init(
         scanner: @escaping @Sendable () async -> [AppEntry],
         usage: UsageStore,
         now: @escaping () -> Date = { Date() },
-        minRefreshInterval: TimeInterval = 10,
+        minRefreshInterval: TimeInterval = SearchTuning.minRefreshInterval,
         scanRoots: [URL] = AppScanner.defaultRoots
     ) {
-        self.scanner = scanner
         self.usage = usage
-        self.now = now
-        self.minRefreshInterval = minRefreshInterval
         self.scanRoots = scanRoots
+        controller = ScanController<[AppEntry]>(
+            scanner: { _ in await scanner() },
+            rootsProvider: { scanRoots },
+            now: now,
+            minRefreshInterval: minRefreshInterval,
+            supersedesWhenScanning: true
+        )
+        controller.onResult = { [weak self] found, _ in self?.apply(found) }
+        // An empty result over a previously non-empty index is treated as a failed scan:
+        // no cooldown stamp, so the next panel opening retries immediately.
+        controller.isFailureResult = { [weak self] found in
+            found.isEmpty && !(self?.entries.isEmpty ?? true)
+        }
     }
 
     /// Starts a scan unless one already ran within `minRefreshInterval` (and `force` is false).
@@ -40,43 +51,31 @@ final class AppCatalog {
     /// rejected by generation.
     @discardableResult
     func refresh(force: Bool = false) -> Bool {
-        if !force, let last = lastScanDate, now().timeIntervalSince(last) < minRefreshInterval {
-            return false
-        }
-        task?.cancel()
-        generation &+= 1
-        isScanning = true
-        let generation = generation
-        task = Task { [weak self] in
-            guard let self else { return }
-            let found = await scanner()
-            guard !Task.isCancelled, self.generation == generation else { return }
-            apply(found)
-        }
-        return true
+        controller.refresh(force: force)
     }
 
     /// Drops the cooldown so apps installed while the panel was hidden show up on the next
     /// opening instead of up to `minRefreshInterval` later.
     func invalidateCooldown() {
-        lastScanDate = nil
+        controller.invalidateCooldown()
     }
 
     /// Cancels the in-flight scan; its result is discarded.
     func cancel() {
-        task?.cancel()
-        task = nil
-        generation &+= 1
-        isScanning = false
+        controller.cancel()
     }
 
     private func apply(_ found: [AppEntry]) {
-        isScanning = false
+        // Keep the previous (good) index when a scan comes back empty over it.
+        if found.isEmpty, !entries.isEmpty {
+            onUpdate?()
+            return
+        }
         entries = found
-        lastScanDate = now()
         if !found.isEmpty {
             // Entries under a currently unmounted root are kept for a grace period.
-            usage.prune(keeping: Set(found.map(\.id)), roots: scanRoots)
+            // Keep usage keyed by either id or path (bundleID-less entries).
+            usage.prune(keeping: Set(found.flatMap { [$0.id, $0.url.path] }), roots: scanRoots)
         }
         onUpdate?()
     }
@@ -89,6 +88,6 @@ enum AppScanService {
         roots: [URL] = AppScanner.defaultRoots,
         executor: SearchExecutor = DispatchSearchExecutor.shared
     ) async -> [AppEntry] {
-        await executor.run { AppScanner.scan(roots: roots) }
+        await executor.runCancellable { AppScanner.scan(roots: roots) } ?? []
     }
 }

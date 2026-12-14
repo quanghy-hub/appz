@@ -10,6 +10,7 @@ public let clipboardLog = OSLog(
 public enum ClipboardHistoryManifestLoadResult {
     case missing
     case loaded([ClipboardHistoryItem])
+    case partiallyLoaded([ClipboardHistoryItem], skippedCount: Int)
     case unreadable(String)
     case corrupt(String)
 }
@@ -22,7 +23,12 @@ public final class ClipboardHistoryDiskStore: @unchecked Sendable {
     let ioQueue = DispatchQueue(label: "com.appz.clipboardhistory.io", qos: .utility)
     let pendingLock = NSLock()
     var pendingImageData: [String: Data] = [:]
+    var pendingOrphanCleanupNames: Set<String>?
+    var isOrphanCleanupScheduled = false
     var isQueueSuspended = false
+    var pendingDeleteFileNames: Set<String> = []
+    var didCreateDirectories = false
+    let ioQueueSpecificKey = DispatchSpecificKey<Void>()
     // swiftlint:disable:next identifier_name
     var _simulateImageWriteFailure = false
 
@@ -44,6 +50,7 @@ public final class ClipboardHistoryDiskStore: @unchecked Sendable {
 
         imageDirectory = self.storageDirectory.appendingPathComponent("Images", isDirectory: true)
         manifestURL = self.storageDirectory.appendingPathComponent("manifest.json")
+        ioQueue.setSpecific(key: ioQueueSpecificKey, value: ())
     }
 
     deinit {
@@ -56,6 +63,11 @@ public final class ClipboardHistoryDiskStore: @unchecked Sendable {
     }
 
     public func createDirectories() -> ClipboardHistoryPersistenceIssue? {
+        pendingLock.lock()
+        let alreadyCreated = didCreateDirectories && fileManager.fileExists(atPath: imageDirectory.path)
+        pendingLock.unlock()
+        if alreadyCreated { return nil }
+
         do {
             try fileManager.createDirectory(at: imageDirectory, withIntermediateDirectories: true)
             setPermissions(0o700, atPath: storageDirectory.path)
@@ -74,6 +86,9 @@ public final class ClipboardHistoryDiskStore: @unchecked Sendable {
                     error.localizedDescription
                 )
             }
+            pendingLock.lock()
+            didCreateDirectories = true
+            pendingLock.unlock()
             return nil
         } catch {
             return .storageDirectoryUnavailable(error.localizedDescription)
@@ -96,6 +111,10 @@ public final class ClipboardHistoryDiskStore: @unchecked Sendable {
             let items = try JSONDecoder.clipboardHistory.decode([ClipboardHistoryItem].self, from: data)
             return .loaded(items)
         } catch {
+            // Lossy fallback: keep every individually-decodable item instead of dropping the whole history.
+            if let decoded = decodeLossily(data) {
+                return decoded
+            }
             backupCorruptManifest()
             return .corrupt(error.localizedDescription)
         }
@@ -109,17 +128,19 @@ public final class ClipboardHistoryDiskStore: @unchecked Sendable {
             return directoryIssue
         }
 
-        let encodedData: Data
-        do {
-            encodedData = try JSONEncoder.clipboardHistory.encode(items)
-        } catch {
-            return .manifestWriteFailed(error.localizedDescription)
-        }
-
         let manifestURL = manifestURL
         let fm = fileManager
         ioQueue.async { [weak self] in
             guard let self else { return }
+            let encodedData: Data
+            do {
+                encodedData = try JSONEncoder.clipboardHistory.encode(items)
+            } catch {
+                Task { @MainActor in
+                    completion?(.manifestWriteFailed(error.localizedDescription))
+                }
+                return
+            }
             do {
                 try encodedData.write(to: manifestURL, options: .atomic)
                 setPermissions(0o600, atPath: manifestURL.path)
@@ -136,7 +157,29 @@ public final class ClipboardHistoryDiskStore: @unchecked Sendable {
         return nil
     }
 
-    public func displayName(atPath path: String) -> String {
+    private func decodeLossily(_ data: Data) -> ClipboardHistoryManifestLoadResult? {
+        guard let parsed = try? JSONSerialization.jsonObject(with: data),
+              let elements = parsed as? [Any]
+        else { return nil }
+
+        let decoder = JSONDecoder.clipboardHistory
+        var items: [ClipboardHistoryItem] = []
+        var skippedCount = 0
+        for element in elements {
+            if let elementData = try? JSONSerialization.data(withJSONObject: element),
+               let item = try? decoder.decode(ClipboardHistoryItem.self, from: elementData)
+            {
+                items.append(item)
+            } else {
+                skippedCount += 1
+            }
+        }
+        guard skippedCount > 0, !items.isEmpty else { return nil }
+        backupCorruptManifest()
+        return .partiallyLoaded(items, skippedCount: skippedCount)
+    }
+
+    func displayName(atPath path: String) -> String {
         fileManager.displayName(atPath: path)
     }
 
@@ -162,7 +205,7 @@ public final class ClipboardHistoryDiskStore: @unchecked Sendable {
         }
     }
 
-    public func setPermissions(_ permissions: Int, atPath path: String) {
+    func setPermissions(_ permissions: Int, atPath path: String) {
         do {
             try fileManager.setAttributes([.posixPermissions: permissions], ofItemAtPath: path)
         } catch {

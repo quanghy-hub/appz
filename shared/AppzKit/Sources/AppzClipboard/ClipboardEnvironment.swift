@@ -15,7 +15,7 @@ public extension NSPasteboard {
     static var appGeneral: NSPasteboard {
         guard ClipboardEnvironment.isRunningUnderXCTest else { return .general }
         return NSPasteboard(
-            name: NSPasteboard.Name("com.best.translatz.xctest.\(ProcessInfo.processInfo.processIdentifier)")
+            name: NSPasteboard.Name("com.appz.clipboard.xctest.\(ProcessInfo.processInfo.processIdentifier)")
         )
     }
 }

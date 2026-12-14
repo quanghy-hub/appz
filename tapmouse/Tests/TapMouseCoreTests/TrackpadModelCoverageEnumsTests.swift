@@ -12,11 +12,6 @@ final class TrackpadModelCoverageEnumsTests: XCTestCase {
             let decoded = try JSONDecoder().decode(TrackpadRuntimeSupport.self, from: encoded)
             XCTAssertEqual(decoded, item)
         }
-        XCTAssertTrue(TrackpadRuntimeSupport.supported.canRunWithPublicListener)
-        XCTAssertFalse(TrackpadRuntimeSupport.privateRawTouch.canRunWithPublicListener)
-        XCTAssertFalse(TrackpadRuntimeSupport.systemOwned.canRunWithPublicListener)
-        XCTAssertFalse(TrackpadRuntimeSupport.planned.canRunWithPublicListener)
-
         XCTAssertTrue(TrackpadRuntimeSupport.supported.canRunWithPrivateRecognizer)
         XCTAssertTrue(TrackpadRuntimeSupport.privateRawTouch.canRunWithPrivateRecognizer)
         XCTAssertFalse(TrackpadRuntimeSupport.systemOwned.canRunWithPrivateRecognizer)
@@ -25,7 +20,7 @@ final class TrackpadModelCoverageEnumsTests: XCTestCase {
 
     func testTrackpadCaptureModeProperties() throws {
         XCTAssertEqual(TrackpadCaptureMode.allCases, [.privateRawTouch])
-        let modes: [TrackpadCaptureMode] = [.publicListener, .privateRawTouch]
+        let modes: [TrackpadCaptureMode] = [.privateRawTouch]
         for mode in modes {
             XCTAssertEqual(mode.id, mode.rawValue)
             XCTAssertFalse(mode.displayName.isEmpty)

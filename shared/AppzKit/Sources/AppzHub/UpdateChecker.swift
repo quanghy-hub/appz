@@ -43,6 +43,17 @@ public enum HubUpdateError: LocalizedError, Equatable {
 /// Nguồn lấy danh sách release; tách protocol để test không cần mạng.
 public protocol ReleaseFetching: Sendable {
     func releases(owner: String, repo: String) async throws -> [GitHubRelease]
+    /// Lấy một trang release (mặc định hiện thực qua `releases(owner:repo:)` cho trang 1,
+    /// trang sau trả rỗng) để `UpdateChecker` lật tối đa 5 trang của repo dùng chung mà
+    /// không phá các conformer hiện có.
+    func releases(owner: String, repo: String, page: Int) async throws -> [GitHubRelease]
+}
+
+extension ReleaseFetching {
+    public func releases(owner: String, repo: String, page: Int) async throws -> [GitHubRelease] {
+        guard page == 1 else { return [] }
+        return try await releases(owner: owner, repo: repo)
+    }
 }
 
 public struct GitHubReleaseClient: ReleaseFetching {
@@ -55,7 +66,11 @@ public struct GitHubReleaseClient: ReleaseFetching {
     }
 
     public func releases(owner: String, repo: String) async throws -> [GitHubRelease] {
-        guard let url = URL(string: "https://api.github.com/repos/\(owner)/\(repo)/releases?per_page=30") else {
+        try await releases(owner: owner, repo: repo, page: 1)
+    }
+
+    public func releases(owner: String, repo: String, page: Int) async throws -> [GitHubRelease] {
+        guard let url = URL(string: "https://api.github.com/repos/\(owner)/\(repo)/releases?per_page=30&page=\(page)") else {
             throw URLError(.badURL)
         }
         var request = URLRequest(url: url)
@@ -87,6 +102,10 @@ public struct UpdateChecker: Sendable {
     public let tagPrefix: String?
 
     private let fetcher: any ReleaseFetching
+    /// Đã có token GitHub được lưu/áp dụng cho lần kiểm tra này. 404 khi đã có token nghĩa là
+    /// repo không tồn tại (không phải "chưa có token"): token được lưu trong Keychain theo
+    /// signing identity của từng app, nên token của app khác không đọc sang app này được.
+    private let hasSavedToken: Bool
 
     /// Dùng client GitHub thật; truyền token khi repo riêng tư.
     public init(
@@ -101,7 +120,8 @@ public struct UpdateChecker: Sendable {
             repo: repo,
             currentVersion: currentVersion,
             tagPrefix: tagPrefix,
-            fetcher: GitHubReleaseClient(token: token)
+            fetcher: GitHubReleaseClient(token: token),
+            hasSavedToken: token?.isEmpty == false
         )
     }
 
@@ -111,23 +131,53 @@ public struct UpdateChecker: Sendable {
         repo: String,
         currentVersion: SemanticVersion,
         tagPrefix: String? = nil,
-        fetcher: any ReleaseFetching
+        fetcher: any ReleaseFetching,
+        hasSavedToken: Bool = false
     ) {
         self.owner = owner
         self.repo = repo
         self.currentVersion = currentVersion
         self.tagPrefix = tagPrefix
         self.fetcher = fetcher
+        self.hasSavedToken = hasSavedToken
     }
 
     public func check() async -> UpdateCheckResult {
         do {
-            let releases = try await fetcher.releases(owner: owner, repo: repo)
+            // Repo dùng chung của cả hệ Appz: release của app này có thể nằm ngoài trang đầu.
+            // Lật tối đa 5 trang x 30, dừng khi gặp release khớp tiền tố tag (hoặc hết trang).
+            var releases: [GitHubRelease] = []
+            for page in 1 ... 5 {
+                let pageReleases = try await fetcher.releases(owner: owner, repo: repo, page: page)
+                releases.append(contentsOf: pageReleases)
+                if pageReleases.count < 30 || Self.hasCandidate(pageReleases, tagPrefix: tagPrefix) {
+                    break
+                }
+            }
             return Self.evaluate(releases, currentVersion: currentVersion, tagPrefix: tagPrefix)
         } catch HubUpdateError.repositoryNotFound {
-            return .authenticationRequired
+            // 404 khi đã có token được lưu: repo thực sự không tồn tại/không truy cập được.
+            // (Chia sẻ token giữa các app bị giới hạn bởi ACL Keychain theo signing identity,
+            // nên "đã lưu token" ở đây là token mà chính app này đọc được.)
+            return hasSavedToken
+                ? .failed("Không thấy repo trên GitHub (404).")
+                : .authenticationRequired
         } catch {
             return .failed(Self.message(for: error))
+        }
+    }
+
+    /// Trang này có release ứng viên cho app (không draft/prerelease, khớp tiền tố, parse được
+    /// thành phiên bản) hay không — điều kiện dừng sớm khi lật trang.
+    private static func hasCandidate(_ releases: [GitHubRelease], tagPrefix: String?) -> Bool {
+        releases.contains { release in
+            guard !release.draft, !release.prerelease else { return false }
+            var tag = release.tagName
+            if let tagPrefix {
+                guard tag.hasPrefix(tagPrefix) else { return false }
+                tag.removeFirst(tagPrefix.count)
+            }
+            return SemanticVersion(tag) != nil
         }
     }
 

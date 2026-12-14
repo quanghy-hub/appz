@@ -7,8 +7,6 @@ public class MyMemoryTranslator: TranslationEngine {
     public let failureDomain = "MyMemoryTranslator"
 
     private static let endpoint = "https://api.mymemory.translated.net/get"
-    private static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
-    private static let timeout: TimeInterval = 15
 
     /// Payload prefixes MyMemory returns in `translatedText` instead of a translation.
     private static let knownErrorPrefixes = [
@@ -25,7 +23,7 @@ public class MyMemoryTranslator: TranslationEngine {
     }
 
     public func translate(text: String, from: Language, to: Language) async throws -> TranslationResult {
-        let transport = TranslationHTTPTransport(session: session, engine: name, domain: failureDomain)
+        let transport = TranslationHTTPTransport(session: session, engine: name, domain: failureDomain, requiresCredentials: false)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return transport.emptyTextResult(text: text, from: from, to: to)
         }
@@ -45,10 +43,7 @@ public class MyMemoryTranslator: TranslationEngine {
             )
         }
 
-        var request = URLRequest(url: url)
-        request.timeoutInterval = Self.timeout
-        request.httpMethod = "GET"
-        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        let request = transport.baseRequest(url: url)
 
         let (data, _) = try await transport.send(request)
         let json = try transport.jsonDictionary(from: data)
@@ -63,7 +58,15 @@ public class MyMemoryTranslator: TranslationEngine {
             )
         }
 
-        let status = json["responseStatus"] as? Int ?? 200
+        // MyMemory sends responseStatus as a number or a string; a missing/garbage
+        // status is an invalid response, never an assumed 200.
+        guard let status = Self.parseResponseStatus(json["responseStatus"]) else {
+            throw TranslationEngineError.makeInvalidResponse(
+                engine: name,
+                domain: failureDomain,
+                detail: "MyMemory Translate returned a response without a valid status."
+            )
+        }
         let detail = json["responseDetails"] as? String ?? "MyMemory translation failed"
         guard status == 200 else {
             throw Self.error(forPayloadStatus: status, detail: detail)
@@ -124,6 +127,20 @@ public class MyMemoryTranslator: TranslationEngine {
         let upperPrimary = primaryText.uppercased()
         guard knownErrorPrefixes.contains(where: { upperPrimary.hasPrefix($0) }) else { return nil }
         return primaryText
+    }
+
+    /// Parses `responseStatus` sent as a JSON number (`200`) or string (`"200"`).
+    static func parseResponseStatus(_ value: Any?) -> Int? {
+        if let number = value as? NSNumber {
+            return number.intValue
+        }
+        if let intValue = value as? Int {
+            return intValue
+        }
+        if let string = value as? String {
+            return Int(string.trimmingCharacters(in: .whitespaces))
+        }
+        return nil
     }
 
     private func bestTranslation(from matches: [[String: Any]]?, primaryText: String, sourceText: String) -> String {

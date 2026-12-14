@@ -62,10 +62,4 @@ final class AppIconCache {
         insertionOrder.append(key)
         return image
     }
-
-    /// Remove all cached entries (e.g. on audio session refresh).
-    func evictAll() {
-        cache.removeAll()
-        insertionOrder.removeAll()
-    }
 }

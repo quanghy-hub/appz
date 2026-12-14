@@ -3,9 +3,6 @@ include:
   - ../shared/Config/xcodegen-base.yml
 options:
   bundleIdPrefix: com.elegracer
-settings:
-  base:
-    MACOSX_DEPLOYMENT_TARGET: "14.4"
 targets:
   Monitor-Z:
     templates:
@@ -37,7 +34,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.elegracer.monitor-z
-        PRODUCT_MODULE_NAME: NetSpeedMonitor
         MARKETING_VERSION: "1.1.0"
         CURRENT_PROJECT_VERSION: "2"
     dependencies:

@@ -60,14 +60,15 @@ public enum AppzKeyModifier: String, CaseIterable, Codable, Hashable, Sendable {
         }
     }
 
-    /// NSEvent.ModifierFlags tương ứng
-    public var nsEventFlag: NSEvent.ModifierFlags {
-        switch self {
-        case .command: .command
-        case .option: .option
-        case .control: .control
-        case .shift: .shift
-        case .function: .function
+    /// Modifier ứng với phím vật lý (keyCode trong `flagsChanged`), nếu có.
+    public static func modifier(forKeyCode keyCode: UInt16) -> AppzKeyModifier? {
+        switch keyCode {
+        case 55, 54: .command
+        case 59, 62: .control
+        case 58, 61: .option
+        case 56, 60: .shift
+        case 63: .function
+        default: nil
         }
     }
 }

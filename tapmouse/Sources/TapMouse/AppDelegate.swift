@@ -69,10 +69,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The event tap can have swallowed a button-down while a drag is in
         // progress. Release those buttons before macOS tears down the app.
         runtimeManager.pause()
-        // Restore chạy trên preferenceQueue của guard. KHÔNG chờ bằng semaphore trên main thread
-        // ở quit path (trước đây chờ tới 3s, và gọi restore lần thứ hai).
-        NativeTrackpadPreferenceGuard.restoreAll(timeout: 0)
-        tapMouseLog("Native gesture restore dispatched on quit (non-blocking)")
+        // Bounded BLOCKING restore (via the guard's serial queue + semaphore): quit must
+        // actually restore system gestures before exit, capped at 3s. pause() above may
+        // have queued an async restore; this call drains behind it on the same queue.
+        NativeTrackpadPreferenceGuard.restoreAll(timeout: 3)
+        tapMouseLog("Native gesture restore completed on quit (bounded 3s)")
     }
 
     private func loadConfig() {
@@ -90,7 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Config decode "khoan dung": phần bỏ được vẫn nạp (không mất cả file) nhưng phải được log lại
     /// — `load()` không được coi là thành công trọn vẹn khi có mapping bị bỏ.
     private func logConfigLoadReport() {
-        let report = configStore.lastLoadReport
+        let report = configStore.lastLoadDiagnostics.report
         guard !report.isClean else { return }
         tapMouseLog("Config loaded with \(report.droppedCount) dropped/invalid setting(s): \(report.summary)")
     }
@@ -131,10 +132,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 tapMouseLog("Failed to sync launch at login state: \(error.localizedDescription)")
             }
         }
-    }
-
-    private func nativePreferenceSignature(for settings: TrackpadSettings) -> [TrackpadGestureID: Bool] {
-        AppDelegateHelpers.nativePreferenceSignature(for: settings)
     }
 
     private func logLaunchIdentity() {
@@ -254,7 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Quyền bị thu hồi lúc tạm dừng: coordinator đã ngừng theo dõi (từng đủ quyền) nên bật lại để tự chạy
                 // event tap khi được cấp.
                 permissionManager.checkPermissions()
-                permissionManager.startMonitoring()
+                // #38: no 1s PermissionCoordinator poll; trust-cache poller/observer remain.
             }
         } else {
             runtimeManager.pause()

@@ -13,12 +13,15 @@ public enum TranslationErrorKind: String, CaseIterable, Codable, Sendable {
     case cancelled
     case invalidResponse
     case configuration
+    /// The text was too long for a single provider request (HTTP 414). Not retryable as-is:
+    /// retrying the unchanged text will fail again, but another engine may accept it.
+    case textTooLong
 
     /// `true` when a caller can distinguish a configuration/setup problem from an engine problem.
     public var isConfigurationProblem: Bool {
         switch self {
         case .configuration: true
-        case .network, .authentication, .unsupportedLanguage, .rateLimited, .cancelled, .invalidResponse: false
+        case .network, .authentication, .unsupportedLanguage, .rateLimited, .cancelled, .invalidResponse, .textTooLong: false
         }
     }
 }
@@ -36,6 +39,8 @@ public struct TranslationFailureDetails: Equatable, Sendable {
     public let code: Int
     public let httpStatus: Int?
     public let urlErrorCode: URLError.Code?
+    /// Server-supplied `Retry-After` delay (HTTP 429), when present.
+    public let retryAfter: Duration?
     /// Human readable reason. Kept verbatim when the provider supplied one.
     public let detail: String?
 
@@ -45,6 +50,7 @@ public struct TranslationFailureDetails: Equatable, Sendable {
         code: Int,
         httpStatus: Int? = nil,
         urlErrorCode: URLError.Code? = nil,
+        retryAfter: Duration? = nil,
         detail: String? = nil
     ) {
         self.engine = engine
@@ -52,6 +58,7 @@ public struct TranslationFailureDetails: Equatable, Sendable {
         self.code = code
         self.httpStatus = httpStatus
         self.urlErrorCode = urlErrorCode
+        self.retryAfter = retryAfter
         self.detail = detail
     }
 }
@@ -66,6 +73,7 @@ public enum TranslationEngineError: Error, Equatable, Sendable {
     case cancelled(TranslationFailureDetails)
     case invalidResponse(TranslationFailureDetails)
     case configuration(TranslationFailureDetails)
+    case textTooLong(TranslationFailureDetails)
 
     public var kind: TranslationErrorKind {
         switch self {
@@ -76,6 +84,7 @@ public enum TranslationEngineError: Error, Equatable, Sendable {
         case .cancelled: .cancelled
         case .invalidResponse: .invalidResponse
         case .configuration: .configuration
+        case .textTooLong: .textTooLong
         }
     }
 
@@ -87,7 +96,8 @@ public enum TranslationEngineError: Error, Equatable, Sendable {
              let .rateLimited(details),
              let .cancelled(details),
              let .invalidResponse(details),
-             let .configuration(details):
+             let .configuration(details),
+             let .textTooLong(details):
             details
         }
     }
@@ -100,7 +110,7 @@ public enum TranslationEngineError: Error, Equatable, Sendable {
     public var isRetryable: Bool {
         switch kind {
         case .network, .rateLimited: true
-        case .authentication, .unsupportedLanguage, .cancelled, .invalidResponse, .configuration: false
+        case .authentication, .unsupportedLanguage, .cancelled, .invalidResponse, .configuration, .textTooLong: false
         }
     }
 
@@ -130,6 +140,8 @@ public enum TranslationEngineError: Error, Equatable, Sendable {
             return "\(engine) returned an unexpected response."
         case .configuration:
             return "\(engine) isn't available."
+        case .textTooLong:
+            return "\(engine) couldn't translate the text because it is too long for a single request."
         }
     }
 
@@ -150,6 +162,8 @@ public enum TranslationEngineError: Error, Equatable, Sendable {
             "Retry, or pick another engine in Settings → Translation."
         case .configuration:
             "Pick an available engine in Settings → Translation."
+        case .textTooLong:
+            "Shorten the text or split it into smaller passages, then retry."
         }
     }
 
@@ -169,17 +183,10 @@ public enum TranslationEngineError: Error, Equatable, Sendable {
             code: details.code,
             httpStatus: details.httpStatus,
             urlErrorCode: details.urlErrorCode,
+            retryAfter: details.retryAfter,
             detail: userFacingMessage
         )
-        switch self {
-        case .network: return .network(enriched)
-        case .authentication: return .authentication(enriched)
-        case .unsupportedLanguage: return .unsupportedLanguage(enriched)
-        case .rateLimited: return .rateLimited(enriched)
-        case .cancelled: return .cancelled(enriched)
-        case .invalidResponse: return .invalidResponse(enriched)
-        case .configuration: return .configuration(enriched)
-        }
+        return Self.make(kind: kind, details: enriched)
     }
 }
 
@@ -195,13 +202,6 @@ extension TranslationEngineError: LocalizedError {
         return userFacingMessage
     }
 
-    public var failureReason: String? {
-        details.detail
-    }
-
-    public var helpAnchor: String? {
-        nil
-    }
 }
 
 extension TranslationEngineError: CustomNSError {
@@ -234,36 +234,88 @@ extension TranslationEngineError: CustomNSError {
 // MARK: - Factories and normalisation
 
 public extension TranslationEngineError {
+    /// Single construction point for every typed failure; the named factories below delegate here.
+    static func make(kind: TranslationErrorKind, details: TranslationFailureDetails) -> TranslationEngineError {
+        switch kind {
+        case .network: return .network(details)
+        case .authentication: return .authentication(details)
+        case .unsupportedLanguage: return .unsupportedLanguage(details)
+        case .rateLimited: return .rateLimited(details)
+        case .cancelled: return .cancelled(details)
+        case .invalidResponse: return .invalidResponse(details)
+        case .configuration: return .configuration(details)
+        case .textTooLong: return .textTooLong(details)
+        }
+    }
+
+    static func make(
+        kind: TranslationErrorKind,
+        engine: String,
+        domain: String,
+        code: Int,
+        httpStatus: Int? = nil,
+        urlErrorCode: URLError.Code? = nil,
+        detail: String? = nil
+    ) -> TranslationEngineError {
+        make(kind: kind, details: TranslationFailureDetails(
+            engine: engine, domain: domain, code: code,
+            httpStatus: httpStatus, urlErrorCode: urlErrorCode, detail: detail
+        ))
+    }
+
+    /// Keyless engines (Google / MyMemory) have no credentials to reject, so their 401/403
+    /// responses are quota/forbidden problems, not authentication failures. Credentialed
+    /// engines (Youdao official API) keep the authentication mapping for 401/403.
+    private static func isKeylessEngine(engine: String, domain: String) -> Bool {
+        let haystack = "\(engine) \(domain)".lowercased()
+        return haystack.contains("google") || haystack.contains("mymemory")
+    }
+
     /// Maps an HTTP status onto a typed failure.
+    ///
+    /// - Parameter requiresCredentials: `nil` infers from the engine (Google/MyMemory are
+    ///   keyless); pass explicitly for credentialed engines.
     static func makeHTTPFailure(
         status: Int,
         engine: String,
         domain: String,
+        requiresCredentials: Bool? = nil,
+        retryAfter: Duration? = nil,
         detail: String? = nil
     ) -> TranslationEngineError {
+        let keyless = !(requiresCredentials ?? !isKeylessEngine(engine: engine, domain: domain))
         let details = TranslationFailureDetails(
             engine: engine,
             domain: domain,
             code: status,
             httpStatus: status,
-            detail: detail ?? defaultHTTPDetail(status: status, engine: engine)
+            retryAfter: retryAfter,
+            detail: detail ?? defaultHTTPDetail(status: status, engine: engine, keyless: keyless)
         )
-        switch status {
-        case 401, 403:
-            return .authentication(details)
-        case 429:
-            return .rateLimited(details)
-        case 500 ... 599:
-            return .network(details)
-        default:
-            return .invalidResponse(details)
+        let kind: TranslationErrorKind = switch status {
+        case 401: .authentication
+        case 403:
+            // Keyless engines: quota/forbidden, retryable rate limit — not a credential problem.
+            keyless ? .rateLimited : .authentication
+        case 408: .network // request timeout: transient, retryable
+        case 414: .textTooLong // URI too long: unchanged retry will fail again
+        case 429: .rateLimited
+        case 500 ... 599: .network
+        default: .invalidResponse
         }
+        return make(kind: kind, details: details)
     }
 
-    private static func defaultHTTPDetail(status: Int, engine: String) -> String {
+    private static func defaultHTTPDetail(status: Int, engine: String, keyless: Bool = false) -> String {
         switch status {
         case 401, 403:
-            "\(engine) rejected the request (HTTP \(status))."
+            keyless
+                ? "\(engine) rejected the request (HTTP \(status)); the free quota may be exhausted."
+                : "\(engine) rejected the request (HTTP \(status))."
+        case 408:
+            "\(engine) timed out handling the request (HTTP \(status))."
+        case 414:
+            "\(engine) couldn't translate this text because it is too long for a single request (HTTP \(status))."
         case 429:
             "\(engine) is rate limiting requests (HTTP \(status))."
         case 500 ... 599:
@@ -280,7 +332,7 @@ public extension TranslationEngineError {
         detail: String = "The translation response could not be read.",
         code: Int = 500
     ) -> TranslationEngineError {
-        .invalidResponse(TranslationFailureDetails(engine: engine, domain: domain, code: code, detail: detail))
+        make(kind: .invalidResponse, engine: engine, domain: domain, code: code, detail: detail)
     }
 
     static func makeRateLimited(
@@ -289,7 +341,7 @@ public extension TranslationEngineError {
         detail: String,
         code: Int = 429
     ) -> TranslationEngineError {
-        .rateLimited(TranslationFailureDetails(engine: engine, domain: domain, code: code, detail: detail))
+        make(kind: .rateLimited, engine: engine, domain: domain, code: code, detail: detail)
     }
 
     static func makeAuthenticationFailure(
@@ -298,7 +350,7 @@ public extension TranslationEngineError {
         detail: String,
         code: Int = 401
     ) -> TranslationEngineError {
-        .authentication(TranslationFailureDetails(engine: engine, domain: domain, code: code, detail: detail))
+        make(kind: .authentication, engine: engine, domain: domain, code: code, detail: detail)
     }
 
     static func makeUnsupportedLanguage(
@@ -307,11 +359,20 @@ public extension TranslationEngineError {
         detail: String,
         code: Int = 415
     ) -> TranslationEngineError {
-        .unsupportedLanguage(TranslationFailureDetails(engine: engine, domain: domain, code: code, detail: detail))
+        make(kind: .unsupportedLanguage, engine: engine, domain: domain, code: code, detail: detail)
     }
 
     static func makeCancelled(engine: String = "", domain: String = "TranslationEngine") -> TranslationEngineError {
-        .cancelled(TranslationFailureDetails(engine: engine, domain: domain, code: -999, detail: "The translation was cancelled."))
+        make(kind: .cancelled, engine: engine, domain: domain, code: -999, detail: "The translation was cancelled.")
+    }
+
+    static func makeTextTooLong(
+        engine: String,
+        domain: String,
+        detail: String = "The text is too long to translate in a single request.",
+        code: Int = 414
+    ) -> TranslationEngineError {
+        make(kind: .textTooLong, engine: engine, domain: domain, code: code, detail: detail)
     }
 
     static func makeConfiguration(
@@ -320,7 +381,7 @@ public extension TranslationEngineError {
         detail: String,
         code: Int = 404
     ) -> TranslationEngineError {
-        .configuration(TranslationFailureDetails(engine: engine, domain: domain, code: code, detail: detail))
+        make(kind: .configuration, engine: engine, domain: domain, code: code, detail: detail)
     }
 
     /// Maps a transport-level error (`URLError`, `CancellationError`, …) onto a typed failure.
@@ -333,31 +394,23 @@ public extension TranslationEngineError {
             return typed
         }
         if error is CancellationError {
-            return .cancelled(TranslationFailureDetails(engine: engine, domain: domain, code: NSURLErrorCancelled))
+            return make(kind: .cancelled, engine: engine, domain: domain, code: NSURLErrorCancelled)
         }
         if let urlError = error as? URLError {
             if urlError.code == .cancelled {
-                return .cancelled(TranslationFailureDetails(
-                    engine: engine,
-                    domain: domain,
-                    code: NSURLErrorCancelled,
-                    urlErrorCode: .cancelled
-                ))
+                return make(kind: .cancelled, engine: engine, domain: domain, code: NSURLErrorCancelled, urlErrorCode: .cancelled)
             }
-            return .network(TranslationFailureDetails(
-                engine: engine,
-                domain: domain,
-                code: urlError.errorCode,
-                urlErrorCode: urlError.code,
+            return make(
+                kind: .network, engine: engine, domain: domain,
+                code: urlError.errorCode, urlErrorCode: urlError.code,
                 detail: "Couldn't reach \(engine) (\(urlError.localizedDescription))."
-            ))
+            )
         }
-        return .network(TranslationFailureDetails(
-            engine: engine,
-            domain: domain,
+        return make(
+            kind: .network, engine: engine, domain: domain,
             code: (error as NSError).code,
             detail: "Couldn't reach \(engine) (\(error.localizedDescription))."
-        ))
+        )
     }
 
     /// Passes typed errors through, otherwise maps a foreign error onto this enum.
@@ -372,17 +425,13 @@ public extension TranslationEngineError {
         if let offline = error as? OfflineTranslationError {
             return offline.engineError(engine: engine, domain: domain)
         }
-        if error is CancellationError || (error as? URLError)?.code == .cancelled {
-            return .cancelled(TranslationFailureDetails(engine: engine, domain: domain, code: NSURLErrorCancelled))
-        }
-        if error is URLError {
+        if error is CancellationError || error is URLError {
             return makeTransportFailure(error, engine: engine, domain: domain)
         }
-        return .invalidResponse(TranslationFailureDetails(
-            engine: engine,
-            domain: domain,
+        return make(
+            kind: .invalidResponse, engine: engine, domain: domain,
             code: (error as NSError).code,
             detail: "\(engine) returned an unexpected response (\(error.localizedDescription))."
-        ))
+        )
     }
 }

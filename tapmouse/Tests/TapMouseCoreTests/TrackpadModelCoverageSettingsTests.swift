@@ -65,7 +65,7 @@ final class TrackpadModelCoverageSettingsTests: XCTestCase {
         var settings = TrackpadSettings(
             profileName: "Custom",
             edgeWidthPercent: 10,
-            captureMode: .publicListener
+            captureMode: .privateRawTouch
         )
         XCTAssertEqual(settings.edgeWidthPercent, 25)
         XCTAssertEqual(settings.captureMode, .privateRawTouch)
@@ -73,14 +73,13 @@ final class TrackpadModelCoverageSettingsTests: XCTestCase {
 
         settings.setRuntimeEnabled(false)
         XCTAssertFalse(settings.runtimeEnabled)
-        settings.setCaptureMode(.publicListener)
+        settings.setCaptureMode(.privateRawTouch)
         XCTAssertEqual(settings.captureMode, .privateRawTouch)
 
         let testGesture = TrackpadGestureID(fingerCount: .three, kind: .swipeUp)
         settings.upsertMapping(gesture: testGesture, enabled: true, action: .catalogAction(actionId: "mission_control"))
         XCTAssertEqual(settings.activeCount(for: .three), 1)
         XCTAssertEqual(settings.activeCount(for: .three, captureMode: .privateRawTouch), 1)
-        XCTAssertEqual(settings.activeCount(for: .three, captureMode: .publicListener), 0)
 
         let lookup = settings.mapping(for: testGesture)
         XCTAssertNotNil(lookup)

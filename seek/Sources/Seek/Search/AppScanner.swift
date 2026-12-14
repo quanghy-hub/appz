@@ -1,7 +1,7 @@
+import AppzFoundation
 import Foundation
-import os.log
 
-private let scannerLogger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Seek", category: "scanner")
+private let scannerLogger = AppLogger.make(category: "AppScanner")
 
 enum AppScanner {
     static let defaultRoots: [URL] = [
@@ -18,8 +18,11 @@ enum AppScanner {
         var seen = Set<String>()
         var entries: [AppEntry] = []
         for root in roots {
+            guard !Task.isCancelled else { break }
             for entry in collect(in: root, depth: 0, maxDepth: maxDepth) {
-                guard seen.insert(entry.id).inserted else { continue }
+                // Dedupe by path: the same bundle seen via two roots is one app even
+                // when one sighting carries a bundleID and the other does not.
+                guard seen.insert(entry.url.path).inserted else { continue }
                 entries.append(entry)
             }
         }
@@ -43,11 +46,14 @@ enum AppScanner {
 
         var found: [AppEntry] = []
         for item in items {
+            guard !Task.isCancelled else { return found }
             if item.pathExtension == "app" {
-                if isGhostBundle(item) {
+                // Load the bundle once: the ghost check and the entry's bundle ID share it.
+                let bundle = Bundle(url: item)
+                if isGhostBundle(bundle) {
                     scannerLogger.debug("AppScanner: skipping ghost bundle (no executable) \(item.path, privacy: .private)")
                 } else {
-                    found.append(makeEntry(url: item))
+                    found.append(AppEntry(bundleURL: item, bundle: bundle))
                 }
             } else if depth < maxDepth, isDirectory(item.resolvingSymlinksInPath()) {
                 found += collect(in: item, depth: depth + 1, maxDepth: maxDepth)
@@ -59,8 +65,8 @@ enum AppScanner {
     /// Returns `true` for App Store iOS-wrapper bundles: they have a bundle identifier
     /// but no executable (or the executable file does not exist on disk).
     /// Bare `.app` directories with no Info.plist (bundleIdentifier == nil) are NOT skipped.
-    private static func isGhostBundle(_ url: URL) -> Bool {
-        guard let bundle = Bundle(url: url),
+    private static func isGhostBundle(_ bundle: Bundle?) -> Bool {
+        guard let bundle,
               bundle.bundleIdentifier != nil
         else {
             return false
@@ -69,17 +75,6 @@ enum AppScanner {
             return true
         }
         return !FileManager.default.fileExists(atPath: execURL.path)
-    }
-
-    private static func makeEntry(url: URL) -> AppEntry {
-        let display = FileManager.default.displayName(atPath: url.path)
-        let name = display.hasSuffix(".app") ? String(display.dropLast(4)) : display
-        return AppEntry(
-            name: name,
-            fileName: url.deletingPathExtension().lastPathComponent,
-            url: url,
-            bundleID: Bundle(url: url)?.bundleIdentifier
-        )
     }
 
     private static func isDirectory(_ url: URL) -> Bool {

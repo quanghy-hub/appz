@@ -11,23 +11,6 @@ enum FdLocatorError: Error, Equatable, Sendable {
     case notExecutable(URL)
     /// The file is not a usable Mach-O executable (empty, HTML error page, truncated download…).
     case corruptBinary(URL, reason: String)
-
-    /// Paths that were checked, for logs and the packaging test.
-    var searchedURLs: [URL] {
-        if case let .missingFromBundle(searched) = self {
-            return searched
-        }
-        return []
-    }
-
-    /// Path of the offending binary, when the failure is about a file that exists.
-    var offendingURL: URL? {
-        switch self {
-        case .missingFromBundle: nil
-        case let .notExecutable(url): url
-        case let .corruptBinary(url, _): url
-        }
-    }
 }
 
 extension FdLocatorError: LocalizedError {
@@ -76,9 +59,6 @@ enum FdLocator {
     static let resourceSubdirectory = "bin"
     /// Bundle-relative path used by the "Embed fd" build step and by the packaging test.
     static let auxiliaryExecutablePath = "Contents/MacOS/fd"
-    /// Manifest that pins the version and checksums of the vendored binary.
-    static let manifestResourceName = "fd-manifest"
-
     /// Candidate locations for the bundled binary, most authoritative first.
     ///
     /// Pure path computation: no file system access, so tests (and logs) can assert that no
@@ -122,17 +102,6 @@ enum FdLocator {
             return candidate
         }
         throw FdLocatorError.missingFromBundle(searched: candidates)
-    }
-
-    /// Non-throwing convenience for call sites that only ask "is fd usable?".
-    ///
-    /// The typed error is dropped, so prefer `locate(in:)` wherever the user can be told what
-    /// went wrong (a missing bundled binary is a packaging bug, not a normal state).
-    static func executableURL(
-        in bundle: Bundle = .main,
-        fileManager: FileManager = .default
-    ) -> URL? {
-        try? locate(in: bundle, fileManager: fileManager)
     }
 
     /// Checks that `url` is an executable Mach-O file.

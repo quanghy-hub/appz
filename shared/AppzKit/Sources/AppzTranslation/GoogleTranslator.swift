@@ -7,8 +7,6 @@ public class GoogleTranslator: TranslationEngine {
     public let failureDomain = "GoogleTranslator"
 
     private static let endpoint = "https://translate.googleapis.com/translate_a/single"
-    private static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
-    private static let timeout: TimeInterval = 15
 
     private let session: URLSession
 
@@ -17,7 +15,7 @@ public class GoogleTranslator: TranslationEngine {
     }
 
     public func translate(text: String, from: Language, to: Language) async throws -> TranslationResult {
-        let transport = TranslationHTTPTransport(session: session, engine: name, domain: failureDomain)
+        let transport = TranslationHTTPTransport(session: session, engine: name, domain: failureDomain, requiresCredentials: false)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return transport.emptyTextResult(text: text, from: from, to: to)
         }
@@ -63,11 +61,8 @@ public class GoogleTranslator: TranslationEngine {
             )
         }
 
-        var request = URLRequest(url: url)
-        request.timeoutInterval = Self.timeout
-        request.httpMethod = "GET"
-        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-        return request
+        return TranslationHTTPTransport(session: session, engine: name, domain: failureDomain, requiresCredentials: false)
+            .baseRequest(url: url)
     }
 
     /// Parses `[[[translatedText, sourceText, …], …], …]`.

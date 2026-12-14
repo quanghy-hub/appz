@@ -1,8 +1,8 @@
 import AppKit
 import ImageIO
 
-public enum ClipboardImageThumbnailLoader {
-    public static func thumbnail(at imageURL: URL, maxPixelSize: CGFloat) -> NSImage? {
+enum ClipboardImageThumbnailLoader {
+    static func thumbnail(at imageURL: URL, maxPixelSize: CGFloat) -> NSImage? {
         let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithURL(imageURL as CFURL, sourceOptions) else {
             return nil
@@ -27,10 +27,6 @@ public enum ClipboardImageThumbnailLoader {
 }
 
 public extension NSImage {
-    var clipboardPNGData: Data? {
-        pngData
-    }
-
     var clipboardPixelSize: CGSize {
         guard let representation = representations.first else {
             return size

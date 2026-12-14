@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 /// Test cho round-trip `AppzShortcut.storageString/displayString -> parse` và lifecycle của
-/// `AppzShortcutRecorder` / `AppzShortcutRecorderWindowController` (P0: đóng cửa sổ phải nhả EventTap).
+/// `AppzShortcutRecorder` (window-controller lifecycle moved to TapMouse with the controller).
 @Suite("AppzShortcut Round-trip & Recorder Lifecycle Tests")
 struct AppzShortcutRoundTripTests {
     // MARK: - Round-trip storageString/displayString -> parse
@@ -95,68 +95,6 @@ struct AppzShortcutRoundTripTests {
         #expect(decoded.modifiers == [.command])
         #expect(decoded.keyCode == 0)
         #expect(decoded.keyLabel == "")
-    }
-
-    // MARK: - Recorder lifecycle (P0: keyboard lockup on window close)
-
-    @MainActor
-    @Test
-    func recorderWindowControllerIsItsOwnWindowDelegate() {
-        let controller = AppzShortcutRecorderWindowController()
-        #expect(controller.window != nil)
-        #expect(controller.window?.delegate === controller)
-    }
-
-    @MainActor
-    @Test
-    func recorderStopRecordingIsIdempotent() {
-        let controller = AppzShortcutRecorderWindowController()
-        #expect(controller.recorder.isRecording == false)
-        controller.stopRecording()
-        controller.stopRecording()
-        #expect(controller.recorder.isRecording == false)
-        #expect(controller.recorder.activeModifiers.isEmpty)
-    }
-
-    @MainActor
-    @Test
-    func windowWillCloseStopsRecordingWithoutEmittingShortcut() {
-        let controller = AppzShortcutRecorderWindowController()
-        var delivered: [AppzShortcut?] = []
-        controller.completion = { delivered.append($0) }
-
-        controller.windowWillClose(Notification(name: NSWindow.willCloseNotification, object: controller.window))
-
-        #expect(controller.recorder.isRecording == false)
-        #expect(controller.completion == nil)
-        #expect(delivered.isEmpty)
-    }
-
-    @MainActor
-    @Test
-    func realWindowCloseStopsRecordingWithoutEmittingShortcut() {
-        let controller = AppzShortcutRecorderWindowController()
-        var delivered: [AppzShortcut?] = []
-        controller.completion = { delivered.append($0) }
-
-        controller.showWindow(nil)
-        controller.window?.close()
-
-        #expect(controller.recorder.isRecording == false)
-        #expect(controller.completion == nil)
-        #expect(delivered.isEmpty)
-    }
-
-    @MainActor
-    @Test
-    func recorderContentFillsWindowContentArea() {
-        let controller = AppzShortcutRecorderWindowController()
-        guard let window = controller.window, let contentView = window.contentView else {
-            Issue.record("recorder window or content view missing")
-            return
-        }
-        // Content SwiftUI không được nhỏ/lớn hơn vùng content của window (trước đây 340x170 vs 360x160).
-        #expect(contentView.frame.size == window.contentLayoutRect.size)
     }
 
     // MARK: - Recorder rejects modifier-only shortcuts

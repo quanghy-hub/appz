@@ -89,7 +89,7 @@ actor SpyAudioCatalog: AudioSessionProviding {
         self.items = items
     }
 
-    func loadItems() async -> [AudioMixerItem] {
+    func loadItems(includeBrowserTabs _: Bool) async -> [AudioMixerItem] {
         items
     }
 
@@ -222,7 +222,7 @@ struct PermissionManagerTests {
 
         checker.setStatus(.denied, for: .appleEvents)
         manager.recheck()
-        #expect(manager.browserAudioDegradedReason != nil)
+        #expect(!manager.isBrowserAudioAvailable)
     }
 
     @Test("Process-audio degradation follows the System Audio Recording status")
@@ -237,12 +237,10 @@ struct PermissionManagerTests {
         defer { manager.stopMonitoring() }
 
         #expect(!manager.isProcessAudioAvailable)
-        #expect(manager.processAudioDegradedReason != nil)
 
         checker.setStatus(.granted, for: .audioCapture)
         manager.recheck()
         #expect(manager.isProcessAudioAvailable)
-        #expect(manager.processAudioDegradedReason == nil)
     }
 
     @Test("Every permission has a why, a degradation message, and a privacy-pane deep link")
@@ -260,8 +258,6 @@ struct PermissionManagerTests {
         #expect(MonitorPermission.accessibility.settingsURL == SystemSettingsURLs.accessibility)
         #expect(MonitorPermission.appleEvents.settingsURL == SystemSettingsURLs.automation)
         #expect(MonitorPermission.audioCapture.settingsURL == SystemSettingsURLs.screenCapture)
-        #expect(MonitorPermission.appleEvents.usageDescriptionKey == "NSAppleEventsUsageDescription")
-        #expect(MonitorPermission.audioCapture.usageDescriptionKey == "NSAudioCaptureUsageDescription")
     }
 
     @Test("Open System Settings is one explicit deep-link action per permission")
@@ -312,8 +308,6 @@ struct PermissionManagerTests {
             processID: 42,
             bundleIdentifier: "com.apple.Safari",
             title: "Safari",
-            subtitle: "Safari window 0, tab 0",
-            isAudible: true,
             canSetVolume: true,
             volume: 1,
             maxVolume: 1,

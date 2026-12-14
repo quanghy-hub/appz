@@ -167,15 +167,14 @@ public struct AppzKeychain: Sendable {
         self.log = log
     }
 
-    public func readItem(account: String) -> AppzKeychainItem? {
-        backend.get(service: service, account: account)
-    }
-
     /// Đọc chuỗi; nếu item đang ở mức bảo vệ khác `migratingTo` thì ghi lại với mức mới.
     public func read(account: String, migratingTo accessibility: String? = nil) -> String? {
         guard let item = backend.get(service: service, account: account) else { return nil }
         if let accessibility, item.accessibility != accessibility {
-            _ = backend.set(service: service, account: account, data: item.data, accessibility: accessibility)
+            let migrated = backend.set(service: service, account: account, data: item.data, accessibility: accessibility)
+            if !migrated {
+                log?("keychain accessibility migration failed account=\(account) target=\(accessibility)")
+            }
         }
         return String(data: item.data, encoding: .utf8)
     }

@@ -7,7 +7,13 @@ import os
 protocol ProcessGainRendering: AnyObject, Sendable {
     var audioObjectIDs: [UInt32] { get }
     var gain: Float { get set }
+    /// UID of the default output device this renderer was built against; nil when unknown.
+    var outputDeviceUID: String? { get }
     func stop()
+}
+
+extension ProcessGainRendering {
+    var outputDeviceUID: String? { nil }
 }
 
 // MARK: - A4: Pure, hardware-free kernel logic extracted for testability
@@ -78,6 +84,9 @@ enum GainKernel {
 @available(macOS 14.4, *)
 final class ProcessGainRenderer: ProcessGainRendering, @unchecked Sendable {
     let audioObjectIDs: [UInt32]
+    /// Default output device UID captured at build time; the engine rebuilds the renderer
+    /// when the current default output UID no longer matches (AirPods to speakers etc.).
+    private(set) var outputDeviceUID: String?
 
     var gain: Float {
         get { gainState.value }
@@ -142,6 +151,7 @@ final class ProcessGainRenderer: ProcessGainRendering, @unchecked Sendable {
             logger.warning("Process volume renderer failed: missing default output device")
             return nil
         }
+        outputDeviceUID = outputUID
 
         let tapDescription = CATapDescription(stereoMixdownOfProcesses: self.audioObjectIDs)
         tapDescription.muteBehavior = .mutedWhenTapped
@@ -195,7 +205,7 @@ final class ProcessGainRenderer: ProcessGainRendering, @unchecked Sendable {
 
     private func createAggregateDevice(outputUID: String, tapUID: String) -> Bool {
         let description: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "NetSpeedMonitor Mixer",
+            kAudioAggregateDeviceNameKey: "Monitor-Z Mixer",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceMainSubDeviceKey: outputUID,
@@ -218,7 +228,39 @@ final class ProcessGainRenderer: ProcessGainRendering, @unchecked Sendable {
     /// Starts the IOProc callback flow.
     /// The callback intercepts input buffers from the tap, scales audio samples using vDSP,
     /// and writes the result to output buffers for real-time performance.
+    /// Whether an aggregate stream format is the interleave float PCM the gain kernel expects.
+    /// Anything else would be garbled by interpreting the samples as Float, so callers fall back
+    /// to no renderer (passthrough) instead of building one.
+    static func isExpectedStreamFormat(_ format: AudioStreamBasicDescription) -> Bool {
+        guard format.mFormatID == kAudioFormatLinearPCM,
+              format.mSampleRate > 0,
+              (1 ... 8).contains(Int(format.mChannelsPerFrame)),
+              format.mBitsPerChannel == 32,
+              (format.mFormatFlags & kAudioFormatFlagIsFloat) != 0,
+              (format.mFormatFlags & kAudioFormatFlagIsPacked) != 0
+        else { return false }
+        return true
+    }
+
     private func startRendering() -> Bool {
+        // Validate the aggregate stream format before interpreting samples as Float in the IOProc.
+        // Only a successfully read but unexpected format aborts the build (renderer nil = passthrough);
+        // a failed read keeps the previous behaviour rather than disabling the feature outright.
+        var streamFormat = AudioStreamBasicDescription()
+        var formatAddress = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyStreamFormat,
+            mScope: kAudioObjectPropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var formatSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        let formatStatus = withUnsafeMutablePointer(to: &streamFormat) { pointer in
+            AudioObjectGetPropertyData(aggregateID, &formatAddress, 0, nil, &formatSize, pointer)
+        }
+        if formatStatus == noErr, formatSize == UInt32(MemoryLayout<AudioStreamBasicDescription>.size),
+           !Self.isExpectedStreamFormat(streamFormat) {
+            logger.warning("Process volume renderer failed: unexpected stream format")
+            return false
+        }
         let state = gainState
         let created = AudioDeviceCreateIOProcIDWithBlock(&ioProc, aggregateID, nil) { _, input, _, output, _ in
             let inputBuffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
@@ -275,6 +317,11 @@ final class ProcessGainRenderer: ProcessGainRendering, @unchecked Sendable {
         return true
     }
 
+    /// Current default output device UID, for the engine's stale-device rebuild check.
+    static func currentDefaultOutputDeviceUID() -> String? {
+        defaultOutputDeviceUID()
+    }
+
     private static func defaultOutputDeviceUID() -> String? {
         var outputDevice = AudioObjectID(0)
         guard read(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, &outputDevice),
@@ -285,17 +332,9 @@ final class ProcessGainRenderer: ProcessGainRendering, @unchecked Sendable {
         return uid as String
     }
 
-    private static func read<T>(_ objectID: AudioObjectID, _ selector: AudioObjectPropertySelector,
-                                _ value: inout T) -> Bool
+    private static func read(_ objectID: AudioObjectID, _ selector: AudioObjectPropertySelector,
+                             _ value: inout some Any) -> Bool
     {
-        var address = AudioObjectPropertyAddress(
-            mSelector: selector,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        var size = UInt32(MemoryLayout<T>.size)
-        return withUnsafeMutablePointer(to: &value) { pointer in
-            AudioObjectGetPropertyData(objectID, &address, 0, nil, &size, pointer) == noErr
-        }
+        AudioObjectProperty.read(objectID, selector, &value)
     }
 }

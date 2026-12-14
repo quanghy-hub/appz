@@ -3,6 +3,20 @@ import Testing
 
 @Suite("FdIndexer")
 struct FdIndexerTests {
+    /// Test-local NUL-decoding seam (the production sync `parse` was removed): split the
+    /// sample into records, then assemble through the production `FdIndexer.result`.
+    private func parse(_ data: Data, roots: [URL], maxEntries: Int, fileManager: FileManager = .default) -> FolderScanResult {
+        let chunks = data.split(separator: 0)
+        let records = chunks.compactMap { String(data: $0, encoding: .utf8) }
+        return FdIndexer.result(
+            records: records,
+            roots: roots,
+            maxEntries: maxEntries,
+            truncated: chunks.count >= maxEntries,
+            fileManager: fileManager
+        )
+    }
+
     @Test func argumentsStructure() {
         let roots = [URL(fileURLWithPath: "/tmp/root1"), URL(fileURLWithPath: "/tmp/root2")]
         let excluded: Set = ["node_modules", ".git", "DerivedData"]
@@ -92,7 +106,7 @@ struct FdIndexerTests {
             return
         }
 
-        let result = FdIndexer.parse(data, roots: [root], maxEntries: 10, fileManager: fm)
+        let result = parse(data, roots: [root], maxEntries: 10, fileManager: fm)
 
         // isDirectory set correctly, slash stripped
         let subEntry = result.entries.first { $0.name == "sub" }
@@ -134,73 +148,33 @@ struct FdIndexerTests {
 
         // Truncated flag when fd returned at least maxEntries results
         // sample has 4 NUL chunks, so maxEntries: 4 or fewer triggers truncated = true
-        let truncatedResult = FdIndexer.parse(data, roots: [root], maxEntries: 4, fileManager: fm)
+        let truncatedResult = parse(data, roots: [root], maxEntries: 4, fileManager: fm)
         #expect(truncatedResult.truncated)
     }
 
-    @Test func executableURLCandidateResolution() throws {
-        let fm = FileManager.default
-        let tmpDir = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("FdIndexerTests-Exec-\(UUID().uuidString)")
-        try fm.createDirectory(at: tmpDir, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: tmpDir) }
-
-        let nonExistent = tmpDir.appendingPathComponent("nonexistent-fd")
-        let execFile = tmpDir.appendingPathComponent("mock-fd")
-        try "#!/bin/sh\nexit 0\n".write(to: execFile, atomically: true, encoding: .utf8)
-        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: execFile.path)
-
-        // Non-existent candidates return nil
-        #expect(FdIndexer.executableURL(candidates: [nonExistent], fileManager: fm) == nil)
-        #expect(FdIndexer.executableURL(candidates: [], fileManager: fm) == nil)
-
-        // First executable candidate returned
-        let found = FdIndexer.executableURL(candidates: [nonExistent, execFile], fileManager: fm)
-        #expect(found?.path == execFile.path)
-    }
-
-    @Test func scanBehavior() {
+    @Test func scanBehavior() async {
         let root = URL(fileURLWithPath: NSTemporaryDirectory())
-        let fakeExec = URL(fileURLWithPath: "/bin/echo")
 
-        // Returns nil only when fd itself is unavailable (the caller may then use the DFS).
-        let nilExecResult = FdIndexer.scan(roots: [root], executable: nil)
+        // Returns nil only when fd itself is unavailable.
+        let nilExecResult = await FdIndexer.scanAsync(roots: [root], executable: nil)
         #expect(nilExecResult == nil)
 
-        // Any other failure is reported instead of silently falling back to the DFS.
-        struct MockError: Error {}
-        let throwingResult = FdIndexer.scan(
+        // Failures are reported on the result (with whatever partial records arrived)
+        // instead of silently falling back to an in-process walk.
+        let partial = FdIndexer.result(
+            records: ["\(root.path)/partial.txt"],
             roots: [root],
-            executable: fakeExec,
-            run: { _, _, _ in throw MockError() }
+            maxEntries: 100,
+            truncated: false,
+            failure: .timedOut
         )
-        #expect(throwingResult != nil)
-        #expect(throwingResult?.failure != nil)
-        // Only the (existing) root entry is present: no partial records, but no silent
-        // `nil` either, so the caller will not fall back to the slow DFS.
-        #expect(throwingResult?.entries.count == 1)
+        #expect(partial.failure == .timedOut)
+        #expect(partial.entries.contains { $0.name == "partial.txt" } == true)
 
-        // A timeout keeps the partial records that were already streamed.
-        let partial = FdIndexer.scan(
-            roots: [root],
-            executable: fakeExec,
-            run: { _, _, _ in
-                FdRunOutput(records: ["\(root.path)/partial.txt"], truncated: false, failure: .timedOut)
-            }
-        )
-        #expect(partial?.failure == .timedOut)
-        #expect(partial?.entries.contains { $0.name == "partial.txt" } == true)
-
-        // Uses injected run's output otherwise
         let sample = ["\(root.path)/item.txt"]
-        let successResult = FdIndexer.scan(
-            roots: [root],
-            executable: fakeExec,
-            run: { _, _, _ in FdRunOutput(records: sample) }
-        )
-        #expect(successResult != nil)
-        #expect(successResult?.failure == nil)
-        #expect(successResult?.entries.contains { $0.name == "item.txt" } == true)
+        let successResult = FdIndexer.result(records: sample, roots: [root], maxEntries: 100, truncated: false)
+        #expect(successResult.failure == nil)
+        #expect(successResult.entries.contains { $0.name == "item.txt" } == true)
     }
 
     @Test func cappedRunMarksResultTruncated() {
@@ -217,7 +191,7 @@ struct FdIndexerTests {
         #expect(result.entries.count == 2)
     }
 
-    @Test func integrationWithFdBinary() throws {
+    @Test func integrationWithFdBinary() async throws {
         let fdPath = "/opt/homebrew/bin/fd"
         guard FileManager.default.isExecutableFile(atPath: fdPath) else {
             return
@@ -246,7 +220,7 @@ struct FdIndexerTests {
         try "x".write(to: xJs, atomically: true, encoding: .utf8)
         try "y".write(to: yTxt, atomically: true, encoding: .utf8)
 
-        let result = FdIndexer.scan(
+        let result = await FdIndexer.scanAsync(
             roots: [a],
             executable: URL(fileURLWithPath: fdPath)
         )

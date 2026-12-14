@@ -30,8 +30,6 @@ class ActionRunner: ActionContext {
 
     private static let frontAppTracker = AppzFrontmostAppTracker()
 
-    private static let eventSourceTagValue = TapMouseConstants.eventSourceTag
-
     static func defaultEventPoster(event: CGEvent, target: EventPostTarget) {
         switch target {
         case let .tap(tapLocation):
@@ -106,10 +104,6 @@ class ActionRunner: ActionContext {
         self.rememberedApplicationProvider = rememberedApplicationProvider
         self.bundleIdentifierProvider = bundleIdentifierProvider
         self.onPerformWindowArrangement = onPerformWindowArrangement
-    }
-
-    var eventSourceTag: Int64 {
-        Self.eventSourceTagValue
     }
 
     var mouseScrollSettings: MouseScrollSettings {

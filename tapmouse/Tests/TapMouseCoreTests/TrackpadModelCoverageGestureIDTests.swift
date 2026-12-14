@@ -48,34 +48,26 @@ final class TrackpadModelCoverageGestureIDTests: XCTestCase {
     func testRuntimeSupportAndCanRunMatrix() {
         let scoped = TrackpadGestureID(fingerCount: .one, kind: .leftEdgeForceTop, edgeScope: .edgeSwipeRight)
         XCTAssertEqual(scoped.runtimeSupport(captureMode: .privateRawTouch), .privateRawTouch)
-        XCTAssertEqual(scoped.runtimeSupport(captureMode: .publicListener), .planned)
         XCTAssertTrue(scoped.canRun(captureMode: .privateRawTouch))
-        XCTAssertFalse(scoped.canRun(captureMode: .publicListener))
 
         let otherScoped = TrackpadGestureID(fingerCount: .two, kind: .tap, edgeScope: .swipeUp)
         XCTAssertEqual(otherScoped.runtimeSupport(captureMode: .privateRawTouch), .planned)
-        XCTAssertEqual(otherScoped.runtimeSupport(captureMode: .publicListener), .planned)
 
         let systemOwnedGesture = TrackpadGestureID(fingerCount: .three, kind: .swipeUp)
-        XCTAssertEqual(systemOwnedGesture.runtimeSupport(captureMode: .publicListener), .systemOwned)
+        // #39: was .systemOwned under publicListener; private mode handles it.
         XCTAssertEqual(systemOwnedGesture.runtimeSupport(captureMode: .privateRawTouch), .privateRawTouch)
-        XCTAssertEqual(systemOwnedGesture.publicRuntimeSupport, .systemOwned)
 
         let twoTap = TrackpadGestureID(fingerCount: .two, kind: .tap)
         XCTAssertEqual(twoTap.runtimeSupport(captureMode: .privateRawTouch), .privateRawTouch)
-        XCTAssertEqual(twoTap.runtimeSupport(captureMode: .publicListener), .planned)
 
         let oneTap = TrackpadGestureID(fingerCount: .one, kind: .tap)
         XCTAssertEqual(oneTap.runtimeSupport(captureMode: .privateRawTouch), .privateRawTouch)
-        XCTAssertEqual(oneTap.runtimeSupport(captureMode: .publicListener), .planned)
 
         let edgeSwipe = TrackpadGestureID(fingerCount: .one, kind: .edgeSwipeLeft)
         XCTAssertEqual(edgeSwipe.runtimeSupport(captureMode: .privateRawTouch), .privateRawTouch)
-        XCTAssertEqual(edgeSwipe.runtimeSupport(captureMode: .publicListener), .planned)
 
         let unhandled = TrackpadGestureID(fingerCount: .two, kind: .swipeUp)
         XCTAssertEqual(unhandled.runtimeSupport(captureMode: .privateRawTouch), .planned)
-        XCTAssertEqual(unhandled.runtimeSupport(captureMode: .publicListener), .planned)
 
         XCTAssertNotNil(TrackpadGestureID(fingerCount: .one, kind: .tap).nativeDefault)
         XCTAssertNil(TrackpadGestureID(fingerCount: .two, kind: .swipeUp).nativeDefault)

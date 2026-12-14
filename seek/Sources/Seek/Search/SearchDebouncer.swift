@@ -6,12 +6,8 @@ final class SearchDebouncer {
     private let delay: Duration
     private var task: Task<Void, Never>?
 
-    init(delay: Duration = .milliseconds(120)) {
+    init(delay: Duration = SearchTuning.folderScanDebounce) {
         self.delay = delay
-    }
-
-    var isPending: Bool {
-        task != nil
     }
 
     /// Schedules `action` after the delay, cancelling any still-pending invocation.

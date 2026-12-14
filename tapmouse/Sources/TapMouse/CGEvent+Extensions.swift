@@ -24,12 +24,12 @@ extension CGEvent {
             && getIntegerValueField(.scrollWheelEventIsContinuous) == 0
     }
 
-    func applyVerticalScrollSettings(_ settings: MouseScrollSettings) {
+    func applyVerticalScrollSettings(_ settings: MouseScrollSettings, hidY knownHIDY: Double? = nil) {
         guard settings.verticalScrollMode != .macOSAccelerated else {
             return
         }
 
-        let direction = verticalScrollDirection()
+        let direction = verticalScrollDirection(hidY: knownHIDY)
         guard direction != 0 else {
             return
         }
@@ -43,30 +43,37 @@ extension CGEvent {
             setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: 0)
             setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: 0)
             setIntegerValueField(.scrollWheelEventIsContinuous, value: 0)
-            ioHIDScrollY = 0
+            setIOHIDScrollYIfChanged(0, known: knownHIDY)
         case .pixelSteps:
             let pixels = Double(MouseScrollSettings.clampedPixelCount(settings.verticalScrollPixels))
             setIntegerValueField(.scrollWheelEventDeltaAxis1, value: direction)
             setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: Double(direction) * pixels)
             setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: Double(direction) * pixels)
             setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-            ioHIDScrollY = Double(direction) * pixels
+            setIOHIDScrollYIfChanged(Double(direction) * pixels, known: knownHIDY)
         }
     }
 
-    func reverseMouseWheelVerticalDirection() {
+    func reverseMouseWheelVerticalDirection(hidY knownHIDY: Double? = nil) {
         let deltaY = getIntegerValueField(.scrollWheelEventDeltaAxis1)
         let fixedY = getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
         let pointY = getDoubleValueField(.scrollWheelEventPointDeltaAxis1)
-        let hidY = ioHIDScrollY
+        let hidY = knownHIDY ?? ioHIDScrollY
 
         setIntegerValueField(.scrollWheelEventDeltaAxis1, value: -normalizedIntegerDelta(deltaY, fixedY, pointY, hidY))
         setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: -fixedY)
         setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: -pointY)
-        ioHIDScrollY = -hidY
+        setIOHIDScrollYIfChanged(-hidY, known: hidY)
     }
 
-    func verticalScrollDirection() -> Int64 {
+    /// #35: only touch the IOHID event when the value actually changes.
+    private func setIOHIDScrollYIfChanged(_ newValue: Double, known: Double?) {
+        let current = known ?? ioHIDScrollY
+        guard newValue != current else { return }
+        ioHIDScrollY = newValue
+    }
+
+    func verticalScrollDirection(hidY knownHIDY: Double? = nil) -> Int64 {
         let integerDelta = getIntegerValueField(.scrollWheelEventDeltaAxis1)
         if integerDelta != 0 {
             return integerDelta > 0 ? 1 : -1
@@ -82,7 +89,7 @@ extension CGEvent {
             return fixedDelta > 0 ? 1 : -1
         }
 
-        let hidDelta = ioHIDScrollY
+        let hidDelta = knownHIDY ?? ioHIDScrollY
         return hidDelta == 0 ? 0 : (hidDelta > 0 ? 1 : -1)
     }
 

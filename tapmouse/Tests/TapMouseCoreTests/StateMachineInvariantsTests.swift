@@ -8,7 +8,7 @@ import XCTest
 /// đang phá nguyên tắc đã chốt — phải sửa STATE_MACHINE.md + lý do trong cùng commit.
 ///
 /// Cổng thực thi của I2/I3/I4/I6/I7/I9/I11: `TapMouseCore/PressGestureExclusion`;
-/// I8/I10: `TapMouseCore/PressLedger` (+ `ReleaseOnTeardown`).
+/// I8/I10: `TapMouseCore/PressLedger`.
 final class StateMachineInvariantsTests: XCTestCase {
     // MARK: - I2: replay = DOWN ngay, UP hoãn 40ms, không bao giờ atomic
 
@@ -352,7 +352,7 @@ final class StateMachineInvariantsTests: XCTestCase {
 
     // MARK: - I10: xả nút an toàn khi dừng/reset
 
-    /// I10: chỉ nút app thực sự đang giữ DOWN mới cần synthetic UP (không phát mù).
+    /// I10 (#12): chỉ nút app thực sự đang giữ DOWN mới cần synthetic UP (không phát mù).
     func testTeardownReleasesOnlyButtonsTheAppIsHolding() {
         var ledger = PressLedger()
         _ = ledger.resolve(.down, button: .left, fsmPasses: true)
@@ -360,29 +360,19 @@ final class StateMachineInvariantsTests: XCTestCase {
         _ = ledger.resolve(.down, button: .button3, fsmPasses: false) // bị nuốt → app không giữ
 
         XCTAssertEqual(ledger.buttonsHoldingDown, [.left, .right])
-
-        let plan = ReleaseOnTeardown(ledger: ledger, deferredReplayUpCount: 2)
-        XCTAssertEqual(plan.buttonsToRelease, [.left, .right], "I10: không phát UP cho nút chưa từng bị giữ")
-        XCTAssertTrue(plan.flushesDeferredReplayUps, "I10: replay UP đang hoãn phải flush đồng bộ")
-        XCTAssertFalse(plan.isNoop)
     }
 
-    /// I10: không giữ nút nào và không replay nào đang hoãn → không spam reset.
     func testTeardownIsNoopWhenNothingHeld() {
-        let plan = ReleaseOnTeardown(ledger: PressLedger(), deferredReplayUpCount: 0)
-        XCTAssertTrue(plan.buttonsToRelease.isEmpty)
-        XCTAssertFalse(plan.flushesDeferredReplayUps)
-        XCTAssertTrue(plan.isNoop)
+        XCTAssertTrue(PressLedger().buttonsHoldingDown.isEmpty)
     }
 
-    /// I10: sau khi phát UP, nút không còn trong danh sách phải xả (không xả lặp).
     func testTeardownPlanShrinksAfterRelease() {
         var ledger = PressLedger()
         _ = ledger.resolve(.down, button: .middle, fsmPasses: true)
-        XCTAssertEqual(ReleaseOnTeardown(ledger: ledger, deferredReplayUpCount: 0).buttonsToRelease, [.middle])
+        XCTAssertEqual(ledger.buttonsHoldingDown, [.middle])
 
         _ = ledger.resolve(.up, button: .middle, fsmPasses: true)
-        XCTAssertTrue(ReleaseOnTeardown(ledger: ledger, deferredReplayUpCount: 0).isNoop)
+        XCTAssertTrue(ledger.buttonsHoldingDown.isEmpty)
     }
 
     // MARK: - I11: bounce filter chỉ áp dụng cho nút TapMouse đang quản lý

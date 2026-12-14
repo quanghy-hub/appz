@@ -17,6 +17,9 @@ public struct AppzShortcutRecorderField: View {
             if recorder.isRecording {
                 recorder.stopRecording(notify: false)
             } else {
+                // Esc trong recorder thông báo lại snapshot trước khi ghi: đồng bộ recorder với
+                // binding hiện tại để Esc giữ nguyên phím tắt đã lưu (chỉ Delete mới xoá bằng nil).
+                recorder.synchronizeCurrentShortcut(shortcut)
                 recorder.startRecording { newShortcut in
                     // Binding là `AppzShortcut?`: forward cả nil để Delete-to-clear thực sự xóa phím tắt.
                     shortcut = newShortcut

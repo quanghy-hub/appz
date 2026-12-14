@@ -55,7 +55,7 @@ struct SearchViewModelFolderIndexRefreshTests {
         defer { defaults.removePersistentDomain(forName: name) }
 
         let vm = makeFolderVM(defaults: defaults, opened: URLCapture(), revealed: URLCapture(), pasted: StringCapture())
-        #expect(vm.refreshFolderIndex(force: true))
+        #expect(vm.coordinator.refresh(force: true))
     }
 
     @Test func refreshFolderIndexHasCooldown() async throws {
@@ -81,17 +81,17 @@ struct SearchViewModelFolderIndexRefreshTests {
             home: "/Users/testuser"
         )
 
-        vm.refreshFolderIndex(force: true)
+        vm.coordinator.refresh(force: true)
         let done = await TestHelpers.eventually(timeout: 2.0) {
-            await MainActor.run { vm.lastFolderScanDateForTest != nil }
+            await MainActor.run { vm.coordinator.lastScanDate != nil }
         }
         #expect(done)
 
         fakeNow = fakeNow.addingTimeInterval(5)
-        #expect(vm.refreshFolderIndex(force: false) == false)
+        #expect(vm.coordinator.refresh(force: false) == false)
 
         fakeNow = fakeNow.addingTimeInterval(6)
-        #expect(vm.refreshFolderIndex(force: false) == true)
+        #expect(vm.coordinator.refresh(force: false) == true)
     }
 
     @Test func foldersRootsChangedForcesRescan() async throws {
@@ -116,7 +116,7 @@ struct SearchViewModelFolderIndexRefreshTests {
             home: "/Users/testuser"
         )
 
-        vm.refreshFolderIndex(force: true)
+        vm.coordinator.refresh(force: true)
         let done1 = await TestHelpers.eventually(timeout: 2.0) { await counter.value >= 1 }
         #expect(done1)
 

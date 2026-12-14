@@ -7,7 +7,9 @@ public class AppzPermissionWindowController: NSWindowController, NSWindowDelegat
     private static var activeControllers: [ObjectIdentifier: AppzPermissionWindowController] = [:]
 
     public let coordinator: PermissionCoordinator
-    private let onClose: (() -> Void)?
+    private var onClose: (() -> Void)?
+    /// Chỉ căn giữa ở lần hiện đầu tiên; hiện lại khi đang mở không nhảy vị trí cửa sổ.
+    private var hasCentered = false
 
     public init(coordinator: PermissionCoordinator, onClose: (() -> Void)? = nil) {
         self.coordinator = coordinator
@@ -30,7 +32,6 @@ public class AppzPermissionWindowController: NSWindowController, NSWindowDelegat
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
         window.level = .floating
-        window.center()
 
         super.init(window: window)
         window.delegate = self
@@ -50,7 +51,10 @@ public class AppzPermissionWindowController: NSWindowController, NSWindowDelegat
     public func show() {
         coordinator.startMonitoring(interval: 0.8)
         showWindow(nil)
-        window?.center()
+        if !hasCentered {
+            window?.center()
+            hasCentered = true
+        }
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -58,6 +62,14 @@ public class AppzPermissionWindowController: NSWindowController, NSWindowDelegat
     public static func show(coordinator: PermissionCoordinator, onClose: (() -> Void)? = nil) {
         let key = ObjectIdentifier(coordinator)
         if let existing = activeControllers[key] {
+            // Đang hiện: nối callback mới vào onClose đã lưu thay vì vứt bỏ nó.
+            if let onClose {
+                let previous = existing.onClose
+                existing.onClose = {
+                    previous?()
+                    onClose()
+                }
+            }
             existing.show()
             return
         }

@@ -1,0 +1,129 @@
+name: TextZ
+include:
+  - ../shared/Config/xcodegen-base.yml
+options:
+  bundleIdPrefix: com.best
+  # English is the source language of Resources/Localizable.xcstrings; Vietnamese ships as a
+  # translation. Both compile into en.lproj/Localizable.strings and vi.lproj/Localizable.strings.
+  developmentLanguage: en
+targets:
+  TextZ:
+    templates:
+      - AppzApp
+    type: application
+    platform: macOS
+    deploymentTarget: "14.4"
+    sources:
+      - path: Sources/TextZ
+        name: TextZ
+        excludes:
+          - Resources/PrivacyInfo.xcprivacy
+      - path: Sources/TextZ/Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    info:
+      path: Sources/TextZ/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        CFBundleDisplayName: TextZ
+        NSMicrophoneUsageDescription: TextZ cần micro để nghe giọng nói của bạn.
+        NSSpeechRecognitionUsageDescription: TextZ dùng nhận dạng giọng nói để chuyển lời nói thành văn bản.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.best.textz
+            CFBundleURLSchemes:
+              - textz
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.best.textz
+        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: "2"
+        SWIFT_EMIT_LOC_STRINGS: "YES"
+        CODE_SIGN_ENTITLEMENTS: Sources/TextZ/TextZ.entitlements
+    dependencies:
+      - target: TextZCore
+      - package: AppzKit
+        product: AppzPermissions
+      - package: AppzKit
+        product: AppzFoundation
+      - package: AppzKit
+        product: AppzUI
+      - package: AppzKit
+        product: AppzHotKey
+      - package: AppzKit
+        product: AppzHub
+      - package: AppzKit
+        product: AppzClipboard
+      - package: AppzKit
+        product: AppzPasteboard
+      - package: AppzKit
+        product: AppzTranslation
+
+  TextZCore:
+    type: library.static
+    platform: macOS
+    deploymentTarget: "14.4"
+    sources:
+      - path: Sources/TextZCore
+        name: TextZCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.best.TextZCore
+
+  TextZTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "14.4"
+    # Không dùng TEST_HOST: nếu test chạy trong chính TextZ.app thì app thật khởi động
+    # (hotkey, theo dõi clipboard, lịch sử Clipz thật) và test có thể ghi đè dữ liệu của người dùng.
+    # Nguồn app được biên dịch thẳng vào bundle test (giống TapMouse), trừ điểm vào của app.
+    sources:
+      - path: Tests/TextZTests
+        name: TextZTests
+      - path: Sources/TextZ
+        name: TextZApp
+        excludes:
+          - Main.swift
+          - Info.plist
+          - Assets.xcassets
+    dependencies:
+      - target: TextZCore
+      - package: AppzKit
+        product: AppzPermissions
+      - package: AppzKit
+        product: AppzFoundation
+      - package: AppzKit
+        product: AppzUI
+      - package: AppzKit
+        product: AppzHotKey
+      - package: AppzKit
+        product: AppzHub
+      - package: AppzKit
+        product: AppzClipboard
+      - package: AppzKit
+        product: AppzPasteboard
+      - package: AppzKit
+        product: AppzTranslation
+      - package: AppzKit
+        product: AppzKitTestSupport
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.best.TextZTests
+        GENERATE_INFOPLIST_FILE: "YES"
+
+# Scheme dùng cho CI/gate: `xcodebuild -scheme TextZ test` chạy luôn TextZTests.
+schemes:
+  TextZ:
+    build:
+      targets:
+        TextZ: all
+    test:
+      targets:
+        - TextZTests
+  TextZTests:
+    build:
+      targets:
+        TextZTests: [test]
+    test:
+      targets:
+        - TextZTests

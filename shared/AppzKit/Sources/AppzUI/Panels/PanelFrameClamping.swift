@@ -1,21 +1,25 @@
 import AppKit
 
 public enum PanelFrameClamping: Sendable {
+    private static func fallbackFrame(_ fallbackSize: NSSize) -> NSRect {
+        NSRect(x: 0, y: 0, width: fallbackSize.width, height: fallbackSize.height)
+    }
+
+    private static func screen(containing point: NSPoint) -> NSScreen? {
+        NSScreen.screens.first { NSMouseInRect(point, $0.frame, false) }
+    }
+
     public static func visibleFrame(near point: NSPoint, fallbackSize: NSSize = NSSize(width: 800, height: 600)) -> NSRect {
-        if let screen = NSScreen.screens.first(where: { NSMouseInRect(point, $0.frame, false) }) {
-            return screen.visibleFrame
-        }
-        if let main = NSScreen.main {
-            return main.visibleFrame
-        }
-        return NSRect(x: 0, y: 0, width: fallbackSize.width, height: fallbackSize.height)
+        screen(containing: point)?.visibleFrame
+            ?? NSScreen.main?.visibleFrame
+            ?? fallbackFrame(fallbackSize)
     }
 
     public static func visibleFrame(for screen: NSScreen?, fallbackSize: NSSize = NSSize(width: 800, height: 600)) -> NSRect {
         screen?.visibleFrame
-            ?? NSScreen.screens.first(where: { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) })?.visibleFrame
+            ?? self.screen(containing: NSEvent.mouseLocation)?.visibleFrame
             ?? NSScreen.main?.visibleFrame
-            ?? NSRect(x: 0, y: 0, width: fallbackSize.width, height: fallbackSize.height)
+            ?? fallbackFrame(fallbackSize)
     }
 
     public static func clampedFrame(
@@ -26,6 +30,9 @@ public enum PanelFrameClamping: Sendable {
         previewOffset: CGFloat = 16
     ) -> NSRect {
         let visible = visibleFrame(near: point)
+        // Kẹp kích thước vào visible frame ngay từ đầu (như `panelFrameNearMouse`):
+        // panel quá khổ không được tràn khỏi màn hình.
+        let size = NSSize(width: min(size.width, visible.width), height: min(size.height, visible.height))
         var origin: NSPoint
         if let owner = ownerFrame {
             origin = NSPoint(x: owner.maxX + childOffset, y: owner.maxY - size.height)
@@ -48,6 +55,7 @@ public enum PanelFrameClamping: Sendable {
 
     public static func clampedFrameForPanel(current: NSRect, proposedSize: NSSize, screen: NSScreen?) -> NSRect {
         let visible = visibleFrame(for: screen)
+        let proposedSize = NSSize(width: min(proposedSize.width, visible.width), height: min(proposedSize.height, visible.height))
         var next = NSRect(
             x: current.minX,
             y: current.maxY - proposedSize.height,

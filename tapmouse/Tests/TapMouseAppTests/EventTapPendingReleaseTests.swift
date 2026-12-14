@@ -24,7 +24,7 @@ final class EventTapPendingReleaseTests: XCTestCase {
         // B1 DOWN → pending, t1 scheduled
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown))
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
-        XCTAssertNotNil(ctrl.activeSessions[.right])
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.right])
 
         // B1 UP < t1 → SHORT CLICK → double-click OFF → runSingleResolution → postNativeClickTransaction
         let up = try XCTUnwrap(makeMouseUp(.rightMouseUp))
@@ -65,14 +65,14 @@ final class EventTapPendingReleaseTests: XCTestCase {
         etDrainMainQueue() // chờ MainQueue.async (single resolution)
 
         // DOWN đã post, UP vẫn pending (replay scheduler chưa advance)
-        XCTAssertEqual(ctrl.pendingReplayUps.count, 1, "UP phải pending trước reset")
+        XCTAssertEqual(ctrl.eventInputNormalizer.pendingReplayUps.count, 1, "UP phải pending trước reset")
         let countBeforeReset = poster.posted.count
 
         // Reset flush UP ngay (không chờ 40ms)
         ctrl.resetInputState()
         let countAfterReset = poster.posted.count
         XCTAssertEqual(countAfterReset, countBeforeReset + 1, "I10/I2: reset phải flush UP pending")
-        XCTAssertTrue(ctrl.pendingReplayUps.isEmpty, "pendingReplayUps phải rỗng sau reset")
+        XCTAssertTrue(ctrl.eventInputNormalizer.pendingReplayUps.isEmpty, "pendingReplayUps phải rỗng sau reset")
     }
 
     // MARK: I12: DOWN-UP share one fate (sticky-mouse guard)

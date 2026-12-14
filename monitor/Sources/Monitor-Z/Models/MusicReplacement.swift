@@ -26,6 +26,10 @@ struct MusicReplacement: Equatable {
         }
     }
 
+    /// Apple Music / iTunes bundle identifiers the blocker terminates (and rejects as replacements).
+    /// Single definition shared by MusicReplacement.parse and MusicBlockerService.
+    static let blockedBundleIdentifiers: Set<String> = ["com.apple.Music", "com.apple.iTunes"]
+
     let kind: Kind
     let url: URL
 
@@ -70,9 +74,8 @@ struct MusicReplacement: Equatable {
             throw ValidationError.applicationRequired
         }
 
-        let blockedBundleIdentifiers = ["com.apple.Music", "com.apple.iTunes"]
         if let bundleIdentifier = Bundle(url: applicationURL)?.bundleIdentifier,
-           blockedBundleIdentifiers.contains(bundleIdentifier)
+           Self.blockedBundleIdentifiers.contains(bundleIdentifier)
         {
             throw ValidationError.blockedApplication
         }

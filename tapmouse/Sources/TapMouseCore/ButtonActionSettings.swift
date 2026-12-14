@@ -304,13 +304,8 @@ public struct ButtonActionTiming: Codable, Hashable, Sendable {
         Double(maximumBouncePressDurationMS) / 1000.0
     }
 
-    public mutating func setMaximumBouncePressDurationMS(_ value: Int) {
-        maximumBouncePressDurationMS = Self.clamped(value, min: 0, max: 200)
-    }
-
-    public mutating func setMaximumBounceDistance(_ value: Double) {
-        maximumBounceDistance = Self.clamped(value, min: 0, max: 40)
-    }
+    // NOTE (#6/#46): bounce setters deleted — `maximumBouncePressDurationMS` /
+    // `maximumBounceDistance` are fixed by init/decode (constants documented above), no UI sets them.
 
     public mutating func setMinimumDoubleClickIntervalMS(_ value: Int) {
         minimumDoubleClickIntervalMS = Self.clampedMinimumDoubleClickInterval(

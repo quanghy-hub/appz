@@ -45,24 +45,6 @@ struct AppzUITests {
     // MARK: - AppzPanelMetrics consistency
 
     @Test
-    func panelMetricsStandardPopupSizeConsistency() {
-        #expect(AppzPanelMetrics.standardPopupSize.width == AppzPanelMetrics.standardPopupWidth)
-        #expect(AppzPanelMetrics.standardPopupSize.height == AppzPanelMetrics.standardPopupHeight)
-    }
-
-    @Test
-    func panelMetricsCompactPanelSizeConsistency() {
-        #expect(AppzPanelMetrics.compactPanelSize.width == AppzPanelMetrics.compactPanelWidth)
-        #expect(AppzPanelMetrics.compactPanelSize.height == AppzPanelMetrics.compactPanelHeight)
-    }
-
-    @Test
-    func panelMetricsUtilityPanelSizeConsistency() {
-        #expect(AppzPanelMetrics.utilityPanelSize.width == AppzPanelMetrics.utilityPanelWidth)
-        #expect(AppzPanelMetrics.utilityPanelSize.height == AppzPanelMetrics.utilityPanelHeight)
-    }
-
-    @Test
     func panelMetricsAllPositive() {
         #expect(AppzPanelMetrics.standardPopupWidth > 0)
         #expect(AppzPanelMetrics.standardPopupHeight > 0)

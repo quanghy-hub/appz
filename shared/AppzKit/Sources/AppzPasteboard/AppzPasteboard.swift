@@ -5,22 +5,80 @@ import Carbon.HIToolbox
 public struct AppzPasteboardMarker: Sendable, Equatable {
     public let type: NSPasteboard.PasteboardType
     public let value: String
+    /// Type phụ ghi kèm (data rỗng) trên cùng item, vd `org.nspasteboard.TransientType`
+    /// để clipboard manager bỏ qua nội dung này.
+    public let extraTypes: [NSPasteboard.PasteboardType]
 
-    public init(type: NSPasteboard.PasteboardType, value: String) {
+    public init(
+        type: NSPasteboard.PasteboardType,
+        value: String,
+        extraTypes: [NSPasteboard.PasteboardType] = []
+    ) {
         self.type = type
         self.value = value
+        self.extraTypes = extraTypes
+    }
+}
+
+/// Snapshot clipboard kèm `changeCount` chụp cùng thời điểm: caller đối chiếu
+/// trước mỗi lần ghi để biết clipboard có bị thay đổi ở giữa hay không.
+public struct AppzPasteboardSnapshot {
+    public let items: [NSPasteboardItem]
+    public let changeCount: Int
+
+    public init(items: [NSPasteboardItem], changeCount: Int) {
+        self.items = items
+        self.changeCount = changeCount
     }
 }
 
 /// Thao tác clipboard và bàn phím dùng chung: snapshot/restore an toàn, ghi có marker,
 /// chờ modifier nhả, post ⌘V.
 public enum AppzPasteboard {
+    /// Kết quả ghi text có kiểm tra `changeCount` kỳ vọng.
+    public enum WriteTextResult: Equatable, Sendable {
+        /// Đã ghi; giá trị là `changeCount` mới của clipboard.
+        case written(changeCount: Int)
+        /// Clipboard đã thay đổi so với kỳ vọng: không đụng vào gì cả.
+        case changedExternally
+        /// Ghi thất bại (đã cố khôi phục snapshot).
+        case failed
+    }
+
+    /// Kết quả restore có kiểm tra quyền sở hữu nguyên tử.
+    public enum RestoreIfOwnedResult: Equatable, Sendable {
+        case restored
+        /// Clipboard không còn là bản của caller: không đụng vào gì cả.
+        case notOwned
+        case failed
+    }
+
     // MARK: - Snapshot
 
     /// Copy dữ liệu ra item mới: item gốc vẫn thuộc pasteboard cũ, ghi lại sẽ throw.
     /// Trả nil khi không thể khôi phục trung thực (promised/lazy item hoặc type không đọc được):
     /// thà không dán còn hơn xoá mất clipboard của user.
     public static func snapshot(of pasteboard: NSPasteboard = .general) -> [NSPasteboardItem]? {
+        snapshotItems(of: pasteboard)
+    }
+
+    /// Snapshot kèm `changeCount`: chụp count trước khi đọc dữ liệu và chỉ chấp nhận
+    /// kết quả khi count không đổi trong lúc đọc (thử lại một lần nếu clipboard
+    /// dao động đúng lúc đọc). Trả nil khi không khôi phục trung thực được.
+    public static func snapshotWithChangeCount(
+        of pasteboard: NSPasteboard = .general
+    ) -> AppzPasteboardSnapshot? {
+        for _ in 0 ..< 2 {
+            let changeCount = pasteboard.changeCount
+            guard let items = snapshotItems(of: pasteboard) else { return nil }
+            if pasteboard.changeCount == changeCount {
+                return AppzPasteboardSnapshot(items: items, changeCount: changeCount)
+            }
+        }
+        return nil
+    }
+
+    private static func snapshotItems(of pasteboard: NSPasteboard) -> [NSPasteboardItem]? {
         guard let items = pasteboard.pasteboardItems else { return [] }
         var copies: [NSPasteboardItem] = []
         for item in items {
@@ -42,17 +100,41 @@ public enum AppzPasteboard {
         return copies
     }
 
-    public static func isPromiseType(_ type: NSPasteboard.PasteboardType) -> Bool {
+    static func isPromiseType(_ type: NSPasteboard.PasteboardType) -> Bool {
         let value = type.rawValue.lowercased()
         return value.contains("promise") || value.contains("promised")
+    }
+
+    /// Ghi một cụm item trong một bước duy nhất (clear + write liên tiếp,
+    /// không điểm treo nào ở giữa để nội dung khác chen vào).
+    private static func writeItems(
+        _ items: [NSPasteboardItem],
+        to pasteboard: NSPasteboard
+    ) -> Bool {
+        pasteboard.clearContents()
+        guard !items.isEmpty else { return true }
+        return pasteboard.writeObjects(items)
     }
 
     /// Ghi lại snapshot. Clear trước vì `writeObjects` trên macOS 27 không còn tự clear.
     @discardableResult
     public static func restore(_ savedItems: [NSPasteboardItem], to pasteboard: NSPasteboard = .general) -> Bool {
-        pasteboard.clearContents()
-        guard !savedItems.isEmpty else { return true }
-        return pasteboard.writeObjects(savedItems)
+        writeItems(savedItems, to: pasteboard)
+    }
+
+    /// Restore nguyên tử: kiểm tra clipboard vẫn là bản của mình (`changeCount`
+    /// không đổi và còn marker) rồi ghi snapshot ngay trong cùng một bước đồng bộ,
+    /// không có khoảng trống cho một lần copy khác chen vào giữa check và write.
+    public static func restoreIfOwned(
+        _ savedItems: [NSPasteboardItem],
+        to pasteboard: NSPasteboard = .general,
+        changeCount: Int,
+        marker: AppzPasteboardMarker? = nil
+    ) -> RestoreIfOwnedResult {
+        guard owns(pasteboard, changeCount: changeCount, marker: marker) else {
+            return .notOwned
+        }
+        return writeItems(savedItems, to: pasteboard) ? .restored : .failed
     }
 
     // MARK: - Write
@@ -65,20 +147,54 @@ public enum AppzPasteboard {
         saving savedItems: [NSPasteboardItem],
         to pasteboard: NSPasteboard = .general
     ) -> Int? {
+        switch writeTextIfUnchanged(
+            text,
+            marker: marker,
+            expectedChangeCount: nil,
+            saving: savedItems,
+            to: pasteboard
+        ) {
+        case .written(let changeCount):
+            return changeCount
+        case .changedExternally, .failed:
+            return nil
+        }
+    }
+
+    /// Ghi text kèm marker chỉ khi `changeCount` còn đúng giá trị kỳ vọng
+    /// (clipboard chưa bị ai thay đổi kể từ khi chụp snapshot/counter của mình).
+    /// Đổi rồi thì trả `.changedExternally` mà không đụng vào clipboard.
+    /// Ghi hỏng thì khôi phục snapshot (chỉ khi clipboard vẫn ở trạng thái
+    /// mình vừa clear) và trả `.failed`.
+    public static func writeTextIfUnchanged(
+        _ text: String,
+        marker: AppzPasteboardMarker? = nil,
+        expectedChangeCount: Int? = nil,
+        saving savedItems: [NSPasteboardItem],
+        to pasteboard: NSPasteboard = .general
+    ) -> WriteTextResult {
+        if let expectedChangeCount, pasteboard.changeCount != expectedChangeCount {
+            return .changedExternally
+        }
         let item = NSPasteboardItem()
         item.setString(text, forType: .string)
         if let marker {
             item.setString(marker.value, forType: marker.type)
+            for extraType in marker.extraTypes {
+                item.setData(Data(), forType: extraType)
+            }
         }
-        pasteboard.clearContents()
+        let clearedChangeCount = pasteboard.clearContents()
         guard pasteboard.writeObjects([item]) else {
-            restore(savedItems, to: pasteboard)
-            return nil
+            if pasteboard.changeCount == clearedChangeCount {
+                _ = writeItems(savedItems, to: pasteboard)
+            }
+            return .failed
         }
-        return pasteboard.changeCount
+        return .written(changeCount: pasteboard.changeCount)
     }
 
-    public static func hasMarker(_ marker: AppzPasteboardMarker, on pasteboard: NSPasteboard = .general) -> Bool {
+    static func hasMarker(_ marker: AppzPasteboardMarker, on pasteboard: NSPasteboard = .general) -> Bool {
         guard let data = pasteboard.data(forType: marker.type) else { return false }
         return String(data: data, encoding: .utf8) == marker.value
     }
@@ -103,7 +219,11 @@ public enum AppzPasteboard {
     ) {
         let name = pasteboard.name.rawValue
         Task.detached {
-            try? await Task.sleep(for: delay)
+            do {
+                try await Task.sleep(for: delay)
+            } catch {
+                return
+            }
             let target = NSPasteboard(name: NSPasteboard.Name(name))
             guard owns(target, changeCount: changeCount, marker: marker) else { return }
             target.clearContents()
@@ -142,16 +262,30 @@ public enum AppzPasteboard {
         }
     }
 
+    /// Posts a key down/up pair with `flags` at `tap` from a fresh source in `source` state.
+    /// - Returns: `false` when either CGEvent could not be created.
+    @discardableResult
+    public static func postKey(
+        keyCode: CGKeyCode = 9,
+        flags: CGEventFlags,
+        source: CGEventSourceStateID = .combinedSessionState,
+        tap: CGEventTapLocation = .cghidEventTap
+    ) -> Bool {
+        let eventSource = CGEventSource(stateID: source)
+        guard let down = CGEvent(keyboardEventSource: eventSource, virtualKey: keyCode, keyDown: true),
+              let upEvent = CGEvent(keyboardEventSource: eventSource, virtualKey: keyCode, keyDown: false)
+        else { return false }
+        down.flags = flags
+        upEvent.flags = flags
+        down.post(tap: tap)
+        upEvent.post(tap: tap)
+        return true
+    }
+
     /// V down/up với flags ⌘ tại HID tap. Giữ đúng bản gốc: chuỗi Command down/up từng làm app đích bỏ qua.
-    public static func postCommandV(keyCode: CGKeyCode = 9) {
-        let source = CGEventSource(stateID: .combinedSessionState)
-        guard let down = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true),
-              let upEvent = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false)
-        else { return }
-        down.flags = .maskCommand
-        upEvent.flags = .maskCommand
-        down.post(tap: .cghidEventTap)
-        upEvent.post(tap: .cghidEventTap)
+    @discardableResult
+    public static func postCommandV(keyCode: CGKeyCode = 9) -> Bool {
+        postKey(keyCode: keyCode, flags: .maskCommand)
     }
 
     // MARK: - Security

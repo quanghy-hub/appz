@@ -64,14 +64,14 @@ extension RawTouchTrackpadRecognizer {
         }
 
         // Dùng touchEndDate (thời điểm ngón tay rời, trước debounce) thay vì Date() để
-        // khủ thời gian chạm không bị inflate bởi touchEndDebounceMS.
+        // khủ thời gian chạm không bị inflate bởi tuning.touchEndDebounceMilliseconds.
         let referenceDate = touchEndDate ?? movementBaselineDate ?? touchBeganDate
         let duration = referenceDate.timeIntervalSince(movementBaselineDate ?? touchBeganDate)
         guard GestureClassification.isTap(
             duration: duration,
-            tapTimeout: tapTimeout,
+            tapTimeout: tuning.tapTimeout,
             movementExceededSlop: movementExceededTapSlop,
-            limits: TapMovementLimits(maxDisplacement: Double(maxCentroidDisplacement), movementThreshold: Double(tapMovementThreshold)),
+            limits: TapMovementLimits(maxDisplacement: Double(maxCentroidDisplacement), movementThreshold: Double(CGFloat(tuning.tapMovementThreshold))),
             gestureConsumed: gestureConsumed
         ) else {
             return
@@ -83,7 +83,7 @@ extension RawTouchTrackpadRecognizer {
 
     func handleTap(fingerCount: TrackpadFingerCount) {
         let now = Date()
-        if let lastTapDate = lastTapDates[fingerCount], now.timeIntervalSince(lastTapDate) <= doubleTapWindow {
+        if let lastTapDate = lastTapDates[fingerCount], now.timeIntervalSince(lastTapDate) <= tuning.doubleTapWindow {
             pendingTapTasks[fingerCount]?.cancel()
             pendingTapTasks[fingerCount] = nil
             lastTapDates[fingerCount] = nil
@@ -100,7 +100,7 @@ extension RawTouchTrackpadRecognizer {
 
         lastTapDates[fingerCount] = now
         pendingTapTasks[fingerCount]?.cancel()
-        let delaySeconds = doubleTapWindow
+        let delaySeconds = tuning.doubleTapWindow
         pendingTapTasks[fingerCount] = scheduler.schedule(after: delaySeconds) { [weak self, fingerCount, now] in
             guard let self, self.lastTapDates[fingerCount] == now else {
                 return

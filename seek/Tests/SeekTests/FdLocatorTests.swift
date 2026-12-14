@@ -74,6 +74,17 @@ struct FdTestBundle {
     }
 }
 
+/// Test-target helper for the production `FdLocator.locate` non-throwing convenience
+/// (deleted from the app target; tests are its only consumers).
+extension FdLocator {
+    static func executableURL(
+        in bundle: Bundle = .main,
+        fileManager: FileManager = .default
+    ) -> URL? {
+        try? locate(in: bundle, fileManager: fileManager)
+    }
+}
+
 @Suite("FdLocator")
 struct FdLocatorTests {
     // MARK: - Resolution order
@@ -150,7 +161,6 @@ struct FdLocatorTests {
             Issue.record("expected FdLocator.locate to throw for a non-executable fd")
         } catch let error as FdLocatorError {
             #expect(error == .notExecutable(url))
-            #expect(error.offendingURL?.path == url.path)
         }
     }
 
@@ -234,8 +244,8 @@ struct FdLocatorTests {
             try FdLocator.locate(in: fixture.bundle)
         }
         #expect(FdLocator.executableURL(in: fixture.bundle) == nil)
-        if let hostFd {
-            #expect(!(error?.searchedURLs.contains(hostFd) ?? false))
+        if let hostFd, let error, case let .missingFromBundle(searched) = error {
+            #expect(!searched.contains(hostFd))
         }
     }
 
@@ -263,8 +273,7 @@ struct FdLocatorTests {
 
         let result = await FolderScanService.scan(
             roots: [fixture.root],
-            executable: FdLocator.executableURL(in: fixture.bundle),
-            allowFallback: false
+            executable: FdLocator.executableURL(in: fixture.bundle)
         )
 
         #expect(result.entries.isEmpty)
@@ -275,25 +284,6 @@ struct FdLocatorTests {
         #expect(reason.contains("fd"))
         #expect(reason.contains("vendor-fd.sh"))
         #expect(result.failure?.userMessage.isEmpty == false)
-    }
-
-    @Test func developmentFallbackStillScansWhenExplicitlyOptedIn() async throws {
-        let fixture = try FdTestBundle()
-        defer { fixture.cleanUp() }
-        // The DFS lists directories only, so give it one to find.
-        try FileManager.default.createDirectory(
-            at: fixture.root.appendingPathComponent("visible-folder", isDirectory: true),
-            withIntermediateDirectories: true
-        )
-
-        let result = await FolderScanService.scan(
-            roots: [fixture.root],
-            executable: nil,
-            allowFallback: true
-        )
-
-        #expect(result.failure == nil)
-        #expect(result.entries.contains { $0.name == "visible-folder" })
     }
 
     // MARK: - Packaging

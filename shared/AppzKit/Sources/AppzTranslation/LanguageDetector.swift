@@ -5,6 +5,22 @@ public struct LanguageDetector: Sendable {
     private static let vietnameseDiacriticsPattern = "[àáảãạăắằẳẵặâấầẩẫậèéẻẽẹêếềểễệđìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ"
         + "ÀÁẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬÈÉẺẼẸÊẾỀỂỄỆĐÌÍỈĨỊÒÓỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢÙÚỦŨỤƯỨỪỬỮỰỲÝỶỸỴ]"
 
+    private static let lettersCharset = CharacterSet.letters
+    private static let vietnameseDiacriticsRegex = try? NSRegularExpression(pattern: vietnameseDiacriticsPattern)
+    /// One recognizer reused for every lookup (guarded by `recognizerLock`); creating an
+    /// `NLLanguageRecognizer` per call dominated the cost of short-string detection.
+    private static let recognizerLock = NSLock()
+    // Access is serialized by `recognizerLock` above.
+    private nonisolated(unsafe) static let sharedRecognizer = NLLanguageRecognizer()
+
+    private static func dominantLanguageCode(in text: String) -> String? {
+        recognizerLock.lock()
+        defer { recognizerLock.unlock() }
+        sharedRecognizer.reset()
+        sharedRecognizer.processString(text)
+        return sharedRecognizer.dominantLanguage?.rawValue
+    }
+
     public init() {}
 
     /// Detects the language code (e.g. "vi", "en", "zh", "ja", "ko", "fr", "ru", "th", "ar").
@@ -45,7 +61,7 @@ public struct LanguageDetector: Sendable {
             } else if (0x0E00 ... 0x0E7F).contains(val) {
                 thaiCount += 1
                 letterCount += 1
-            } else if CharacterSet.letters.contains(scalar) {
+            } else if Self.lettersCharset.contains(scalar) {
                 latinCount += 1
                 letterCount += 1
             }
@@ -67,9 +83,7 @@ public struct LanguageDetector: Sendable {
             return "ar"
         }
         if cyrillicCount > 0, cyrillicCount >= latinCount {
-            let recognizer = NLLanguageRecognizer()
-            recognizer.processString(trimmed)
-            if let dominant = recognizer.dominantLanguage?.rawValue, dominant == "ru" || dominant == "uk" || dominant == "bg" {
+            if let dominant = Self.dominantLanguageCode(in: trimmed), dominant == "ru" || dominant == "uk" || dominant == "bg" {
                 return dominant == "ru" ? "ru" : dominant
             }
             return "ru"
@@ -79,14 +93,14 @@ public struct LanguageDetector: Sendable {
         }
 
         // Vietnamese diacritics check for Latin script
-        if trimmed.range(of: Self.vietnameseDiacriticsPattern, options: .regularExpression) != nil {
+        if let regex = Self.vietnameseDiacriticsRegex,
+           regex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex ..< trimmed.endIndex, in: trimmed)) != nil
+        {
             return "vi"
         }
 
         // If Latin text dominates or is present, consult NLLanguageRecognizer
-        let recognizer = NLLanguageRecognizer()
-        recognizer.processString(trimmed)
-        if let dominant = recognizer.dominantLanguage?.rawValue {
+        if let dominant = Self.dominantLanguageCode(in: trimmed) {
             if dominant.starts(with: "zh") {
                 return "zh"
             }
@@ -113,7 +127,4 @@ public struct LanguageDetector: Sendable {
         }
     }
 
-    public func detect(text: String) -> Language? {
-        detectLanguage(of: text)
-    }
 }

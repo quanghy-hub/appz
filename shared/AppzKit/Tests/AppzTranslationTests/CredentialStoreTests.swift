@@ -1,4 +1,5 @@
 @testable import AppzTranslation
+import AppzKitTestSupport
 import Foundation
 import Security
 import XCTest

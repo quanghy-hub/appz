@@ -132,7 +132,7 @@ final class EventTapPerformanceTests: XCTestCase {
 
         // Xác nhận dragForwarded = true (tức là đang đo đúng session path)
         XCTAssertTrue(
-            ctrl.activeSessions[.right]?.dragForwarded == true,
+            ctrl.sessionCoordinator.activeSessions[.right]?.dragForwarded == true,
             "GA3: phải vượt ngưỡng drag trước khi đo — dragForwarded phải true"
         )
 

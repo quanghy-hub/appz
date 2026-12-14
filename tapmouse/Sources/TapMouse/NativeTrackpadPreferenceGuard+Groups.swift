@@ -2,9 +2,9 @@ import Foundation
 import TapMouseCore
 
 extension NativeTrackpadPreferenceGuard {
-    static var preferenceGroups: [PreferenceGroup] {
-        [
-            PreferenceGroup(
+    // #41: static let (built once) instead of computed array per access.
+    static let preferenceGroups: [PreferenceGroup] = [
+        PreferenceGroup(
                 name: "Tap to Click",
                 gestures: [TrackpadGestureID(fingerCount: .one, kind: .tap)],
                 writes: multitouchWrites(key: "Clicking", restoredFallbackValue: "1")
@@ -92,8 +92,7 @@ extension NativeTrackpadPreferenceGuard {
                 writes: multitouchWrites(key: "TrackpadThreeFingerHorizSwipeGesture", restoredFallbackValue: "1")
                     + multitouchWrites(key: "TrackpadFourFingerHorizSwipeGesture", restoredFallbackValue: "2")
             )
-        ]
-    }
+    ]
 
     static func multitouchWrites(key: String, restoredFallbackValue: String) -> [PreferenceWrite] {
         let domains = [

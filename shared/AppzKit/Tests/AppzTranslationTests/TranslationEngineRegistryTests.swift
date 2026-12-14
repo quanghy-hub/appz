@@ -1,4 +1,5 @@
 @testable import AppzTranslation
+import AppzKitTestSupport
 import Foundation
 import XCTest
 
@@ -20,14 +21,8 @@ final class TranslationEngineRegistryTests: XCTestCase {
     }
 
     @MainActor
-    func testContainsAndEngineLookup() {
+    func testEngineLookup() {
         let registry = TranslationEngineRegistry(youdaoAppId: "testId", youdaoAppKey: "testKey")
-        XCTAssertTrue(registry.contains("Google Translate"))
-        XCTAssertTrue(registry.contains("MyMemory Translate"))
-        XCTAssertTrue(registry.contains("Youdao Translate"))
-        XCTAssertTrue(registry.contains("Offline (en→vi)"))
-        XCTAssertFalse(registry.contains("Nonexistent"))
-
         XCTAssertNotNil(registry.engine(named: "Google Translate"))
         XCTAssertNotNil(registry.engine(named: "MyMemory Translate"))
         XCTAssertNotNil(registry.engine(named: "Youdao Translate"))

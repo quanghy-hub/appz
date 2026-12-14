@@ -14,17 +14,15 @@ public enum TrackpadRuntimeSupport: String, Codable, Hashable, Sendable {
         TapMouseStrings.TrackpadRuntimeSupports.detail(self)
     }
 
-    public var canRunWithPublicListener: Bool {
-        self == .supported
-    }
-
     public var canRunWithPrivateRecognizer: Bool {
         self == .supported || self == .privateRawTouch
     }
 }
 
 public enum TrackpadCaptureMode: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
-    case publicListener
+    // NOTE (#39): `publicListener` case deleted — only private raw touch is supported.
+    // Legacy JSON `"publicListener"` fails enum decode and is lossily mapped to
+    // `.privateRawTouch` by `TrackpadSettings` decoding.
     case privateRawTouch
 
     public static var allCases: [TrackpadCaptureMode] {

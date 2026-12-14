@@ -10,6 +10,7 @@ public final class AppzFrontmostAppTracker {
     public var onChange: ((NSRunningApplication) -> Void)?
 
     private var observer: NSObjectProtocol?
+    private var terminateObserver: NSObjectProtocol?
 
     public nonisolated init() {}
 
@@ -27,6 +28,28 @@ public final class AppzFrontmostAppTracker {
                 self?.remember(app)
             }
         }
+        terminateObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated {
+                self?.forgetIfTerminated(app)
+            }
+        }
+    }
+
+    isolated deinit {
+        stop()
+    }
+
+    /// App đã nhớ vừa bị terminate thì xoá khỏi bộ nhớ (tránh gửi nhầm cho tiến trình chết).
+    private func forgetIfTerminated(_ app: NSRunningApplication?) {
+        guard let app, let remembered = lastExternalApp,
+              remembered.processIdentifier == app.processIdentifier
+        else { return }
+        lastExternalApp = nil
     }
 
     public func stop() {
@@ -34,6 +57,10 @@ public final class AppzFrontmostAppTracker {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
         }
         observer = nil
+        if let terminateObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(terminateObserver)
+        }
+        terminateObserver = nil
     }
 
     /// App khác với chính tiến trình này (so cả pid lẫn bundle id).

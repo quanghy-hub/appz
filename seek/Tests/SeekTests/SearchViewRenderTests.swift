@@ -36,16 +36,12 @@ struct SearchViewRenderTests {
         of view: NSView,
         timeout: TimeInterval = 5,
         until predicate: ([String]) -> Bool
-    ) throws -> [String] {
-        let deadline = Date().addingTimeInterval(timeout)
+    ) -> [String] {
         var last: [String] = []
-        while Date() < deadline {
+        TestHelpers.waitUntil(timeout: timeout) {
             view.displayIfNeeded()
-            last = try renderedText(of: view)
-            if predicate(last) {
-                return last
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05)) // sub-allow fixed sleep: pump the run loop between UI render polls
+            last = (try? renderedText(of: view)) ?? []
+            return predicate(last)
         }
         return last
     }

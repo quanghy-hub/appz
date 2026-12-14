@@ -17,7 +17,8 @@ public enum ClipboardHistoryItemFactory {
         let text: String
         let truncated: Bool
         if let isTruncated {
-            text = rawText
+            // Caller asserts the truncation state: `true` caps the stored text at 50k, `false` stores as-is.
+            text = isTruncated ? String(rawText.prefix(50000)) : rawText
             truncated = isTruncated
         } else {
             text = normalizedText(rawText) ?? rawText
@@ -36,7 +37,8 @@ public enum ClipboardHistoryItemFactory {
             imageWidth: nil,
             imageHeight: nil,
             filePath: nil,
-            contentHash: textHash(text, origin: origin),
+            // Hash the FULL raw text so texts differing only after the 50k stored-text cap never collide.
+            contentHash: textHash(rawText, origin: origin),
             isTruncated: truncated
         )
     }
@@ -57,6 +59,7 @@ public enum ClipboardHistoryItemFactory {
             imageHeight: pixelSize.height,
             filePath: nil,
             contentHash: imageHash(data),
+            imageByteSize: data.count,
             isTruncated: false
         )
     }
@@ -81,7 +84,14 @@ public enum ClipboardHistoryItemFactory {
         )
     }
 
+    /// Content-only hash (origin is metadata, not identity) so the same text from clipboard/OCR deduplicates.
     public static func textHash(_ text: String, origin: ClipboardHistoryOrigin) -> String {
+        _ = origin // retained for API compatibility; origin no longer participates in identity
+        return contentHash(for: Data(text.utf8), prefix: "text")
+    }
+
+    /// Pre-fix hash (origin-prefixed, of the possibly-truncated text) — used only to migrate/bump legacy items.
+    static func legacyTextHash(_ text: String, origin: ClipboardHistoryOrigin) -> String {
         contentHash(for: Data(text.utf8), prefix: "text:\(origin.rawValue)")
     }
 
@@ -90,7 +100,9 @@ public enum ClipboardHistoryItemFactory {
     }
 
     public static func fileHash(path: String, isDirectory: Bool) -> String {
-        contentHash(for: Data(path.utf8), prefix: isDirectory ? "folder" : "file")
+        // Resolve symlinks (and `.`/`..`) before hashing so symlink/case-variant aliases of one file collapse.
+        let resolvedPath = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
+        return contentHash(for: Data(resolvedPath.utf8), prefix: isDirectory ? "folder" : "file")
     }
 
     private static func makeTextPreview(_ text: String) -> String {

@@ -26,6 +26,15 @@ public protocol PreferenceBackend: Sendable {
     func delete(domain: String, key: String, currentHost: Bool) -> Bool
 }
 
+/// #25: single bool normalization shared by PreferenceBackend + NativeTrackpadPreferenceGuard.
+func normalizedPreferenceBool(_ value: String) -> Bool? {
+    switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+    case "1", "true", "yes": true
+    case "0", "false", "no": false
+    default: nil
+    }
+}
+
 public extension PreferenceBackend {
     func read(domain: String, key: String) -> String? {
         read(domain: domain, key: key, currentHost: false)
@@ -141,7 +150,7 @@ public final class CFPreferencesBackend: PreferenceBackend, @unchecked Sendable 
             case .int:
                 readBack == value
             case .bool:
-                normalizedBool(readBack) == normalizedBool(value)
+                normalizedPreferenceBool(readBack) == normalizedPreferenceBool(value)
             }
             if matches {
                 return true
@@ -201,14 +210,4 @@ public final class CFPreferencesBackend: PreferenceBackend, @unchecked Sendable 
         return String(describing: cfValue)
     }
 
-    private func normalizedBool(_ value: String) -> Bool? {
-        switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "1", "true", "yes":
-            true
-        case "0", "false", "no":
-            false
-        default:
-            nil
-        }
-    }
 }

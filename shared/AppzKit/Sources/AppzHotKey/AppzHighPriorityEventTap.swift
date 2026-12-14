@@ -21,6 +21,16 @@ public final class AppzHighPriorityEventTap: Sendable {
     /// Callback nhận sự kiện đã chuẩn hoá. Trả `true` để NUỐT sự kiện (return nil ở tầng C API).
     public typealias EventHandler = @Sendable (NSEvent.EventType, UInt16, NSEvent.ModifierFlags, String?) -> Bool
 
+    /// Like `EventHandler`, but `charactersIgnoringModifiers` is only resolved when the
+    /// provider closure is invoked — consumers that ignore characters pay nothing for it.
+    public typealias EventHandlerWithCharactersProvider =
+        @Sendable (NSEvent.EventType, UInt16, NSEvent.ModifierFlags, @escaping () -> String?) -> Bool
+
+    private enum Handler {
+        case fixed(EventHandler)
+        case charactersProvider(EventHandlerWithCharactersProvider)
+    }
+
     /// Chế độ chặn sự kiện hiện tại của tap.
     public enum Mode: Sendable, Equatable {
         /// Chưa cài gì (chưa `start()` hoặc đã `stop()`).
@@ -40,7 +50,7 @@ public final class AppzHighPriorityEventTap: Sendable {
         var mode: Mode = .stopped
     }
 
-    private let onEvent: EventHandler
+    private let handler: Handler
     private let installer: any AppzEventTapInstaller
     private let state: OSAllocatedUnfairLock<State>
 
@@ -49,11 +59,31 @@ public final class AppzHighPriorityEventTap: Sendable {
         self.init(onEvent: onEvent, installer: SystemEventTapInstaller())
     }
 
+    /// Khởi tạo với handler nhận characters qua provider closure: chỉ đọc
+    /// `charactersIgnoringModifiers` khi closure được gọi.
+    public convenience init(onEventWithCharactersProvider: @escaping EventHandlerWithCharactersProvider) {
+        self.init(handler: .charactersProvider(onEventWithCharactersProvider), installer: SystemEventTapInstaller())
+    }
+
     /// Khởi tạo với seam cài tap tuỳ biến (test double: không mở CGEvent tap thật).
-    init(onEvent: @escaping EventHandler, installer: any AppzEventTapInstaller) {
-        self.onEvent = onEvent
+    convenience init(onEvent: @escaping EventHandler, installer: any AppzEventTapInstaller) {
+        self.init(handler: .fixed(onEvent), installer: installer)
+    }
+
+    private init(handler: Handler, installer: any AppzEventTapInstaller) {
+        self.handler = handler
         self.installer = installer
         state = OSAllocatedUnfairLock(uncheckedState: State())
+    }
+
+    /// Delivers an event to the handler, resolving key characters lazily for provider handlers.
+    private func deliver(type: NSEvent.EventType, keyCode: UInt16, flags: NSEvent.ModifierFlags, event: NSEvent) -> Bool {
+        switch handler {
+        case let .fixed(onEvent):
+            return onEvent(type, keyCode, flags, Self.keyCharacters(of: event))
+        case let .charactersProvider(onEvent):
+            return onEvent(type, keyCode, flags) { Self.keyCharacters(of: event) }
+        }
     }
 
     deinit {
@@ -163,7 +193,7 @@ public final class AppzHighPriorityEventTap: Sendable {
             return false
         }
         guard let nsEvent = NSEvent(cgEvent: event) else { return false }
-        return onEvent(nsEvent.type, nsEvent.keyCode, nsEvent.modifierFlags, Self.keyCharacters(of: nsEvent))
+        return deliver(type: nsEvent.type, keyCode: nsEvent.keyCode, flags: nsEvent.modifierFlags, event: nsEvent)
     }
 
     // MARK: - Private
@@ -190,7 +220,7 @@ public final class AppzHighPriorityEventTap: Sendable {
 
         let monitor = installer.addLocalMonitor { [weak self] event in
             guard let self else { return false }
-            return onEvent(event.type, event.keyCode, event.modifierFlags, Self.keyCharacters(of: event))
+            return deliver(type: event.type, keyCode: event.keyCode, flags: event.modifierFlags, event: event)
         }
         // `stop()` có thể đã chạy trong lúc addLocalMonitor chạy: chỉ lưu khi vẫn còn hiệu lực, nếu không gỡ ngay.
         let stored = state.withLockUnchecked { state -> Bool in

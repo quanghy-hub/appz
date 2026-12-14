@@ -31,10 +31,6 @@ actor NetTrafficStatReceiver {
         self.now = now ?? { Date() }
     }
 
-    func reset() {
-        stats.removeAll()
-    }
-
     /// Retrieves the upload and download speed for a specific interface.
     /// Performs interface name lookup and uses the delta computation from successive polls.
     func getSpeed(for interfaceName: String) -> (upload: Double, download: Double)? {
@@ -64,23 +60,13 @@ actor NetTrafficStatReceiver {
 
             if stat.hasPrevious, let lastTime = stat.lastTime, (flags & IFF_UP) != 0 {
                 let elapsed = currentTime.timeIntervalSince(lastTime)
-                stat.deltaTimeSec = elapsed
 
-                // Handles counter overflow (UInt32 wrap-around) correctly: +1 accounts for 0
-                if currentIBytes < stat.lastInBytes {
-                    stat.deltaInBytes =
-                        Int(Int64(currentIBytes) + Int64(UInt32.max) + 1 - Int64(stat.lastInBytes))
-                } else {
-                    stat.deltaInBytes = Int(currentIBytes - stat.lastInBytes)
-                }
-
-                // Handles counter overflow (UInt32 wrap-around) correctly
-                if currentOBytes < stat.lastOutBytes {
-                    stat.deltaOutBytes =
-                        Int(Int64(currentOBytes) + Int64(UInt32.max) + 1 - Int64(stat.lastOutBytes))
-                } else {
-                    stat.deltaOutBytes = Int(currentOBytes - stat.lastOutBytes)
-                }
+                // Distinguish a genuine UInt32 wrap (previous counter near UInt32.max, so the
+                // wrap delta is small/plausible) from a counter RESET (interface/driver restart:
+                // a mid-range counter drops to near zero). A reset must report 0 this tick; treating
+                // it as a wrap would fabricate a multi-GB/s spike.
+                let deltaInBytes = Self.counterDelta(current: currentIBytes, last: stat.lastInBytes, elapsed: elapsed)
+                let deltaOutBytes = Self.counterDelta(current: currentOBytes, last: stat.lastOutBytes, elapsed: elapsed)
 
                 // Avoid division by zero or negative elapsed
                 guard elapsed > 0 else {
@@ -95,8 +81,8 @@ actor NetTrafficStatReceiver {
 
                 // Avoid artificial 1e-3 bias; clamp elapsed to minimum 0.1s for stable rates
                 let divisor = max(elapsed, 0.1)
-                let speedIn = Double(stat.deltaInBytes) / divisor
-                let speedOut = Double(stat.deltaOutBytes) / divisor
+                let speedIn = Double(deltaInBytes) / divisor
+                let speedOut = Double(deltaOutBytes) / divisor
 
                 if elapsed > 60.0 {
                     stat.inBytesPerSec = 0.0
@@ -106,9 +92,6 @@ actor NetTrafficStatReceiver {
                     stat.outBytesPerSec = speedOut
                 }
             } else {
-                stat.deltaTimeSec = 0.0
-                stat.deltaInBytes = 0
-                stat.deltaOutBytes = 0
                 stat.inBytesPerSec = 0.0
                 stat.outBytesPerSec = 0.0
                 stat.hasPrevious = true
@@ -127,6 +110,19 @@ actor NetTrafficStatReceiver {
         }
 
         return stats
+    }
+
+    /// Bytes transferred since `last`, or 0 when the drop looks like a counter reset rather than a wrap.
+    /// A wrap is only accepted when the previous value was in the upper half of the UInt32 range
+    /// (near UInt32.max) and the wrapped delta implies a physically plausible rate (<= 10 GB/s).
+    static func counterDelta(current: UInt32, last: UInt32, elapsed: TimeInterval) -> Int {
+        guard current < last else { return Int(current - last) }
+        // +1 accounts for 0 in the wrap-around arithmetic.
+        let wrapDelta = Int64(current) + Int64(UInt32.max) + 1 - Int64(last)
+        let nearMax = last > UInt32.max / 2
+        let divisor = max(elapsed, 0.1)
+        let plausibleRate = Double(wrapDelta) / divisor <= 10_000_000_000.0
+        return nearMax && plausibleRate ? Int(wrapDelta) : 0
     }
 
     // MARK: - Real scan using getifaddrs(3)
@@ -168,7 +164,6 @@ actor NetTrafficStatReceiver {
 /// Provides network interface traffic statistics.
 protocol NetworkTrafficProviding: Sendable {
     func getSpeed(for interfaceName: String) async -> (upload: Double, download: Double)?
-    func reset() async
 }
 
 extension NetTrafficStatReceiver: NetworkTrafficProviding {}

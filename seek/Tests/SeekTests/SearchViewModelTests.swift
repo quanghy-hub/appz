@@ -90,7 +90,7 @@ struct SearchViewModelBrowsingTests {
         let vm = makeVM(suiteName: suite, defaults: defaults, idx: idx)
 
         vm.refreshIndex(force: true)
-        let loaded = await TestHelpers.eventually(timeout: 2.0) { await MainActor.run { !vm.entries.isEmpty } }
+        let loaded = await TestHelpers.eventually(timeout: 2.0) { await MainActor.run { !vm.catalog.entries.isEmpty } }
         #expect(loaded)
 
         vm.query = "saf"
@@ -140,7 +140,7 @@ struct SearchViewModelSelectionTests {
         let vm = makeVM(suiteName: suite, defaults: defaults, idx: idx)
 
         vm.refreshIndex(force: true)
-        let loaded = await TestHelpers.eventually(timeout: 2.0) { await MainActor.run { !vm.entries.isEmpty } }
+        let loaded = await TestHelpers.eventually(timeout: 2.0) { await MainActor.run { !vm.catalog.entries.isEmpty } }
         #expect(loaded)
 
         vm.query = "s"
@@ -173,7 +173,7 @@ struct SearchViewModelSelectionTests {
         let vm = makeVM(suiteName: suite, defaults: defaults, idx: idx)
 
         vm.refreshIndex(force: true)
-        let loaded = await TestHelpers.eventually(timeout: 2.0) { await MainActor.run { !vm.entries.isEmpty } }
+        let loaded = await TestHelpers.eventually(timeout: 2.0) { await MainActor.run { !vm.catalog.entries.isEmpty } }
         #expect(loaded)
 
         vm.query = "s"
@@ -214,7 +214,7 @@ struct SearchViewModelLaunchTests {
         vm.onLaunched = { onLaunchedCount += 1 }
 
         vm.refreshIndex(force: true)
-        let loaded = await TestHelpers.eventually(timeout: 2.0) { await MainActor.run { !vm.entries.isEmpty } }
+        let loaded = await TestHelpers.eventually(timeout: 2.0) { await MainActor.run { !vm.catalog.entries.isEmpty } }
         #expect(loaded)
 
         vm.query = "xcode"
@@ -319,7 +319,7 @@ struct SearchViewModelRefreshTests {
         )
 
         vm.refreshIndex(force: true)
-        let done = await TestHelpers.eventually(timeout: 2.0) { await MainActor.run { !vm.entries.isEmpty } }
+        let done = await TestHelpers.eventually(timeout: 2.0) { await MainActor.run { !vm.catalog.entries.isEmpty } }
         #expect(done)
         #expect(usageStore.counts[staleEntry.id] == nil)
     }
@@ -377,9 +377,9 @@ struct SearchViewModelRefreshTests {
         gateContinuation.yield()
         gateContinuation.finish()
 
-        let done = await TestHelpers.eventually(timeout: 3.0) { await MainActor.run { vm.entries.map(\.name) == ["Fast"] } }
+        let done = await TestHelpers.eventually(timeout: 3.0) { await MainActor.run { vm.catalog.entries.map(\.name) == ["Fast"] } }
         #expect(done)
-        #expect(vm.entries.map(\.name) == ["Fast"])
+        #expect(vm.catalog.entries.map(\.name) == ["Fast"])
     }
 
     @Test func refreshIndexSkipsWhenTooRecent() async throws {

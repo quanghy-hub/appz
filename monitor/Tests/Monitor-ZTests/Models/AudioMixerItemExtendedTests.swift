@@ -60,8 +60,6 @@ struct AudioMixerItemExtendedTests {
             processID: 123,
             bundleIdentifier: bundleID,
             title: title,
-            subtitle: "sub",
-            isAudible: true,
             canSetVolume: true,
             volume: volume,
             maxVolume: 2.0,
@@ -90,8 +88,5 @@ struct NetTrafficStatTests {
     func intervals() {
         #expect(NetSpeedUpdateInterval.oneSecond.displayName == "1s")
         #expect(NetSpeedUpdateInterval.thirtySeconds.rawValue == 30)
-        // Backward compat aliases
-        #expect(NetSpeedUpdateInterval.Sec1 == .oneSecond)
-        #expect(NetSpeedUpdateInterval.Sec2 == .twoSeconds)
     }
 }

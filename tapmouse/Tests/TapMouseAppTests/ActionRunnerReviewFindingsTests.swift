@@ -112,12 +112,12 @@ final class ActionRunnerReviewFindingsTests: XCTestCase {
         XCTAssertEqual(captured[1].1, .tap(.cghidEventTap))
         XCTAssertEqual(
             captured[0].0.getIntegerValueField(.eventSourceUserData),
-            runner.eventSourceTag,
+            TapMouseConstants.eventSourceTag,
             "Down media key event should be tagged with eventSourceTag"
         )
         XCTAssertEqual(
             captured[1].0.getIntegerValueField(.eventSourceUserData),
-            runner.eventSourceTag,
+            TapMouseConstants.eventSourceTag,
             "Up media key event should be tagged with eventSourceTag"
         )
     }

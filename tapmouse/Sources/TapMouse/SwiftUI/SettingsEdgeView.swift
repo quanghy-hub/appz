@@ -2,35 +2,12 @@ import AppzUI
 import SwiftUI
 import TapMouseCore
 
-/// Shared toggle handling lives in `SettingsGestureToggle.swift`; this entry point is kept for the
-/// edge-zone gesture rows (and its tests).
-@MainActor
-func handleEdgeGestureToggle(
-    gesture: TrackpadGestureID,
-    shouldEnable: Bool,
-    canRun: Bool,
-    viewModel: SettingsViewModel
-) {
-    applyGestureToggle(gesture: gesture, shouldEnable: shouldEnable, canRun: canRun, viewModel: viewModel)
-}
-
 struct SettingsEdgeView: View {
     @ObservedObject var viewModel: SettingsViewModel
 
-    private let specialPositions: [TrackpadGestureKind] = [
-        .leftEdgeForceTop,
-        .leftEdgeForceBottom,
-        .topEdgeForceLeft,
-        .topEdgeForceCenterLeft,
-        .topEdgeForceRight,
-        .bottomEdgeForceLeft,
-        .bottomEdgeForceCenterLeft,
-        .bottomEdgeForceRight
-    ]
-
     var body: some View {
         AppzSettingsSplitLayout {
-            AppzSettingsSidebarList(items: specialPositions, selection: sidebarSelection) { position in
+            AppzSettingsSidebarList(items: TrackpadGestureKind.specialPositions, selection: sidebarSelection) { position in
                 let activeCount = activeScopedSpecialPositionCount(for: position)
 
                 AppzSettingsSidebarRow(
@@ -93,66 +70,18 @@ struct SettingsEdgeView: View {
             VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
                 AppzSettingsSectionLabel(title: "Vuốt")
                 ForEach(swipeDefs, id: \.gesture) { definition in
-                    trackpadGestureRow(for: definition)
+                    trackpadGestureRow(viewModel: viewModel, definition: definition, recordErrorWhenCannotRun: true)
                 }
             }
 
             VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
                 AppzSettingsSectionLabel(title: "Giữ hai ngón")
                 ForEach(holdDefs, id: \.gesture) { definition in
-                    trackpadGestureRow(for: definition)
+                    trackpadGestureRow(viewModel: viewModel, definition: definition, recordErrorWhenCannotRun: true)
                 }
             }
         }
         .padding(.top, AppzSettingsMetrics.rowSpacing)
-    }
-
-    private func trackpadGestureRow(for definition: TrackpadGestureDefinition) -> some View {
-        let gesture = definition.gesture
-        let mapping = viewModel.config.trackpad.mapping(for: gesture) ?? TrackpadGestureMapping(gesture: gesture)
-        let canRun = viewModel.gestureCanRunInSelectedMode(gesture)
-
-        return TrackpadGestureRowView(
-            definition: definition,
-            mapping: mapping,
-            canRun: canRun,
-            toggleAction: { shouldEnable in
-                handleEdgeGestureToggle(
-                    gesture: gesture,
-                    shouldEnable: shouldEnable,
-                    canRun: canRun,
-                    viewModel: viewModel
-                )
-            },
-            recordAction: {
-                viewModel.showActionPicker { action in
-                    guard let action, action.isExecutable else { return }
-                    viewModel.mutateConfig {
-                        $0.trackpad.upsertMapping(
-                            gesture: gesture,
-                            enabled: canRun,
-                            action: action
-                        )
-                    }
-
-                    if !canRun {
-                        viewModel
-                            .showInlineError(
-                                "\(gesture.displayName) đã hiển thị hành động đã chọn, nhưng vẫn bị tắt vì chế độ bắt đã chọn chưa thể chạy nó."
-                            )
-                    }
-                }
-            },
-            clearAction: {
-                viewModel.mutateConfig { config in
-                    if gesture.nativeDefault == nil {
-                        config.trackpad.clearAction(for: gesture)
-                    } else {
-                        config.trackpad.resetToSystemDefault(for: gesture)
-                    }
-                }
-            }
-        )
     }
 
     /// Compact sidebar name; the mini trackpad already shows which edge it is.

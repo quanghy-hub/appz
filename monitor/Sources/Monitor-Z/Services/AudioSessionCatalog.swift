@@ -2,6 +2,25 @@ import AppKit
 import CoreAudio
 import Foundation
 
+/// Shared CoreAudio property reader (previously duplicated in AudioSessionCatalog and ProcessGainRenderer).
+enum AudioObjectProperty {
+    static func read<T>(
+        _ objectID: AudioObjectID,
+        _ selector: AudioObjectPropertySelector,
+        _ value: inout T
+    ) -> Bool {
+        var address = AudioObjectPropertyAddress(
+            mSelector: selector,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var size = UInt32(MemoryLayout<T>.size)
+        return withUnsafeMutablePointer(to: &value) { pointer in
+            AudioObjectGetPropertyData(objectID, &address, 0, nil, &size, pointer) == noErr
+        }
+    }
+}
+
 actor AudioSessionCatalog {
     private let browserController: BrowserAudioControlling
     private let volumeStore: AudioVolumePreferenceStore
@@ -17,12 +36,24 @@ actor AudioSessionCatalog {
         self.browserController = browserController
         self.volumeStore = volumeStore
         self.processVolumeEngine = processVolumeEngine
+        // Persist app volumes only from the engine's applied path (renderer built/updated
+        // successfully), not right after the fire-and-forget apply: a failed build must not
+        // leave a preference that resurrects the failing build on every refresh.
+        processVolumeEngine.onVolumeApplied = { [volumeStore] targetID, volume in
+            volumeStore.setVolume(volume, for: targetID, maxVolume: ProcessVolumeEngine.maxVolume)
+        }
     }
 
     func loadItems() async -> [AudioMixerItem] {
+        await loadItems(includeBrowserTabs: true)
+    }
+
+    func loadItems(includeBrowserTabs: Bool) async -> [AudioMixerItem] {
         let sessions = await audioOutputSessions()
         let audiblePIDs = Set(sessions.compactMap(\.processID))
-        let browserTabs = await browserController.audibleTabs(matching: audiblePIDs)
+        // Skip the AppleScript scan entirely when browser audio is unavailable (permission denied/not yet
+        // determined); the view lazily refreshes when availability flips back on.
+        let browserTabs = includeBrowserTabs ? await browserController.audibleTabs(matching: audiblePIDs) : []
         let tabProcessIDs = Set(browserTabs.compactMap(\.processID))
 
         let appItems = sessions
@@ -45,16 +76,24 @@ actor AudioSessionCatalog {
             $0.id,
             $0.audioObjectIDs
         ) }))
+        // Never prune on a failed/partial/empty refresh: a transient empty scan or a browser
+        // excluded by permission must not delete persisted volumes. When the browser scan was
+        // skipped or failed, at least the browser-tab preferences are preserved.
+        let browserScanFailed = await browserController.lastScanWasPartialOrFailed()
+        let browserScanUnreliable = !includeBrowserTabs || browserScanFailed
+        if !items.isEmpty {
+            volumeStore.prune(activeTargetIDs: Set(items.map(\.id)), preserveBrowserTabs: browserScanUnreliable)
+        }
         return items
     }
 
     func setVolume(_ volume: Double, for item: AudioMixerItem) async {
         switch item.kind {
         case .app:
-            // Persist only once the engine accepted the value, so a stored preference never claims a
-            // volume that was not applied.
+            // No direct persist here: `apply` is fire-and-forget for builds. The engine reports
+            // back via `onVolumeApplied` once a renderer actually runs the volume, and the
+            // catalog persists from that callback (wired in init).
             await processVolumeEngine.apply(volume: volume, targetID: item.id, audioObjectIDs: item.audioObjectIDs)
-            volumeStore.setVolume(volume, for: item.id, maxVolume: item.maxVolume)
         case .browserTab:
             // Use the window/tab index already carried by the item for direct tab addressing
             // (avoids re-scanning all tabs on every slider move).
@@ -88,45 +127,49 @@ actor AudioSessionCatalog {
     }
 
     private func audioOutputSessions() async -> [AudioOutputSession] {
-        guard #available(macOS 14.4, *) else { return [] }
-
         let ownPID = ProcessInfo.processInfo.processIdentifier
         var groups: [pid_t: AudioOutputSessionBuilder] = [:]
+        var candidates: [(objectID: AudioObjectID, ownerPID: pid_t)] = []
 
         for objectID in audioProcessObjectIDs() {
             var pid: pid_t = -1
-            guard read(objectID, kAudioProcessPropertyPID, &pid), pid > 0, pid != ownPID else {
+            guard AudioObjectProperty.read(objectID, kAudioProcessPropertyPID, &pid),
+                  pid > 0, pid != ownPID
+            else {
                 continue
             }
+            candidates.append((objectID, ResponsibleAudioProcessResolver.ownerPID(for: pid)))
+        }
 
-            let ownerPID = ResponsibleAudioProcessResolver.ownerPID(for: pid)
-
-            // NSRunningApplication must be accessed on MainActor
-            let appInfo: RunningAppInfo? = await MainActor.run {
-                guard let app = NSRunningApplication(processIdentifier: ownerPID) else { return nil }
-                return RunningAppInfo(
+        // One batched MainActor hop for all NSRunningApplication lookups (was one hop per process,
+        // plus a second hop whenever the localized name was empty).
+        let ownerPIDs = Array(Set(candidates.map(\.ownerPID)))
+        let appInfos: [pid_t: RunningAppInfo] = await MainActor.run {
+            var result: [pid_t: RunningAppInfo] = [:]
+            for ownerPID in ownerPIDs {
+                guard let app = NSRunningApplication(processIdentifier: ownerPID) else { continue }
+                let name = app.localizedName.flatMap { $0.isEmpty ? nil : $0 }
+                    ?? ResponsibleAudioProcessResolver.displayName(for: ownerPID, fallback: "PID \(ownerPID)")
+                result[ownerPID] = RunningAppInfo(
                     bundleID: app.bundleIdentifier,
-                    name: app.localizedName ?? "PID \(ownerPID)",
-                    isRegular: app.activationPolicy == .regular
+                    name: name,
+                    // .regular apps plus .accessory menu-bar players (running, no Dock icon).
+                    isEligible: app.activationPolicy == .regular || app.activationPolicy == .accessory
                 )
             }
-            guard let appInfo, appInfo.isRegular else {
-                continue
-            }
+            return result
+        }
+
+        for (objectID, ownerPID) in candidates {
+            guard let appInfo = appInfos[ownerPID], appInfo.isEligible else { continue }
 
             var runningOutput: UInt32 = 0
-            _ = read(objectID, kAudioProcessPropertyIsRunningOutput, &runningOutput)
+            _ = AudioObjectProperty.read(objectID, kAudioProcessPropertyIsRunningOutput, &runningOutput)
 
-            let displayName = appInfo.name.isEmpty
-                // NSRunningApplication is AppKit state: read the fallback name on the main actor.
-                ? await MainActor.run {
-                    ResponsibleAudioProcessResolver.displayName(for: ownerPID, fallback: "PID \(ownerPID)")
-                }
-                : appInfo.name
             var builder = groups[ownerPID] ?? AudioOutputSessionBuilder(
                 processID: ownerPID,
                 bundleID: appInfo.bundleID,
-                name: displayName
+                name: appInfo.name
             )
             builder.audioObjectIDs.append(objectID)
             builder.isRunningOutput = builder.isRunningOutput || runningOutput != 0
@@ -179,22 +222,6 @@ actor AudioSessionCatalog {
         return Array(objectIDs.prefix(Int(actualSize) / MemoryLayout<AudioObjectID>.size))
     }
 
-    private nonisolated func read<T>(
-        _ objectID: AudioObjectID,
-        _ selector: AudioObjectPropertySelector,
-        _ value: inout T
-    ) -> Bool {
-        var address = AudioObjectPropertyAddress(
-            mSelector: selector,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        var size = UInt32(MemoryLayout<T>.size)
-        return withUnsafeMutablePointer(to: &value) { pointer in
-            AudioObjectGetPropertyData(objectID, &address, 0, nil, &size, pointer) == noErr
-        }
-    }
-
     private func item(for session: AudioOutputSession) -> AudioMixerItem {
         let volume = volumeStore.volume(for: session.id, maxVolume: ProcessVolumeEngine.maxVolume)
 
@@ -204,8 +231,6 @@ actor AudioSessionCatalog {
             processID: session.processID,
             bundleIdentifier: session.bundleID,
             title: session.name,
-            subtitle: "Đầu ra âm thanh ứng dụng",
-            isAudible: session.isRunningOutput,
             canSetVolume: true,
             volume: volume,
             maxVolume: ProcessVolumeEngine.maxVolume,
@@ -214,15 +239,12 @@ actor AudioSessionCatalog {
     }
 
     private func item(for tab: BrowserAudioTab) -> AudioMixerItem {
-        let subtitle = "\(tab.browserName) cửa sổ \(tab.windowIndex), thẻ \(tab.tabIndex)"
-        return AudioMixerItem(
+        AudioMixerItem(
             id: tab.id,
             kind: .browserTab,
             processID: tab.processID,
             bundleIdentifier: tab.browserBundleIdentifier,
             title: tab.title,
-            subtitle: subtitle,
-            isAudible: tab.isAudible,
             canSetVolume: tab.canSetVolume,
             volume: volumeStore.volume(for: tab.id, maxVolume: 1),
             maxVolume: 1,
@@ -269,16 +291,23 @@ private struct AudioOutputSession {
 
 /// Provides audio session discovery and volume control.
 protocol AudioSessionProviding: Sendable {
-    func loadItems() async -> [AudioMixerItem]
+    func loadItems(includeBrowserTabs: Bool) async -> [AudioMixerItem]
     func setVolume(_ volume: Double, for item: AudioMixerItem) async
     func stop() async
 }
 
 extension AudioSessionCatalog: AudioSessionProviding {}
 
+extension AudioSessionProviding {
+    /// Convenience for callers/tests that always want browser tabs scanned.
+    func loadItems() async -> [AudioMixerItem] {
+        await loadItems(includeBrowserTabs: true)
+    }
+}
+
 /// Owner app details for an audio process, read on the MainActor.
 private struct RunningAppInfo: Sendable {
     let bundleID: String?
     let name: String
-    let isRegular: Bool
+    let isEligible: Bool
 }

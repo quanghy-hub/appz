@@ -29,8 +29,8 @@ extension ActionRunner {
             return
         }
 
-        keyDown.setIntegerValueField(.eventSourceUserData, value: eventSourceTag)
-        keyUp.setIntegerValueField(.eventSourceUserData, value: eventSourceTag)
+        keyDown.setIntegerValueField(.eventSourceUserData, value: TapMouseConstants.eventSourceTag)
+        keyUp.setIntegerValueField(.eventSourceUserData, value: TapMouseConstants.eventSourceTag)
         keyDown.flags = flags
         keyUp.flags = flags
 
@@ -41,7 +41,7 @@ extension ActionRunner {
 
             // Post ở HID để app nghe bằng HID tap (Dictation-Z, Karabiner…) cũng thấy,
             // giống phím thật. Inject ở session sẽ nằm dưới các tap đó.
-            let target: EventPostTarget = accessibilityTrusted ? .tap(.cghidEventTap) : .tap(.cgSessionEventTap)
+            let target: EventPostTarget = accessibilityTrusted ? .tap(.cghidEventTap) : .tap(PressLedger.syntheticPostTarget)
             self.eventPoster(keyDown, target)
 
             self.scheduler.schedule(after: 0.008) { [weak self] in
@@ -98,8 +98,8 @@ extension ActionRunner {
 
         modifierDown.type = .flagsChanged
         modifierUp.type = .flagsChanged
-        modifierDown.setIntegerValueField(.eventSourceUserData, value: eventSourceTag)
-        modifierUp.setIntegerValueField(.eventSourceUserData, value: eventSourceTag)
+        modifierDown.setIntegerValueField(.eventSourceUserData, value: TapMouseConstants.eventSourceTag)
+        modifierUp.setIntegerValueField(.eventSourceUserData, value: TapMouseConstants.eventSourceTag)
 
         let currentFlags = currentModifierFlags()
         let targetFlags = shortcut.cgEventFlags
@@ -114,7 +114,7 @@ extension ActionRunner {
             let accessibilityTrusted = self.isAccessibilityTrusted()
             self.log("ActionRunner posting modifier-only shortcut: \(shortcut.displayString), accessibilityTrusted=\(accessibilityTrusted ? 1 : 0)")
 
-            let target: EventPostTarget = accessibilityTrusted ? .tap(.cghidEventTap) : .tap(.cgSessionEventTap)
+            let target: EventPostTarget = accessibilityTrusted ? .tap(.cghidEventTap) : .tap(PressLedger.syntheticPostTarget)
             self.eventPoster(modifierDown, target)
 
             self.scheduler.schedule(after: 0.012) { [weak self] in

@@ -50,6 +50,7 @@ public final class LaunchAtLoginManager: ObservableObject {
     private let service: LaunchAtLoginService
     /// Token của observer; `nonisolated(unsafe)` để `deinit` (nonisolated) gỡ được observer.
     private nonisolated(unsafe) var activationObserver: NSObjectProtocol?
+    private var lastActivationRefreshAt: Date = .distantPast
 
     /// Trạng thái quan sát được (UI tự cập nhật khi thay đổi). Chỉ `status == .enabled` mới là "đang bật".
     @Published public private(set) var isEnabled: Bool
@@ -67,7 +68,7 @@ public final class LaunchAtLoginManager: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.refresh()
+                self?.refreshFromActivation()
             }
         }
     }
@@ -82,23 +83,19 @@ public final class LaunchAtLoginManager: ObservableObject {
     public func refresh() {
         status = service.status
         isEnabled = status == .enabled
+        lastActivationRefreshAt = Date()
+    }
+
+    /// Refresh từ sự kiện kích hoạt app: debounce tối thiểu 1s để kích hoạt dồn dập không đọc
+    /// `SMAppService` liên tục. `refresh()` công khai vẫn đọc ngay.
+    private func refreshFromActivation() {
+        guard Date().timeIntervalSince(lastActivationRefreshAt) >= 1 else { return }
+        refresh()
     }
 
     public func setEnabled(_ enabled: Bool) throws {
         try Self.apply(enabled: enabled, to: service)
         refresh()
-    }
-
-    public var isEnabledSetter: Bool {
-        get { isEnabled }
-        set {
-            do {
-                try setEnabled(newValue)
-            } catch {
-                // Không nuốt lỗi: đã log OSStatus trong `apply`, ở đây chỉ đảm bảo state phản ánh thực tế.
-                refresh()
-            }
-        }
     }
 
     public func openSystemLoginItemsSettings() {
@@ -123,7 +120,11 @@ public final class LaunchAtLoginManager: ObservableObject {
     nonisolated static func apply(enabled: Bool, to service: LaunchAtLoginService) throws {
         let currentStatus = service.status
         do {
-            if enabled, currentStatus != .enabled {
+            if enabled, currentStatus == .requiresApproval {
+                // Đang chờ người dùng duyệt trong System Settings: đăng ký lại vô ích và có thể ném lỗi.
+                // No-op tại đây; trạng thái pending vẫn lộ qua `status`/`isEnabled` (false) cho UI.
+                logger.info("LaunchAtLogin already awaiting approval; not re-registering")
+            } else if enabled, currentStatus != .enabled {
                 try service.register()
             } else if !enabled, currentStatus == .enabled || currentStatus == .requiresApproval {
                 try service.unregister()

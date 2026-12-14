@@ -33,18 +33,6 @@ public enum TapMouseStrings {
         }
     }
 
-    public enum KeyModifiers {
-        public static func displayName(_ modifier: AppzKeyModifier) -> String {
-            switch modifier {
-            case .command: "Cmd"
-            case .control: "Ctrl"
-            case .option: "Option"
-            case .shift: "Shift"
-            case .function: "Fn"
-            }
-        }
-    }
-
     public enum ButtonTriggers {
         public static func displayName(_ trigger: ButtonTrigger) -> String {
             switch trigger {
@@ -161,7 +149,7 @@ public enum TapMouseStrings {
         public static func detail(_ support: TrackpadRuntimeSupport) -> String {
             switch support {
             case .supported:
-                "This gesture can be handled by the public event listener."
+                "This gesture can be handled by the runtime."
             case .privateRawTouch:
                 "This gesture needs the private raw touch recognizer."
             case .systemOwned:
@@ -175,7 +163,6 @@ public enum TapMouseStrings {
     public enum TrackpadCaptureModes {
         public static func displayName(_ mode: TrackpadCaptureMode) -> String {
             switch mode {
-            case .publicListener: "Public listener"
             case .privateRawTouch: "Private raw touch"
             }
         }

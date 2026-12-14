@@ -14,9 +14,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var folderRootsSubscription: AnyCancellable?
     private lazy var viewModel = SearchViewModel(
         usage: usage,
-        folderRootsProvider: { [settings] in
-            settings.folderRoots.map { URL(fileURLWithPath: $0, isDirectory: true) }
-        }
+        folderRootsProvider: { [settings] in settings.folderRoots.folderURLs },
+        folderOpenerChecked: SearchDefaults.folderOpenerChecked,
+        folderRevealerChecked: SearchDefaults.folderRevealerChecked
     )
     private var panelControllerStorage: SearchPanelController?
     private var panelController: SearchPanelController {
@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_: Notification) {
         setUpStatusItem()
-        viewModel.refreshIndex()
+        // No launch scan here: the app index is built lazily on first panel show.
 
         permissionManager.onAccessibilityGranted = { [weak self] in
             guard let self else { return }

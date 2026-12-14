@@ -48,6 +48,11 @@ let package = Package(
             name: "AppzTranslation",
             type: .static,
             targets: ["AppzTranslation"]
+        ),
+        .library(
+            name: "AppzKitTestSupport",
+            type: .static,
+            targets: ["AppzKitTestSupport"]
         )
     ],
     dependencies: [],
@@ -84,6 +89,10 @@ let package = Package(
             name: "AppzTranslation",
             dependencies: ["AppzFoundation"]
         ),
+        .target(
+            name: "AppzKitTestSupport",
+            dependencies: ["AppzTranslation"]
+        ),
         .testTarget(
             name: "AppzFoundationTests",
             dependencies: ["AppzFoundation"]
@@ -110,7 +119,7 @@ let package = Package(
         ),
         .testTarget(
             name: "AppzTranslationTests",
-            dependencies: ["AppzTranslation", "AppzFoundation"]
+            dependencies: ["AppzTranslation", "AppzFoundation", "AppzKitTestSupport"]
         ),
         .testTarget(
             name: "AppzClipboardTests",

@@ -7,8 +7,7 @@ final class SettingsTrackpadToggleTests: XCTestCase {
     func testEdgeGestureToggleCannotRunNotifiesObjectWillChange() {
         let runner = ActionRunner(scheduler: ManualScheduler())
         let viewModel = SettingsViewModel(config: AppConfig(), actionRunner: runner) { _ in }
-        viewModel.inlineErrorHandler = { _ in }
-
+        
         let gesture = TrackpadGestureID(fingerCount: .one, kind: .leftEdgeForceTop, edgeScope: .edgeSwipeRight)
 
         var notified = false
@@ -17,7 +16,7 @@ final class SettingsTrackpadToggleTests: XCTestCase {
         }
         _ = cancellable
 
-        handleEdgeGestureToggle(
+        applyGestureToggle(
             gesture: gesture,
             shouldEnable: true,
             canRun: false,
@@ -45,7 +44,7 @@ final class SettingsTrackpadToggleTests: XCTestCase {
         }
         _ = cancellable
 
-        handleEdgeGestureToggle(
+        applyGestureToggle(
             gesture: gesture,
             shouldEnable: true,
             canRun: true,
@@ -73,7 +72,7 @@ final class SettingsTrackpadToggleTests: XCTestCase {
         }
         _ = cancellable
 
-        handleTrackpadGestureToggle(
+        applyGestureToggle(
             gesture: gesture,
             shouldEnable: true,
             canRun: true,

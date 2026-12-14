@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import os.log
 
 public extension ClipboardHistoryDiskStore {
     func image(for fileName: String) -> NSImage? {
@@ -82,7 +83,7 @@ public extension ClipboardHistoryDiskStore {
             }
 
             do {
-                if simulateImageWriteFailure {
+                if isSimulatedImageWriteFailure {
                     throw CocoaError(.fileWriteNoPermission)
                 }
                 try data.write(to: url, options: .atomic)
@@ -141,6 +142,42 @@ public extension ClipboardHistoryDiskStore {
         pendingLock.unlock()
     }
 
+    /// Marks an image file as pending deletion (cleared-entry undo window). The file stays on disk
+    /// and is excluded from orphan sweeps until flushed or cancelled.
+    func stageImageFileForDeletion(fileName: String) {
+        pendingLock.lock()
+        pendingDeleteFileNames.insert(fileName)
+        pendingLock.unlock()
+    }
+
+    func cancelStagedImageDeletion(fileName: String) {
+        pendingLock.lock()
+        pendingDeleteFileNames.remove(fileName)
+        pendingLock.unlock()
+    }
+
+    /// Deletes previously staged files for real, asynchronously on the IO queue.
+    func flushStagedImageDeletions(fileNames: [String]) {
+        pendingLock.lock()
+        pendingDeleteFileNames.subtract(fileNames)
+        pendingLock.unlock()
+        guard !fileNames.isEmpty else { return }
+        let fm = fileManager
+        ioQueue.async { [weak self] in
+            guard let self else { return }
+            for fileName in fileNames {
+                let url = imageURL(for: fileName)
+                do {
+                    try fm.removeItem(at: url)
+                } catch {
+                    let nsError = error as NSError
+                    if nsError.domain == NSCocoaErrorDomain, nsError.code == NSFileNoSuchFileError { continue }
+                    os_log(.error, log: clipboardLog, "Failed to flush staged image deletion for %{public}@: %{public}@", fileName, error.localizedDescription)
+                }
+            }
+        }
+    }
+
     func discardPendingImageData(fileName: String) {
         pendingLock.lock()
         pendingImageData.removeValue(forKey: fileName)
@@ -160,14 +197,33 @@ public extension ClipboardHistoryDiskStore {
         return pendingImageData[fileName]?.count ?? 0
     }
 
+    /// Sweeps orphaned image files. Coalesced: repeated saves while a sweep is already
+    /// queued/executing only update the pending valid-name set instead of enqueueing
+    /// another full directory enumeration each save.
     func cleanupOrphanedImages(validImageNames: Set<String>) {
+        pendingLock.lock()
+        pendingOrphanCleanupNames = validImageNames
+        let alreadyScheduled = isOrphanCleanupScheduled
+        if !alreadyScheduled {
+            isOrphanCleanupScheduled = true
+        }
+        pendingLock.unlock()
+        guard !alreadyScheduled else { return }
+
         let imageDir = imageDirectory
         let fm = fileManager
-        ioQueue.async {
+        ioQueue.async { [weak self] in
+            guard let self else { return }
+            pendingLock.lock()
+            isOrphanCleanupScheduled = false
+            // Files staged for pending deletion (undo window) are not orphans yet — keep them.
+            let validNames = (pendingOrphanCleanupNames ?? validImageNames).union(pendingDeleteFileNames)
+            pendingOrphanCleanupNames = nil
+            pendingLock.unlock()
             guard let enumerator = fm.enumerator(at: imageDir, includingPropertiesForKeys: nil) else { return }
             for case let fileURL as URL in enumerator {
                 let fileName = fileURL.lastPathComponent
-                if !validImageNames.contains(fileName) {
+                if !validNames.contains(fileName) {
                     try? fm.removeItem(at: fileURL)
                 }
             }

@@ -27,8 +27,12 @@ struct MonitorZApp: App {
         // Start polling after all VMs are initialized
         container.systemVM.startPolling(
             interval: container.settingsVM.netSpeedUpdateInterval,
-            unit: container.settingsVM.speedUnit
+            unit: container.settingsVM.speedUnit,
+            showCPU: container.settingsVM.showCPUBar,
+            showRAM: container.settingsVM.showRAMBar,
+            showBattery: container.settingsVM.showBatteryBar
         )
+        Self.wireTerminationCleanup(container)
     }
 
     /// Factory for dependency container; extracted for testability and SRP.
@@ -65,6 +69,24 @@ struct MonitorZApp: App {
         )
     }
 
+    /// Token retained for the app's lifetime so the termination observer stays registered.
+    private static var terminationObserver: NSObjectProtocol?
+
+    /// Clean termination hook: on willTerminate, stop polling and run the music-blocker cleanup chain
+    /// (observers/key monitor). AudioMixerViewModel tears down in its deinit, so it needs no hook here.
+    private static func wireTerminationCleanup(_ container: Container) {
+        terminationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                container.systemVM.stopPolling()
+                container.musicBlockerVM.cleanup()
+            }
+        }
+    }
+
     private static func enforceSingleInstance() {
         if !AppInstanceGuard.shouldContinueLaunching() {
             NSApplication.shared.terminate(nil)
@@ -89,10 +111,21 @@ struct MonitorZApp: App {
                 .environmentObject(musicBlockerVM)
                 .onChange(of: PollingSettings(
                     interval: settingsVM.netSpeedUpdateInterval,
-                    unit: settingsVM.speedUnit
+                    unit: settingsVM.speedUnit,
+                    showCPU: settingsVM.showCPUBar,
+                    showRAM: settingsVM.showRAMBar,
+                    showBattery: settingsVM.showBatteryBar
                 )) { _, newValue in
-                    // G4: coalesced from two onChange handlers so polling restarts at most once per SwiftUI pass
-                    systemVM.startPolling(interval: newValue.interval, unit: newValue.unit)
+                    // G4: coalesced from two onChange handlers so polling restarts at most once per SwiftUI pass.
+                    // The visibility mask is part of the key, so toggling a bar alone restarts sampling
+                    // with the correct mask instead of leaving hidden sources polled / battery stale.
+                    systemVM.startPolling(
+                        interval: newValue.interval,
+                        unit: newValue.unit,
+                        showCPU: newValue.showCPU,
+                        showRAM: newValue.showRAM,
+                        showBattery: newValue.showBattery
+                    )
                 }
         } label: {
             Image(nsImage: iconVM.currentIcon)

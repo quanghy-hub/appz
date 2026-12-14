@@ -9,24 +9,6 @@ struct FolderEntryTests {
         #expect(entry.id == "/Users/huy/repo")
     }
 
-    @Test func displayPathAbbreviatesHome() {
-        let url = URL(fileURLWithPath: "/Users/huy/repo/appz")
-        let entry = FolderEntry(name: "appz", url: url)
-        #expect(entry.displayPath(home: "/Users/huy") == "~/repo/appz")
-    }
-
-    @Test func displayPathReturnsTildeForHome() {
-        let url = URL(fileURLWithPath: "/Users/huy")
-        let entry = FolderEntry(name: "huy", url: url)
-        #expect(entry.displayPath(home: "/Users/huy") == "~")
-    }
-
-    @Test func displayPathLeavesNonHomePaths() {
-        let url = URL(fileURLWithPath: "/tmp/data")
-        let entry = FolderEntry(name: "data", url: url)
-        #expect(entry.displayPath(home: "/Users/huy") == "/tmp/data")
-    }
-
     @Test func hashableAndEquatable() {
         let url = URL(fileURLWithPath: "/Users/huy/repo")
         let a = FolderEntry(name: "repo", url: url)

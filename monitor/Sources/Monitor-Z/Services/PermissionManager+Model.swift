@@ -88,18 +88,6 @@ enum MonitorPermission: String, CaseIterable, Identifiable, Sendable {
             SystemSettingsURLs.screenCapture
         }
     }
-
-    /// Usage-description key that must exist in Info.plist for this permission, if Apple requires one.
-    var usageDescriptionKey: String? {
-        switch self {
-        case .accessibility:
-            nil
-        case .appleEvents:
-            "NSAppleEventsUsageDescription"
-        case .audioCapture:
-            "NSAudioCaptureUsageDescription"
-        }
-    }
 }
 
 /// Explicit permission state. `unknown` is used when the OS cannot tell us yet (for example, the Apple Events
@@ -113,10 +101,6 @@ enum MonitorPermissionStatus: String, CaseIterable, Sendable {
 
     var isGranted: Bool {
         self == .granted
-    }
-
-    var needsAttention: Bool {
-        self != .granted
     }
 
     var displayName: String {

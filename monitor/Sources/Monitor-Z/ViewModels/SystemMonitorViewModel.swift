@@ -32,11 +32,23 @@ final class SystemMonitorViewModel: ObservableObject {
         self.networkInterfaceManager = networkInterfaceManager
     }
 
-    func startPolling(interval: NetSpeedUpdateInterval, unit: SpeedUnit) {
+    /// - Parameters mask sampling: disabled sources keep their last published value and are not queried.
+    func startPolling(
+        interval: NetSpeedUpdateInterval,
+        unit: SpeedUnit,
+        showCPU: Bool = true,
+        showRAM: Bool = true,
+        showBattery: Bool = true
+    ) {
         pollingTask?.cancel()
         pollingGeneration &+= 1
         let myGeneration = pollingGeneration
         pollingTask = Task { @MainActor [weak self] in
+            // A (re)start must not let the first CPU reading average the whole idle gap; drop the
+            // delta base so the first sample only seeds it (the published value keeps its last reading).
+            if showCPU {
+                await self?.systemStatsMonitor.resetCPUDeltaBase()
+            }
             while !Task.isCancelled {
                 guard let self, pollingGeneration == myGeneration else { return }
 
@@ -50,17 +62,19 @@ final class SystemMonitorViewModel: ObservableObject {
                     menuText = SpeedFormatter.format(upload: 0, download: 0, unit: unit)
                 }
 
-                let cpu = await systemStatsMonitor.getCPUUsage()
-                let ram = await systemStatsMonitor.getRAMUsage()
-                let battery = await systemStatsMonitor.getBatteryInfo()
+                let cpu = showCPU ? await systemStatsMonitor.getCPUUsage() : nil
+                let ram = showRAM ? await systemStatsMonitor.getRAMUsage() : nil
+                let battery = showBattery ? await systemStatsMonitor.getBatteryInfo() : nil
 
                 guard !Task.isCancelled, pollingGeneration == myGeneration else { return }
 
-                cpuUsage = cpu
-                ramUsage = ram
-                batteryLevel = battery.level
-                batteryIsCharging = battery.isCharging
-                batteryHasBattery = battery.hasBattery
+                if let cpu { cpuUsage = cpu }
+                if let ram { ramUsage = ram }
+                if let battery {
+                    batteryLevel = battery.level
+                    batteryIsCharging = battery.isCharging
+                    batteryHasBattery = battery.hasBattery
+                }
 
                 do {
                     try await Task.sleep(nanoseconds: UInt64(interval.rawValue * 1_000_000_000))

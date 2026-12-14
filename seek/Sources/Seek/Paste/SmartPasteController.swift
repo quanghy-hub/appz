@@ -1,7 +1,7 @@
 import AppKit
+import AppzFoundation
 import AppzHotKey
 import AppzPasteboard
-import os.log
 
 extension AppzPasteboard {
     /// ⌃V down/up tại session tap — bản Ctrl của `postCommandV`.
@@ -81,13 +81,11 @@ final class SmartPasteController {
     private let frontmostBundleID: FrontmostBundleIDProvider
     private let clipboardImageOnly: ClipboardImageOnlyChecker
     private let postControlV: ControlVPoster
-    private let log = Logger(subsystem: "seek.smartpaste", category: "SmartPasteController")
+    private let log = AppLogger.make(category: "SmartPaste")
 
     // MARK: State
 
     private var tap: EventTapLifecycle?
-    /// Non-nil when the installed tap is not system-wide (local-monitor fallback).
-    private(set) var warning: String?
 
     // MARK: Init
 
@@ -98,7 +96,10 @@ final class SmartPasteController {
         frontmostBundleID = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
         clipboardImageOnly = {
             let pb = NSPasteboard.general
-            return NSImage.canInit(with: pb) && pb.string(forType: .string) == nil
+            return SmartPasteRule.shouldSendControlV(
+                clipboardHasText: pb.string(forType: .string) != nil,
+                clipboardHasImage: NSImage.canInit(with: pb)
+            )
         }
         postControlV = {
             AppzPasteboard.postControlV(keyCode: CGKeyCode(SmartPasteRule.keyCodeV))
@@ -126,7 +127,6 @@ final class SmartPasteController {
         guard enabled else {
             tap?.stop()
             tap = nil
-            warning = nil
             return
         }
         guard tap == nil else { return }
@@ -146,11 +146,8 @@ final class SmartPasteController {
         }
         newTap.start()
         tap = newTap
-        if newTap.isSystemWide {
-            warning = nil
-        } else {
+        if !newTap.isSystemWide {
             let msg = "SmartPaste chỉ hoạt động trong cửa sổ của Seek: không tạo được event tap toàn hệ thống (kiểm tra quyền Trợ năng)"
-            warning = msg
             log.warning("\(msg, privacy: .public)")
         }
     }

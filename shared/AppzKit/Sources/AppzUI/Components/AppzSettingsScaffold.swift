@@ -9,7 +9,6 @@ import SwiftUI
 /// four separate screens. Add a token here before hard-coding a number in a view.
 public enum AppzSettingsMetrics {
     public static let sidebarMinWidth: CGFloat = 220
-    public static let sidebarIdealWidth: CGFloat = 220
     public static let sidebarMaxWidth: CGFloat = 320
     public static let sidebarRowInset = EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8)
 
@@ -93,7 +92,7 @@ public struct AppzSettingsSidebarList<Item: Hashable, RowContent: View>: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .frame(
             minWidth: AppzSettingsMetrics.sidebarMinWidth,
-            idealWidth: AppzSettingsMetrics.sidebarIdealWidth,
+            idealWidth: AppzSettingsMetrics.sidebarMinWidth,
             maxWidth: AppzSettingsMetrics.sidebarMaxWidth
         )
     }
@@ -197,6 +196,8 @@ public struct AppzSettingsDetailHeader: View {
                     } label: {
                         Image(systemName: "info.circle")
                             .font(.system(size: 11, weight: .medium))
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .foregroundColor(.secondary)
@@ -234,9 +235,6 @@ public struct AppzSettingsSectionLabel: View {
     }
 
     public var body: some View {
-        Text(title)
-            .font(AppzSettingsMetrics.sectionFont)
-            .foregroundColor(.secondary)
-            .accessibilityAddTraits(.isHeader)
+        AppzSectionHeader(title: title, style: .settings)
     }
 }

@@ -31,7 +31,7 @@ final class EventTapA1PosterRoutingTests: XCTestCase {
         let ctrl = makeController(holdSettings: holdSettings, sessionScheduler: scheduler, poster: poster)
 
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown, at: CGPoint(x: 100, y: 100)))
-        ctrl.postNativeDown(down)
+        ctrl.eventInputNormalizer.postNativeDown(down)
 
         XCTAssertEqual(poster.posted.count, 1, "A1: postNativeDown phải dùng eventPoster")
     }
@@ -49,10 +49,10 @@ final class EventTapA1PosterRoutingTests: XCTestCase {
         let farPt = CGPoint(x: origin.x + 20, y: origin.y)
         let drag = try XCTUnwrap(makeMouseDrag(.rightMouseDragged, at: farPt))
         ctrl.handleForTesting(type: .rightMouseDragged, event: drag)
-        XCTAssertTrue(ctrl.activeSessions[.right]?.dragForwarded == true)
+        XCTAssertTrue(ctrl.sessionCoordinator.activeSessions[.right]?.dragForwarded == true)
 
         poster.reset()
-        ctrl.releaseSuppressedButtons()
+        ctrl.eventInputNormalizer.releaseSuppressedButtons()
 
         XCTAssertEqual(poster.posted.count, 1, "A1: releaseSuppressedButtons phải dùng eventPoster")
         XCTAssertEqual(poster.posted.first?.type, .rightMouseUp)
@@ -109,12 +109,12 @@ final class EventTapA2ReleaseSuppressedTests: XCTestCase {
         // Nhấn xuống, giữ ở PENDING (không drag, không UP)
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown))
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
-        XCTAssertNotNil(ctrl.activeSessions[.right])
-        XCTAssertFalse(ctrl.activeSessions[.right]?.dragForwarded == true)
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.right])
+        XCTAssertFalse(ctrl.sessionCoordinator.activeSessions[.right]?.dragForwarded == true)
 
         poster.reset()
         // releaseSuppressedButtons với dragForwarded == false → không được phát UP
-        ctrl.releaseSuppressedButtons()
+        ctrl.eventInputNormalizer.releaseSuppressedButtons()
 
         XCTAssertEqual(poster.posted.count, 0,
                        "A2: session chưa forward DOWN không được phát UP mồ côi (I12)")
@@ -134,10 +134,10 @@ final class EventTapA2ReleaseSuppressedTests: XCTestCase {
         let farPt = CGPoint(x: origin.x + 15, y: origin.y)
         let drag = try XCTUnwrap(makeMouseDrag(.rightMouseDragged, at: farPt))
         ctrl.handleForTesting(type: .rightMouseDragged, event: drag)
-        XCTAssertTrue(ctrl.activeSessions[.right]?.dragForwarded == true)
+        XCTAssertTrue(ctrl.sessionCoordinator.activeSessions[.right]?.dragForwarded == true)
 
         poster.reset()
-        ctrl.releaseSuppressedButtons()
+        ctrl.eventInputNormalizer.releaseSuppressedButtons()
 
         XCTAssertEqual(poster.posted.count, 1,
                        "A2: session đã forward DOWN phải nhận UP khi releaseSuppressedButtons")
@@ -153,7 +153,7 @@ final class EventTapA2ReleaseSuppressedTests: XCTestCase {
 
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown))
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
-        XCTAssertNotNil(ctrl.activeSessions[.right])
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.right])
 
         poster.reset()
         // reset (sleep/wake) không được phát UP mồ côi cho session chưa forward
@@ -198,17 +198,17 @@ final class EventTapA3SecondClickDownEventTests: XCTestCase {
         ctrl.handleForTesting(type: .rightMouseUp, event: up1)
 
         // Session phải vào clickPending (double armed)
-        XCTAssertEqual(ctrl.activeSessions[.right]?.state, .clickPending)
+        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .clickPending)
 
         // Lần nhấn 2: DOWN ở vị trí khác (< t2)
         let down2 = try XCTUnwrap(makeMouseDown(.rightMouseDown, at: pt2))
         ctrl.handleForTesting(type: .rightMouseDown, event: down2)
 
         // Session phải vào secondClick
-        XCTAssertEqual(ctrl.activeSessions[.right]?.state, .secondClick)
+        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .secondClick)
 
         // A3: nativeDownEvent phải phản ánh vị trí của lần nhấn thứ hai
-        let sessionDownLocation = ctrl.activeSessions[.right]?.nativeDownEvent.location
+        let sessionDownLocation = ctrl.sessionCoordinator.activeSessions[.right]?.nativeDownEvent.location
         XCTAssertEqual(sessionDownLocation?.x ?? 0, pt2.x, accuracy: 1,
                        "A3: nativeDownEvent.location.x phải dùng vị trí lần nhấn thứ hai")
         XCTAssertEqual(sessionDownLocation?.y ?? 0, pt2.y, accuracy: 1,
@@ -328,7 +328,7 @@ final class EventTapA6UnreachableConditionTests: XCTestCase {
         // RIGHT DOWN → session mở
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown, at: origin))
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
-        XCTAssertNotNil(ctrl.activeSessions[.right])
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.right])
 
         // LEFT dragged trong khi RIGHT có session — LEFT không có session và không phải activePrimary
         let leftDrag = try XCTUnwrap(makeMouseDrag(.leftMouseDragged, at: CGPoint(x: origin.x + 20, y: origin.y)))
@@ -355,7 +355,7 @@ final class EventTapA6UnreachableConditionTests: XCTestCase {
         ctrl.handleForTesting(type: .rightMouseUp, event: up)
         // Tiến scheduler để single resolution hoàn tất
         scheduler.advance(by: 0.5)
-        XCTAssertNil(ctrl.activeSessions[.right], "Session phải đóng")
+        XCTAssertNil(ctrl.sessionCoordinator.activeSessions[.right], "Session phải đóng")
 
         // RIGHT drag sau khi session đóng: session nil, activePrimaryButton nil
         let farPt = CGPoint(x: origin.x + 20, y: origin.y)
@@ -397,14 +397,14 @@ final class EventTapA7DragButtonAndUpAssertionTests: XCTestCase {
         // DOWN → PENDING
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown, at: origin))
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
-        XCTAssertNotNil(ctrl.activeSessions[.right])
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.right])
 
         // Rung tay 3pt → drag bị nuốt, không forward
         let wobblePt = CGPoint(x: origin.x + 3, y: origin.y)
         let wobble = try XCTUnwrap(makeMouseDrag(.rightMouseDragged, at: wobblePt))
         ctrl.handleForTesting(type: .rightMouseDragged, event: wobble)
-        XCTAssertFalse(ctrl.activeSessions[.right]?.didDrag == true)
-        XCTAssertFalse(ctrl.activeSessions[.right]?.dragForwarded == true)
+        XCTAssertFalse(ctrl.sessionCoordinator.activeSessions[.right]?.didDrag == true)
+        XCTAssertFalse(ctrl.sessionCoordinator.activeSessions[.right]?.dragForwarded == true)
 
         // UP → FSM xử lý SHORT_CLICK path; session đóng (hoặc pending t2)
         let up = try XCTUnwrap(makeMouseUp(.rightMouseUp, at: wobblePt))
@@ -415,7 +415,7 @@ final class EventTapA7DragButtonAndUpAssertionTests: XCTestCase {
                       "A7: UP sau wobble trong PENDING phải bị nuốt (DOWN chưa tới app, I12)")
 
         // Session phải đóng (single resolution, không có double armed)
-        XCTAssertNil(ctrl.activeSessions[.right],
+        XCTAssertNil(ctrl.sessionCoordinator.activeSessions[.right],
                      "A7: Session phải đóng sau UP trong PENDING (single resolution)")
 
         // Replay native click được post (DOWN replay từ postNativeClickTransaction).
@@ -423,11 +423,11 @@ final class EventTapA7DragButtonAndUpAssertionTests: XCTestCase {
         // Drag < ngưỡng nghĩa là dragForwarded = false, nên không có drag-activated DOWN.
         let dragActivatedDowns = poster.posted.filter {
             $0.type == .rightMouseDown &&
-                $0.getIntegerValueField(.eventSourceUserData) == tapMouseGeneratedEventTag
+                $0.getIntegerValueField(.eventSourceUserData) == TapMouseConstants.eventSourceTag
         }
         // DOWN từ replay (native click) là hợp lệ; không có DOWN thêm nào từ drag
         // (dragForwarded = false đã kiểm tra ở trên)
-        XCTAssertFalse(ctrl.activeSessions[.right]?.dragForwarded == true,
+        XCTAssertFalse(ctrl.sessionCoordinator.activeSessions[.right]?.dragForwarded == true,
                        "A7: dragForwarded phải false → không có drag-activated DOWN")
         _ = dragActivatedDowns // DOWN replay là hợp lệ; kiểm tra chính là dragForwarded = false
     }

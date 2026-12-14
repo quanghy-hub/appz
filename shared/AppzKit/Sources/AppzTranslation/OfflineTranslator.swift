@@ -20,13 +20,17 @@ public final class OfflineTranslator: TranslationEngine {
         guard OfflinePhrasebook.isPairSupported(source: from, target: to) else {
             throw OfflineTranslationError.pairNotSupported
         }
-        guard let translated = OfflinePhrasebook.translate(text, from: from, to: to) else {
+        guard let result = phrasebookResult(text: text, from: from, to: to) else {
             throw OfflineTranslationError.notAvailable
         }
-        return TranslationResult(text: translated, sourceText: text, sourceLanguage: from, targetLanguage: to, engineName: name)
+        return result
     }
 
     public func tryTranslateResult(text: String, from: Language, to: Language) -> TranslationResult? {
+        phrasebookResult(text: text, from: from, to: to)
+    }
+
+    private func phrasebookResult(text: String, from: Language, to: Language) -> TranslationResult? {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               OfflinePhrasebook.isPairSupported(source: from, target: to),
               let translated = OfflinePhrasebook.translate(text, from: from, to: to)
@@ -36,5 +40,3 @@ public final class OfflineTranslator: TranslationEngine {
         return TranslationResult(text: translated, sourceText: text, sourceLanguage: from, targetLanguage: to, engineName: name)
     }
 }
-
-public typealias OfflinePhrasebookTranslator = OfflineTranslator

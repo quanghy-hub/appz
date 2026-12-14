@@ -45,32 +45,35 @@ final class YoudaoTranslatorTests: XCTestCase {
         XCTAssertEqual(calculatedSign, expectedSign)
     }
 
-    // MARK: - Claim 3(b): Fallback to Google does NOT append notice to result.text
+    // MARK: - No secret delegation: credential-less Youdao throws unsupported for
+    // pairs the free suggest API cannot serve; the manager's fallback chain owns Google.
 
     @MainActor
-    func testFreeModeFallbackToGoogleSetsFallbackNoticeAndKeepsTextClean() async throws {
-        var googleCalled = false
+    func testFreeModeUnsupportedPairThrowsWithoutNetworkCall() async {
+        var networkCalled = false
         URLProtocolStub.setHandler { request in
-            googleCalled = true
-            let responseJson = "[[[\"Xin chào\",\"Hello\",null,null,1]],null,\"en\",null,null,null,null,[]]"
+            networkCalled = true
             let response = HTTPURLResponse(
                 url: request.url!,
                 statusCode: 200,
                 httpVersion: nil,
                 headerFields: ["Content-Type": "application/json"]
             )!
-            return (response, Data(responseJson.utf8))
+            return (response, Data("[[null]]".utf8))
         }
 
         let translator = YoudaoTranslator(session: session)
-        let result = try await translator.translate(text: "Hello", from: .english, to: .vietnamese)
-
-        XCTAssertTrue(googleCalled)
-        XCTAssertEqual(result.text, "Xin chào", "Notice must NOT be appended to result.text")
-        XCTAssertNotNil(result.fallbackNotice, "Notice must be stored in fallbackNotice")
-        XCTAssertFalse(result.fallbackNotice?.contains("\n") ?? true, "fallbackNotice should not have newline prefix")
-        XCTAssertTrue(result.fallbackNotice?.contains("Free Youdao does not support English-Vietnamese") ?? false)
-        XCTAssertEqual(result.engineName, "Youdao Translate (Google Fallback)")
+        XCTAssertFalse(translator.supports(from: .english, to: .vietnamese))
+        XCTAssertTrue(translator.supports(from: .english, to: .chinese))
+        do {
+            _ = try await translator.translate(text: "Hello", from: .english, to: .vietnamese)
+            XCTFail("Expected unsupportedLanguage for credential-less en→vi")
+        } catch let error as TranslationEngineError {
+            XCTAssertEqual(error.kind, .unsupportedLanguage)
+            XCTAssertFalse(networkCalled, "Youdao must never secretly delegate to Google")
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
     }
 
     // MARK: - Claim 1 & 2: Official Mode Request Details and Timeout

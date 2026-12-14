@@ -52,7 +52,8 @@ public final class PermissionCoordinator: ObservableObject {
         checkPermissions(notifyIfChanged: false)
         setupLifecycleObservers()
         if anyMissing {
-            startMonitoring()
+            // Background polling (no permission UI on screen): start slow; the loop backs off further.
+            startMonitoring(interval: 2.0)
         }
     }
 
@@ -74,10 +75,18 @@ public final class PermissionCoordinator: ObservableObject {
     }
 
     public func checkPermissions(notifyIfChanged: Bool = true) {
+        checkPermissions(notifyIfChanged: notifyIfChanged, skippingAutomation: false)
+    }
+
+    private func checkPermissions(notifyIfChanged: Bool, skippingAutomation: Bool) {
         var changed = false
         var newStates: [String: Bool] = [:]
 
         for item in items {
+            if skippingAutomation, case .automation = item.type {
+                newStates[item.id] = grantedStates[item.id]
+                continue
+            }
             let granted = checker.isGranted(for: item.type)
             let prev = grantedStates[item.id]
             newStates[item.id] = granted
@@ -128,6 +137,31 @@ public final class PermissionCoordinator: ObservableObject {
         return UInt64(clamped * 1_000_000_000)
     }
 
+    /// Background backoff: 2s -> 5s -> 15s (then stays at 15s). Fast intervals requested while the
+    /// permission UI is visible (< 2s) are left untouched so the window feels responsive.
+    static func nextMonitoringDelay(current: TimeInterval) -> TimeInterval {
+        if current < 2 {
+            return current
+        } else if current < 5 {
+            return 5
+        }
+        return 15
+    }
+
+    private var lastAutomationPollAt: Date = .distantPast
+
+    /// Polling check: automation items are only re-probed at most every 15s (their AppleEvent
+    /// round-trip is the expensive check); a manual `checkPermissions` always probes everything,
+    /// including automation items declared in `items`.
+    private func checkPermissionsForPolling() {
+        let now = Date()
+        let shouldProbeAutomation = now.timeIntervalSince(lastAutomationPollAt) >= 15
+        if shouldProbeAutomation {
+            lastAutomationPollAt = now
+        }
+        checkPermissions(notifyIfChanged: true, skippingAutomation: !shouldProbeAutomation)
+    }
+
     public func startMonitoring(interval: TimeInterval = 1.0) {
         if monitoringTask != nil {
             // Đang theo dõi chậm hơn mức được yêu cầu (ví dụ vòng 2s sau khi đóng cửa sổ quyền) thì chạy lại nhanh hơn.
@@ -138,16 +172,16 @@ public final class PermissionCoordinator: ObservableObject {
         isMonitoring = true
         let monitoringID = UUID()
         self.monitoringID = monitoringID
-        let sleepNanoseconds = Self.monitoringSleepNanoseconds(for: interval)
-
         monitoringTask = Task { [weak self] in
+            var delay = interval
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: sleepNanoseconds)
+                try? await Task.sleep(nanoseconds: Self.monitoringSleepNanoseconds(for: delay))
                 guard !Task.isCancelled, let self else { break }
-                checkPermissions(notifyIfChanged: true)
+                checkPermissionsForPolling()
                 if allRequiredGranted {
                     break
                 }
+                delay = Self.nextMonitoringDelay(current: delay)
             }
             guard let self, self.monitoringID == monitoringID else { return }
             isMonitoring = false
@@ -166,6 +200,8 @@ public final class PermissionCoordinator: ObservableObject {
     }
 
     private func setupLifecycleObservers() {
+        // Only `didBecomeActive`: `willBecomeActive` fired the same check moments earlier
+        // (before the user could have changed anything in System Settings).
         let didBecomeActive = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification,
             object: nil,
@@ -176,16 +212,6 @@ public final class PermissionCoordinator: ObservableObject {
             }
         }
 
-        let willBecomeActive = NotificationCenter.default.addObserver(
-            forName: NSApplication.willBecomeActiveNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.checkPermissions(notifyIfChanged: true)
-            }
-        }
-
-        notificationObservers = [didBecomeActive, willBecomeActive]
+        notificationObservers = [didBecomeActive]
     }
 }

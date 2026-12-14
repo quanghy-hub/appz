@@ -11,6 +11,7 @@ public final class ClipboardHistoryStore: ObservableObject {
     let thumbnailCache = NSCache<NSString, NSImage>()
     var limit: Int
     var lastClearedItems: [ClipboardHistoryItem] = []
+    var hasLoggedPinnedOverByteBudget = false
 
     /// Per-image cap: an image larger than this is skipped instead of being written to disk.
     public static let defaultMaximumImageBytes = 20 * 1024 * 1024
@@ -20,22 +21,30 @@ public final class ClipboardHistoryStore: ObservableObject {
     public let maximumImageBytes: Int
     public let maximumTotalImageBytes: Int
 
-    public func waitForWriteToComplete() {
-        diskStore.waitForWriteToComplete()
+    /// Synchronously drains pending disk writes (image files and the manifest referencing them).
+    /// Call from `applicationWillTerminate` so a quit cannot leave a half-written history.
+    public func drainPendingWrites() {
+        diskStore.drainPendingWrites()
     }
 
-    public func suspendIOQueueForTesting() {
-        diskStore.suspendIOQueueForTesting()
-    }
+    #if DEBUG
+        public func waitForWriteToComplete() {
+            diskStore.waitForWriteToComplete()
+        }
 
-    public func resumeIOQueueForTesting() {
-        diskStore.resumeIOQueueForTesting()
-    }
+        public func suspendIOQueueForTesting() {
+            diskStore.suspendIOQueueForTesting()
+        }
 
-    public var simulateImageWriteFailureForTesting: Bool {
-        get { diskStore.simulateImageWriteFailure }
-        set { diskStore.simulateImageWriteFailure = newValue }
-    }
+        public func resumeIOQueueForTesting() {
+            diskStore.resumeIOQueueForTesting()
+        }
+
+        public var simulateImageWriteFailureForTesting: Bool {
+            get { diskStore.simulateImageWriteFailure }
+            set { diskStore.simulateImageWriteFailure = newValue }
+        }
+    #endif
 
     public init(
         limit: Int = 100,
@@ -58,6 +67,7 @@ public final class ClipboardHistoryStore: ObservableObject {
     }
 
     public func updateLimit(_ limit: Int) {
+        expireUndoClear()
         self.limit = max(1, limit)
         let removedItems = enforceLimit()
         save { [weak self] in
@@ -82,6 +92,7 @@ public final class ClipboardHistoryStore: ObservableObject {
 
     public func togglePin(_ item: ClipboardHistoryItem) {
         guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+        expireUndoClear()
         items[index].isPinned.toggle()
         sortItems()
         save()
@@ -89,6 +100,7 @@ public final class ClipboardHistoryStore: ObservableObject {
 
     public func delete(_ item: ClipboardHistoryItem) {
         guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+        expireUndoClear()
         let removed = items.remove(at: index)
         save { [weak self] in
             self?.removeImageFile(for: removed)
@@ -97,6 +109,7 @@ public final class ClipboardHistoryStore: ObservableObject {
 
     public func markUsed(_ item: ClipboardHistoryItem) {
         guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+        expireUndoClear()
         items[index].lastUsedAt = Date()
         sortItems()
         save()
@@ -105,17 +118,29 @@ public final class ClipboardHistoryStore: ObservableObject {
     public func clearUnpinned() {
         let removed = items.filter { !$0.isPinned }
         guard !removed.isEmpty else { return }
-        removeImageFiles(for: lastClearedItems)
+        // A second clear supersedes the previous undo window: flush its staged deletions for real.
+        flushStagedImageDeletions(for: lastClearedItems)
         lastClearedItems = removed
+        // Stage (do not delete) the cleared image files so undo can never resurrect dangling references.
+        stageImageFilesForDeletion(for: removed)
         canUndoClear = true
         items.removeAll { !$0.isPinned }
         save()
     }
 
     public func undoClear() {
-        guard !lastClearedItems.isEmpty else { return }
+        guard canUndoClear, !lastClearedItems.isEmpty else { return }
         let existingIDs = Set(items.map(\.id))
-        items.append(contentsOf: lastClearedItems.filter { !existingIDs.contains($0.id) })
+        let restored = lastClearedItems.filter { !existingIDs.contains($0.id) }
+        let notRestored = lastClearedItems.filter { existingIDs.contains($0.id) }
+        // Restored entries keep their files; entries that cannot be restored lose theirs for real.
+        for item in restored {
+            if let imageFileName = item.imageFileName {
+                diskStore.cancelStagedImageDeletion(fileName: imageFileName)
+            }
+        }
+        flushStagedImageDeletions(for: notRestored)
+        items.append(contentsOf: restored)
         lastClearedItems = []
         canUndoClear = false
         sortItems()
@@ -125,18 +150,40 @@ public final class ClipboardHistoryStore: ObservableObject {
         }
     }
 
+    /// Ends the undo window (next mutation/rotation): staged image deletions are flushed and undo is disabled,
+    /// so undo can never bring back entries whose files are gone.
+    func expireUndoClear() {
+        guard canUndoClear, !lastClearedItems.isEmpty else { return }
+        flushStagedImageDeletions(for: lastClearedItems)
+        lastClearedItems = []
+        canUndoClear = false
+    }
+
+    func stageImageFilesForDeletion(for items: [ClipboardHistoryItem]) {
+        for item in items {
+            if let imageFileName = item.imageFileName {
+                diskStore.stageImageFileForDeletion(fileName: imageFileName)
+            }
+        }
+    }
+
+    func flushStagedImageDeletions(for items: [ClipboardHistoryItem]) {
+        diskStore.flushStagedImageDeletions(fileNames: items.compactMap(\.imageFileName))
+    }
+
     public func content(for item: ClipboardHistoryItem) -> ClipboardContent? {
         switch item.kind {
         case .text:
             guard let text = item.text else { return nil }
             return .text(text)
         case .image:
-            guard let image = image(for: item),
-                  let imageFileName = item.imageFileName
+            // Data-based flow: read the bytes once, then decode on this (main) actor.
+            guard let imageFileName = item.imageFileName,
+                  let data = diskStore.imageData(for: imageFileName),
+                  let image = NSImage(data: data)
             else {
                 return nil
             }
-            let data = diskStore.imageData(for: imageFileName)
             return .image(image, data)
         case .file, .folder:
             guard let filePath = item.filePath else { return nil }

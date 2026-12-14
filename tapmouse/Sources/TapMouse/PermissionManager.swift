@@ -41,10 +41,6 @@ public final class PermissionManager: ObservableObject {
         coordinator.isGranted(for: Self.inputMonitoringItem)
     }
 
-    public var isAllRequiredGranted: Bool {
-        coordinator.allRequiredGranted
-    }
-
     public var lastCheckTime: Date {
         coordinator.lastCheckTime
     }
@@ -81,10 +77,6 @@ public final class PermissionManager: ObservableObject {
             tapMouseLog("Permission status changed: Accessibility=Granted")
         }
         return (currAccessibility, isInputMonitoringGranted)
-    }
-
-    public func openAccessibilitySettings() {
-        coordinator.openSettings(for: Self.accessibilityItem)
     }
 
     public func startMonitoring(interval: TimeInterval = 1.0) {

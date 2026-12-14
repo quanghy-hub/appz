@@ -11,8 +11,9 @@ import TapMouseCore
 final class ButtonClickActionRecognizer {
     private struct ButtonState {
         var isDown = false
-        var downDate = Date()
         var downLocation: CGPoint?
+        var downDate: Date?
+        var firstClickPressDuration: TimeInterval?
         var firstClickUpDate: Date?
         var firstClickUpLocation: CGPoint?
         /// true khi DOWN thứ hai bắt đầu trong cửa sổ double click (I4/B1).
@@ -51,6 +52,10 @@ final class ButtonClickActionRecognizer {
         settings.timing.minimumDoubleClickInterval
     }
 
+    var maximumBouncePressDuration: TimeInterval {
+        settings.timing.maximumBouncePressDuration
+    }
+
     var longHoldDelay: TimeInterval {
         settings.timing.longHoldDelay
     }
@@ -69,7 +74,7 @@ final class ButtonClickActionRecognizer {
         self.settings = settings
         self.actionRunner = actionRunner
         self.scheduler = scheduler
-        self.poster = poster ?? { $0.post(tap: .cgSessionEventTap) }
+        self.poster = poster ?? { $0.post(tap: PressLedger.syntheticPostTarget) }
         self.clock = clock ?? { Date() }
     }
 
@@ -103,8 +108,8 @@ final class ButtonClickActionRecognizer {
         }
 
         state.isDown = true
-        state.downDate = Date()
         state.downLocation = event.location
+        state.downDate = clock()
         state.longHoldFired = false
         state.isSuppressed = false
         state.isIgnoringBouncePress = false
@@ -161,18 +166,20 @@ final class ButtonClickActionRecognizer {
             let capturedUp = state.nativeUpEvent
             state.pendingSingleClick?.cancel()
             states[button] = ButtonState()
-            if let doubleClickAction {
-                // Double có action thực → chạy double action.
-                MainQueue.async { [weak self] in
-                    self?.actionRunner.run(doubleClickAction)
+            // #17: single Core click resolution (I4 fallback included).
+            switch PressGestureExclusion.resolutionAfterDoubleClick(
+                hasDoubleAction: doubleClickAction != nil,
+                hasSingleAction: singleClickAction != nil
+            ) {
+            case .runDoubleAction:
+                if let doubleClickAction {
+                    MainQueue.async { [weak self] in self?.actionRunner.run(doubleClickAction) }
                 }
-            } else if let singleClickAction {
-                // Double armed nhưng không có action → fallback: chạy single action (I4).
-                MainQueue.async { [weak self] in
-                    self?.actionRunner.run(singleClickAction)
+            case .runSingleAction:
+                if let singleClickAction {
+                    MainQueue.async { [weak self] in self?.actionRunner.run(singleClickAction) }
                 }
-            } else {
-                // Không có action nào → replay native click (I4: fallback SINGLE → native).
+            case .replayNativeClick, .waitForSecondClick:
                 postNativeClick(button: button, down: capturedDown, up: capturedUp)
             }
             return true
@@ -180,6 +187,7 @@ final class ButtonClickActionRecognizer {
 
         state.firstClickUpDate = isDrag ? nil : clock()
         state.firstClickUpLocation = isDrag ? nil : event.location
+        state.firstClickPressDuration = isDrag ? nil : state.downDate.map { clock().timeIntervalSince($0) }
         state.secondClickStartedInWindow = false
         if !isDrag, isDoubleArmed(button: button) {
             // Chờ hết cửa sổ double-click: chạy single nếu có gán, không thì phát lại click gốc.
@@ -199,12 +207,18 @@ final class ButtonClickActionRecognizer {
             var freshState = ButtonState()
             freshState.firstClickUpDate = isDrag ? nil : state.firstClickUpDate
             freshState.firstClickUpLocation = isDrag ? nil : state.firstClickUpLocation
+            freshState.firstClickPressDuration = isDrag ? nil : state.firstClickPressDuration
             states[button] = freshState
-            if let singleClickAction {
-                MainQueue.async { [weak self] in
-                    self?.actionRunner.run(singleClickAction)
+            // #17: Core short-click resolution (doubleArmed == false in this branch).
+            switch PressGestureExclusion.resolutionAfterShortClick(
+                doubleArmed: false,
+                hasSingleAction: singleClickAction != nil
+            ) {
+            case .runSingleAction:
+                if let singleClickAction {
+                    MainQueue.async { [weak self] in self?.actionRunner.run(singleClickAction) }
                 }
-            } else {
+            case .replayNativeClick, .runDoubleAction, .waitForSecondClick:
                 postNativeClick(button: button, down: state.nativeDownEvent, up: state.nativeUpEvent)
             }
         }
@@ -216,7 +230,11 @@ final class ButtonClickActionRecognizer {
     /// Dưới ngưỡng (kể cả rung tay vài px) → vẫn là click (I3/I7).
     private func isDragRelease(_ state: ButtonState, at location: CGPoint) -> Bool {
         guard let downLocation = state.downLocation else { return false }
-        return hypot(location.x - downLocation.x, location.y - downLocation.y) >= dragActivationDistance
+        // #18: single Core drag gate.
+        return PressGestureExclusion.activatesDrag(
+            distance: hypot(location.x - downLocation.x, location.y - downLocation.y),
+            activationDistance: CGFloat(dragActivationDistance)
+        )
     }
 
     func cancel(button: MouseButton) {
@@ -264,17 +282,27 @@ final class ButtonClickActionRecognizer {
 
     private func shouldIgnoreBouncePress(state: ButtonState, event: CGEvent) -> Bool {
         guard let firstClickUpDate = state.firstClickUpDate,
-              clock().timeIntervalSince(firstClickUpDate) < minimumDoubleClickInterval,
-              let firstClickUpLocation = state.firstClickUpLocation
+              let firstClickUpLocation = state.firstClickUpLocation,
+              let firstClickPressDuration = state.firstClickPressDuration
         else {
             return false
         }
-
-        let distance = hypot(
-            event.location.x - firstClickUpLocation.x,
-            event.location.y - firstClickUpLocation.y
+        // Shared bounce rule (all three isBounceDown sites): only a short previous
+        // press can be contact bounce; a legit fast second click after a longer
+        // first press must register as double.
+        guard maximumBouncePressDuration > 0,
+              firstClickPressDuration >= 0,
+              firstClickPressDuration <= maximumBouncePressDuration
+        else {
+            return false
+        }
+        // #19: single settings-driven Core bounce gate (no hardcoded copy).
+        return PressGestureExclusion.isBounceDown(
+            sinceLastUp: clock().timeIntervalSince(firstClickUpDate),
+            distance: hypot(event.location.x - firstClickUpLocation.x, event.location.y - firstClickUpLocation.y),
+            minimumDoubleClickInterval: minimumDoubleClickInterval,
+            maximumBounceDistance: settings.timing.maximumBounceDistance
         )
-        return distance <= maximumBounceDistance
     }
 
     private func replayNativeSingleClickIfStillPending(_ button: MouseButton) {
@@ -298,41 +326,33 @@ final class ButtonClickActionRecognizer {
 
         state.pendingSingleClick = nil
         states[button] = ButtonState()
+        // Settings may have changed between DOWN/UP and this delayed fire:
+        // never fire a stale action.
+        guard activeAction(button: button, trigger: .singleClick) == action else {
+            return
+        }
         actionRunner.run(action)
     }
 
     /// Post native click theo I2: DOWN ngay, UP hoãn `nativeClickUpSplitDelay` (40ms) qua scheduler.
     /// Nếu cancel() được gọi trước khi UP được post, UP được flush ngay để không để DOWN mồ côi.
     private func postNativeClick(button: MouseButton, down: CGEvent?, up: CGEvent?) {
-        guard let down, let up else {
-            return
+        guard let down, let up else { return }
+        // #20: shared preparation via Core plan (I2: DOWN now, UP deferred).
+        let plan = PressGestureExclusion.NativeClickReplayPlan()
+        guard let prepared = prepareNativeClick(down: down, up: up, plan: plan) else { return }
+        // Flush any still-deferred UP for this button before posting the new DOWN:
+        // overwriting the slot would orphan the first replay's DOWN.
+        if let pendingUp = pendingNativeClickUps.removeValue(forKey: button) {
+            poster(pendingUp)
         }
-
-        down.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
-        up.setIntegerValueField(.eventSourceUserData, value: tapMouseGeneratedEventTag)
-
-        let upLocation = up.location
-        down.location = upLocation
-        up.location = upLocation
-
-        let downTime = down.timestamp
-        if up.timestamp <= downTime {
-            up.timestamp = downTime + TapMouseConstants.nativeClickTimestampOffset
-        }
-
-        // Post DOWN ngay (I2: không bao giờ post down+up atomic cùng batch).
-        poster(down)
-
-        // Lưu UP vào dict riêng để cancel() có thể flush mà không bị reset bởi states[button] = ButtonState().
-        pendingNativeClickUps[button] = up
-
-        // Hoãn UP qua scheduler theo I2.
-        scheduler.schedule(after: TapMouseConstants.nativeClickUpSplitDelay) { [weak self] in
+        poster(prepared.down)
+        pendingNativeClickUps[button] = prepared.up
+        scheduler.schedule(after: plan.postUpDelay) { [weak self] in
             guard let self else { return }
-            // Chỉ post nếu UP này vẫn đang pending (chưa bị cancel() flush).
-            guard let pending = pendingNativeClickUps[button], pending === up else { return }
+            guard let pending = pendingNativeClickUps[button], pending === prepared.up else { return }
             pendingNativeClickUps[button] = nil
-            poster(up)
+            poster(pending)
         }
     }
 

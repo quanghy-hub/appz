@@ -1,7 +1,10 @@
 import Foundation
 import Testing
 
-// MARK: - Reference implementation of the OLD rank algorithm
+// MARK: - Reference implementation of the rank algorithm
+// Intentionally mirrors current `SearchScoring` tiers, including the `/` word separator
+// and the all-tokens-matched tier below `contains` (both added deliberately: path queries
+// like `~/proj/appz` now rank by token matches instead of falling through to subsequence).
 
 private enum ReferenceFolderMatcher {
     private struct Scored {
@@ -24,7 +27,7 @@ private enum ReferenceFolderMatcher {
 
         let scored: [Scored] = entries.compactMap { entry in
             let target = matchAgainstPath
-                ? AppMatcher.normalize(entry.displayPath(home: home))
+                ? AppMatcher.normalize(AbbreviatedPath.abbreviatedPath(entry.url.path, home: home))
                 : AppMatcher.normalize(entry.name)
             let base = score(needle, target)
             guard base > 0 else { return nil }
@@ -59,7 +62,7 @@ private enum ReferenceFolderMatcher {
             return 800
         }
 
-        let words = text.split { $0 == " " || $0 == "-" || $0 == "_" || $0 == "." }
+        let words = text.split { $0 == " " || $0 == "-" || $0 == "_" || $0 == "." || $0 == "/" }
         let initials = String(words.compactMap(\.first))
         if initials.hasPrefix(needle) {
             return 600
@@ -69,6 +72,10 @@ private enum ReferenceFolderMatcher {
         }
         if text.contains(needle) {
             return 300
+        }
+        let tokens = needle.split { $0 == " " || $0 == "-" || $0 == "_" || $0 == "." || $0 == "/" }
+        if tokens.count > 1, tokens.allSatisfy({ text.contains(String($0)) }) {
+            return 200
         }
         return isSubsequence(needle, of: text) ? 100 : 0
     }

@@ -179,6 +179,13 @@ public final class AppzGlobalHotKeyManager {
     public func register(shortcut: AppzShortcut, action: @escaping () -> Void) -> UInt32? {
         guard installCarbonHandlerIfNeeded() else { return nil }
 
+        // Cùng một tổ hợp đã đăng ký: gỡ mục cũ trước (thay action) thay vì giữ entry cũ
+        // và để Carbon từ chối đăng ký trùng trong im lặng.
+        for existing in registeredHotKeys.values where existing.shortcut.keyCode == shortcut.keyCode
+            && existing.shortcut.carbonModifiers == shortcut.carbonModifiers {
+            unregister(id: existing.id)
+        }
+
         let hotKeyID = nextHotKeyID
         nextHotKeyID += 1
 

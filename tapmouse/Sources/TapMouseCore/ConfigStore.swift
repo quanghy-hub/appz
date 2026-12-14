@@ -53,11 +53,6 @@ public final class ConfigStore: @unchecked Sendable {
         withStateLock { _lastLoadDiagnostics }
     }
 
-    /// Tương thích API cũ (`AppDelegate` đọc báo cáo này).
-    public var lastLoadReport: ConfigLoadReport {
-        lastLoadDiagnostics.report
-    }
-
     private func withStateLock<T>(_ body: () -> T) -> T {
         stateLock.lock()
         defer { stateLock.unlock() }

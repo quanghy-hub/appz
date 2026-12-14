@@ -36,9 +36,7 @@ final class SettingsWindowController: AppzSettingsWindowController {
             trackpadGestureController: trackpadGestureController,
             onChange: onChange
         )
-        viewModel.inlineErrorHandler = { [weak viewModel] message in
-            viewModel?.presentInlineError(message)
-        }
+        // #30: inline errors go straight through `presentInlineError` (no handler hop).
         self.viewModel = viewModel
         super.init(
             title: "Cài đặt TapMouse",

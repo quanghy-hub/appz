@@ -12,7 +12,7 @@ actor MockSystemStatsMonitor: SystemStatsProviding {
     init(
         cpuUsage: Double = 0.5,
         ramUsage: Double = 0.6,
-        batteryInfo: BatteryInfo = BatteryInfo(level: 0.8, isCharging: true, isPluggedIn: true)
+        batteryInfo: BatteryInfo = BatteryInfo(level: 0.8, isCharging: true)
     ) {
         self.cpuUsage = cpuUsage
         self.ramUsage = ramUsage
@@ -37,10 +37,6 @@ actor MockNetworkTraffic: NetworkTrafficProviding {
     var speed: (upload: Double, download: Double)? = (upload: 1000, download: 2000)
     func getSpeed(for _: String) async -> (upload: Double, download: Double)? {
         speed
-    }
-
-    func reset() async {
-        speed = nil
     }
 }
 
@@ -89,7 +85,7 @@ actor GatedSystemStatsMonitor: SystemStatsProviding {
 
     func getBatteryInfo() async -> BatteryInfo {
         batteryCallCount += 1
-        return BatteryInfo(level: 0.5, isCharging: false, isPluggedIn: false)
+        return BatteryInfo(level: 0.5, isCharging: false)
     }
 
     /// Releases the CPU call at `index` (0 = first, 1 = second and later) and all waiters queued behind it.

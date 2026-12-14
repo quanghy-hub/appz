@@ -92,13 +92,7 @@ enum MenuBarIconGenerator {
             // F2 NOTE: HIGH-usage thresholds intentionally different from BatteryBarRenderer.
             // CPU/RAM: >90% usage → red, >75% → orange (warn on overload).
             // Battery uses low-level thresholds (≤10% red, ≤20% orange) in BatteryBarRenderer.
-            let displayColor: NSColor = if clampedPercentage > 0.9 {
-                NSColor.systemRed
-            } else if clampedPercentage > 0.75 {
-                NSColor.systemOrange
-            } else {
-                fillColor
-            }
+            let displayColor = UsageTint.nsColor(for: clampedPercentage, base: fillColor)
 
             displayColor.setFill()
             let fillPath = NSBezierPath(roundedRect: fillRect, xRadius: cornerRadius, yRadius: cornerRadius)

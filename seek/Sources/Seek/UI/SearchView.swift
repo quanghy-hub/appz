@@ -70,44 +70,12 @@ struct SearchView: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     if viewModel.isFolderMode {
-                        ForEach(Array(viewModel.folderResults.enumerated()), id: \.element.id) { index, folder in
-                            FolderRow(
-                                folder: folder,
-                                isSelected: index == viewModel.selectedIndex,
-                                isCopied: viewModel.copiedFolderID == folder.id,
-                                onCopy: {
-                                    viewModel.selectedIndex = index
-                                    viewModel.copySelectedPath(quoted: viewModel.copiedQuoted)
-                                },
-                                home: home
-                            )
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                viewModel.selectedIndex = index
-                                viewModel.launchSelected()
-                            }
-                            .onHover {
-                                if $0 {
-                                    viewModel.hoverSelect(index)
-                                }
-                            }
+                        ForEach(viewModel.folderResults.indices, id: \.self) { index in
+                            folderRow(at: index)
                         }
                     } else {
-                        ForEach(Array(viewModel.results.enumerated()), id: \.element.id) { index, entry in
-                            SearchRow(
-                                entry: entry,
-                                icon: viewModel.icon(for: entry),
-                                isSelected: index == viewModel.selectedIndex,
-                                isRunning: viewModel.runningIDs.contains(entry.id),
-                                home: home
-                            )
-                            .contentShape(Rectangle())
-                            .onTapGesture { viewModel.launch(entry) }
-                            .onHover {
-                                if $0 {
-                                    viewModel.hoverSelect(index)
-                                }
-                            }
+                        ForEach(viewModel.results.indices, id: \.self) { index in
+                            appRow(at: index)
                         }
                     }
                 }
@@ -133,6 +101,49 @@ struct SearchView: View {
         }
     }
 
+    private func folderRow(at index: Int) -> some View {
+        let folder = viewModel.folderResults[index]
+        return FolderRow(
+            folder: folder,
+            icon: viewModel.icon(forPath: folder.url.path),
+            isSelected: index == viewModel.selectedIndex,
+            isCopied: viewModel.copiedFolderID == folder.id,
+            onCopy: {
+                viewModel.selectedIndex = index
+                viewModel.copySelectedPath(quoted: viewModel.copiedQuoted)
+            },
+            home: home
+        )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            viewModel.selectedIndex = index
+            viewModel.launchSelected()
+        }
+        .onHover {
+            if $0 {
+                viewModel.hoverSelect(index)
+            }
+        }
+    }
+
+    private func appRow(at index: Int) -> some View {
+        let entry = viewModel.results[index]
+        return SearchRow(
+            entry: entry,
+            icon: viewModel.icon(for: entry),
+            isSelected: index == viewModel.selectedIndex,
+            isRunning: viewModel.isRunning(entry),
+            home: home
+        )
+        .contentShape(Rectangle())
+        .onTapGesture { viewModel.launch(entry) }
+        .onHover {
+            if $0 {
+                viewModel.hoverSelect(index)
+            }
+        }
+    }
+
     private var emptyState: some View {
         HStack(spacing: 8) {
             if isScanning {
@@ -148,7 +159,7 @@ struct SearchView: View {
     }
 
     @ViewBuilder private var statusRow: some View {
-        if let statusText {
+        if let statusText = viewModel.statusText {
             HStack(spacing: 6) {
                 if isScanning {
                     ProgressView()
@@ -197,39 +208,13 @@ struct SearchView: View {
         viewModel.isFolderMode ? "Đang quét thư mục…" : "Đang tải ứng dụng…"
     }
 
-    /// The status row keeps scan problems visible even when the result list is empty.
-    private var statusText: String? {
-        if let launchError = viewModel.launchError {
-            return launchError
-        }
-        if isScanning {
-            return hasResults ? scanningText : nil
-        }
-        return scanIssueText
-    }
-
+    // Status text itself lives on the view model (`statusText`), so the panel controller's
+    // height derivation reads the exact same source instead of mirroring this view.
     private var statusColor: Color {
         if viewModel.launchError != nil {
             return .red
         }
         return isScanning ? .secondary : .orange
-    }
-
-    private var scanIssueText: String? {
-        var parts: [String] = []
-        if let status = viewModel.folderScanStatus {
-            parts.append(status)
-        }
-        if !viewModel.folderScanUnreadableRoots.isEmpty {
-            let roots = viewModel.folderScanUnreadableRoots
-                .map { abbreviatedParentPath(of: $0.path, home: home) }
-                .joined(separator: ", ")
-            parts.append("Không đọc được: \(roots)")
-        }
-        if viewModel.isFolderScanTruncated {
-            parts.append("Kết quả quét bị giới hạn — thu hẹp thư mục gốc để thấy đủ.")
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 
@@ -282,12 +267,13 @@ private struct SearchRow: View {
 
     private var parentPath: String {
         let path = entry.url.deletingLastPathComponent().path
-        return abbreviatedParentPath(of: path, home: home)
+        return AbbreviatedPath.abbreviatedPath(path, home: home)
     }
 }
 
 private struct FolderRow: View {
     let folder: FolderEntry
+    let icon: NSImage
     let isSelected: Bool
     let isCopied: Bool
     let onCopy: () -> Void
@@ -343,7 +329,7 @@ private struct FolderRow: View {
                 .buttonStyle(.plain)
                 .help(isCopied ? "Đã chép đường dẫn" : "Chép đường dẫn")
                 .accessibilityLabel(isCopied ? "Đã chép đường dẫn" : "Chép đường dẫn")
-                .accessibilityHint("Sao chép đường dẫn của thư mục")
+                .accessibilityHint("Sao chép đường dẫn của tệp/thư mục")
                 .foregroundStyle(isSelected ? RowAppearance.selectedForeground : Color.secondary)
             }
         }
@@ -354,11 +340,7 @@ private struct FolderRow: View {
         )
     }
 
-    private var icon: NSImage {
-        AppzFileIconCache.shared.icon(forPath: folder.url.path)
-    }
-
     private var displayPath: String {
-        abbreviatedParentPath(of: folder.url.path, home: home)
+        AbbreviatedPath.abbreviatedPath(folder.url.path, home: home)
     }
 }

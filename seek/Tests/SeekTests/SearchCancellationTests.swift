@@ -67,7 +67,7 @@ struct SearchCancellationTests {
 
         vm.refreshIndex(force: true)
         let loaded = await TestHelpers.eventually(timeout: 2.0) {
-            await MainActor.run { !vm.entries.isEmpty }
+            await MainActor.run { !vm.catalog.entries.isEmpty }
         }
         #expect(loaded)
 
@@ -102,7 +102,7 @@ struct SearchCancellationTests {
 
         vm.refreshIndex(force: true)
         let loaded = await TestHelpers.eventually(timeout: 2.0) {
-            await MainActor.run { !vm.entries.isEmpty }
+            await MainActor.run { !vm.catalog.entries.isEmpty }
         }
         #expect(loaded)
 
@@ -146,7 +146,7 @@ struct SearchCancellationTests {
 
         #expect(vm.refreshIndex(force: false))
         let firstScan = await TestHelpers.eventually(timeout: 2.0) {
-            await MainActor.run { !vm.entries.isEmpty }
+            await MainActor.run { !vm.catalog.entries.isEmpty }
         }
         #expect(firstScan)
         #expect(vm.refreshIndex(force: false) == false, "inside the cooldown nothing restarts")

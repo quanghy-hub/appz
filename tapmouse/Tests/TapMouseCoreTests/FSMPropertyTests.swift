@@ -205,7 +205,7 @@ private struct SequenceRun {
         if let failure = app.apply(&ledger, phase: .up, button: button, fsmPasses: passes) {
             fail(failure)
         }
-        check(!ledger.appHoldsDown(button), "no stuck: UP xong vẫn còn giữ \(button)")
+        check(!ledger.buttonsHoldingDown.contains(button), "no stuck: UP xong vẫn còn giữ \(button)")
         guard button == env.primary else { return }
         checkPressEnd()
         claims.reset()

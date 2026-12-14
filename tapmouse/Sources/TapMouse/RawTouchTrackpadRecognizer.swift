@@ -42,6 +42,12 @@ final class RawTouchTrackpadRecognizer {
         set { sharedStateLock.lock(); defer { sharedStateLock.unlock() }; _activePeakFingerCount = newValue }
     }
 
+    /// #36: both counts under a single lock acquisition.
+    nonisolated static func fingerCounts() -> (active: Int, peak: Int) {
+        sharedStateLock.lock(); defer { sharedStateLock.unlock() }
+        return (_activeFingerCount, _activePeakFingerCount)
+    }
+
     private static let frameworkPath = TapMouseConstants.rawTouchFrameworkPath
     let onGesture: @MainActor (TrackpadGestureID) -> Void
     let hasDoubleTapMapping: (@MainActor (TrackpadFingerCount) -> Bool)?
@@ -77,37 +83,7 @@ final class RawTouchTrackpadRecognizer {
     var lastDirectSwipeDate: Date?
     private(set) var currentFingerCount = 0
     var state: State = .stopped
-    var tapTimeout: TimeInterval {
-        tuning.tapTimeout
-    }
-
-    var holdDuration: TimeInterval {
-        tuning.holdDuration
-    }
-
-    var doubleTapWindow: TimeInterval {
-        tuning.doubleTapWindow
-    }
-
-    var touchEndDebounceMS: Int {
-        tuning.touchEndDebounceMilliseconds
-    }
-
-    var tapMovementThreshold: CGFloat {
-        CGFloat(tuning.tapMovementThreshold)
-    }
-
-    var rawSwipeDistanceThreshold: CGFloat {
-        CGFloat(tuning.rawSwipeDistanceThreshold)
-    }
-
-    var perFingerSwipeDistanceThreshold: CGFloat {
-        CGFloat(tuning.perFingerSwipeDistanceThreshold)
-    }
-
-    var rawSwipeAxisDominanceRatio: CGFloat {
-        CGFloat(tuning.rawSwipeAxisDominanceRatio)
-    }
+    // #31: mirror props deleted — call sites use `tuning.*` directly.
 
     init(
         onGesture: @escaping @MainActor (TrackpadGestureID) -> Void,
@@ -223,6 +199,24 @@ final class RawTouchTrackpadRecognizer {
         tapMouseLog("Private raw touch stopped")
     }
 
+    /// Sleep reset: cancel every scheduled tap/long-press/end task and clear gesture +
+    /// static finger-count state so nothing pending fires on wake. The device handle
+    /// and .running state intentionally survive (no stop()/dlclose on sleep).
+    func resetForSleep() {
+        for task in pendingTapTasks.values {
+            task.cancel()
+        }
+        pendingTapTasks.removeAll()
+        lastTapDates.removeAll()
+        pendingEndTask?.cancel()
+        pendingEndTask = nil
+        pendingLongPressTask?.cancel()
+        pendingLongPressTask = nil
+        longPressFingerCount = nil
+        currentFingerCount = 0
+        resetGesture()
+    }
+
     func handle(_ frame: RawTouchFrame) {
         pendingEndTask?.cancel()
         pendingEndTask = nil
@@ -257,11 +251,11 @@ final class RawTouchTrackpadRecognizer {
             return
         }
         // Ghi thời điểm ngón tay rời trackpad trước khi ngủ debounce.
-        // fireTapIfNeeded() sẽ dùng giá trị này, không bị inflate bởi touchEndDebounceMS.
+        // fireTapIfNeeded() sẽ dùng giá trị này, không bị inflate bởi tuning.touchEndDebounceMilliseconds.
         touchEndDate = Date()
         pendingEndTask?.cancel()
         let sequenceID = gestureSequenceID
-        let debounceSeconds = Double(touchEndDebounceMS) / 1000.0
+        let debounceSeconds = Double(tuning.touchEndDebounceMilliseconds) / 1000.0
         pendingEndTask = scheduler.schedule(after: debounceSeconds) { [weak self] in
             guard let self,
                   self.currentFingerCount == 0,

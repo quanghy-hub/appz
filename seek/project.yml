@@ -9,7 +9,6 @@ targets:
       - AppzApp
     type: application
     platform: macOS
-    deploymentTarget: "14.4"
     sources:
       - path: Sources/Seek
         name: Seek
@@ -25,11 +24,6 @@ targets:
         buildPhase: resources
     info:
       path: Sources/Seek/Info.plist
-      properties:
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        LSUIElement: true
-        CFBundleDisplayName: Seek
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.best.seek
@@ -117,7 +111,6 @@ targets:
   SeekCore:
     type: library.static
     platform: macOS
-    deploymentTarget: "14.4"
     sources:
       - path: Sources/SeekCore
         name: SeekCore
@@ -128,7 +121,6 @@ targets:
   SeekTests:
     type: bundle.unit-test
     platform: macOS
-    deploymentTarget: "14.4"
     # Unhosted: the app sources are compiled into the bundle, so tests never launch (or touch the data of) the real app.
     sources:
       - path: Tests/SeekTests

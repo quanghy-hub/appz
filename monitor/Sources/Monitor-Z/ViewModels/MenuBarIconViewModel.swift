@@ -9,7 +9,6 @@ final class MenuBarIconViewModel: ObservableObject {
     @Published var currentIcon: NSImage = .init()
 
     private var lastIconSignature = ""
-    private var pendingRefreshTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
     /// Debounce interval for icon refresh coalescing (prevents thrashing on rapid updates)
     private let debounceNanoseconds: UInt64
@@ -70,44 +69,36 @@ final class MenuBarIconViewModel: ObservableObject {
         self.systemVM = systemVM
         self.settingsVM = settingsVM
 
-        // System VM uses @Published publishers (sink ensures after didSet)
-        systemVM.$menuText.sink { [weak self] _ in self?.queueRefreshIcon() }.store(in: &cancellables)
-        systemVM.$cpuUsage.sink { [weak self] _ in self?.queueRefreshIcon() }.store(in: &cancellables)
-        systemVM.$ramUsage.sink { [weak self] _ in self?.queueRefreshIcon() }.store(in: &cancellables)
-        systemVM.$batteryLevel.sink { [weak self] _ in self?.queueRefreshIcon() }.store(in: &cancellables)
-        systemVM.$batteryIsCharging.sink { [weak self] _ in self?.queueRefreshIcon() }.store(in: &cancellables)
-        systemVM.$batteryHasBattery.sink { [weak self] _ in self?.queueRefreshIcon() }.store(in: &cancellables)
-
-        // Settings VM uses @AppStorage (triggers objectWillChange); debounce ensures
-        // values are read after AppStorage has committed (80ms window covers runloop)
-        settingsVM.objectWillChange
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.queueRefreshIcon() }
-            .store(in: &cancellables)
+        // One merged pipeline: every system/settings change debounces (on the main queue, so no
+        // separate receive(on:) hop) into a single refreshIcon() that re-reads committed values and
+        // signature-deduplicates. Settings uses @AppStorage (objectWillChange); the debounce window
+        // ensures values are read after AppStorage has committed.
+        Publishers.MergeMany([
+            systemVM.$menuText.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            systemVM.$cpuUsage.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            systemVM.$ramUsage.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            systemVM.$batteryLevel.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            systemVM.$batteryIsCharging.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            systemVM.$batteryHasBattery.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            settingsVM.objectWillChange.map { _ in () }.eraseToAnyPublisher()
+        ])
+        .debounce(for: .nanoseconds(Int(debounceNanoseconds)), scheduler: DispatchQueue.main)
+        .sink { [weak self] _ in self?.refreshIcon() }
+        .store(in: &cancellables)
 
         // Initial render
         refreshIcon(force: true)
-    }
-
-    func queueRefreshIcon() {
-        pendingRefreshTask?.cancel()
-        pendingRefreshTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                try await Task.sleep(nanoseconds: debounceNanoseconds)
-            } catch {
-                return
-            }
-            guard !Task.isCancelled else { return }
-            refreshIcon()
-        }
     }
 
     private func refreshIcon(force: Bool = false) {
         // Battery bar is only shown when hardware has a battery AND the user has enabled it
         let effectiveShowBattery = settingsVM.showBatteryBar && systemVM.batteryHasBattery
 
+        // Effective appearance is part of the signature: the generator bakes dark/light colors
+        // into a non-template image, so a light/dark flip must re-render even at identical values.
+        let appearanceName = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])?.rawValue ?? "unknown"
         let signature = [
+            appearanceName,
             systemVM.menuText,
             String(Int(systemVM.cpuUsage * 100)),
             String(Int(systemVM.ramUsage * 100)),
@@ -154,21 +145,5 @@ final class MenuBarIconViewModel: ObservableObject {
                 return String(line.dropLast())
             }
             .joined(separator: "\n")
-    }
-
-    func cleanup() {
-        pendingRefreshTask?.cancel()
-        pendingRefreshTask = nil
-        cancellables.removeAll()
-    }
-
-    deinit {
-        // Best-effort cancellation; MainActor-isolated Task requires main thread
-        let task = pendingRefreshTask
-        if Thread.isMainThread {
-            task?.cancel()
-        } else {
-            DispatchQueue.main.async { task?.cancel() }
-        }
     }
 }

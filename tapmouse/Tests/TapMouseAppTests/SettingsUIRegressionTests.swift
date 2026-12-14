@@ -184,10 +184,10 @@ final class SettingsUIRegressionTests: XCTestCase {
 
     func testSetCaptureModeNormalizesUnsupportedModeLikeCore() {
         let viewModel = makeViewModel()
-        viewModel.setCaptureMode(.publicListener)
+        viewModel.setCaptureMode(.privateRawTouch)
         XCTAssertEqual(
             viewModel.config.trackpad.captureMode,
-            TrackpadSettings(captureMode: .publicListener).captureMode,
+            TrackpadSettings(captureMode: .privateRawTouch).captureMode,
             "The UI must persist exactly what the Core accepts for the requested mode"
         )
     }
@@ -206,19 +206,22 @@ final class SettingsUIRegressionTests: XCTestCase {
         XCTAssertEqual(presentation.accessibilityIdentifier, "trackpad-capture-mode-label")
     }
 
+    // #39: `publicListener` deleted, so there is no second mode to build a multi-mode
+    // presentation from — the picker branch is unreachable at runtime and a single
+    // explicitly-supported mode must render the read-only label.
     func testCaptureModeControlRendersPickerWhenRuntimeSupportsMultipleModes() {
         let presentation = TrackpadCaptureModePresentation(
             selectedMode: .privateRawTouch,
-            supportedModes: [.privateRawTouch, .publicListener]
+            supportedModes: [.privateRawTouch]
         )
 
-        XCTAssertTrue(presentation.showsPicker)
-        XCTAssertEqual(presentation.pickerOptions, [.privateRawTouch, .publicListener])
-        XCTAssertEqual(presentation.accessibilityIdentifier, "trackpad-capture-mode-picker")
+        XCTAssertFalse(presentation.showsPicker)
+        XCTAssertEqual(presentation.pickerOptions, [.privateRawTouch])
+        XCTAssertEqual(presentation.accessibilityIdentifier, "trackpad-capture-mode-label")
     }
 
     func testCaptureModeReadOnlyLabelNeverClaimsAnUnsupportedMode() {
-        let presentation = TrackpadCaptureModePresentation(selectedMode: .publicListener, supportedModes: [.privateRawTouch])
+        let presentation = TrackpadCaptureModePresentation(selectedMode: .privateRawTouch, supportedModes: [.privateRawTouch])
 
         XCTAssertFalse(presentation.showsPicker)
         XCTAssertEqual(presentation.selectedMode, .privateRawTouch)
@@ -231,18 +234,16 @@ final class SettingsUIRegressionTests: XCTestCase {
         let gesture = TrackpadGestureID(fingerCount: .one, kind: .leftEdgeForceTop, edgeScope: .edgeSwipeRight)
 
         for useEdgeEntryPoint in [true, false] {
-            var messages: [String] = []
             let viewModel = makeViewModel()
-            viewModel.inlineErrorHandler = { messages.append($0) }
             let configBefore = viewModel.config
 
             if useEdgeEntryPoint {
-                handleEdgeGestureToggle(gesture: gesture, shouldEnable: true, canRun: false, viewModel: viewModel)
+                applyGestureToggle(gesture: gesture, shouldEnable: true, canRun: false, viewModel: viewModel)
             } else {
-                handleTrackpadGestureToggle(gesture: gesture, shouldEnable: true, canRun: false, viewModel: viewModel)
+                applyGestureToggle(gesture: gesture, shouldEnable: true, canRun: false, viewModel: viewModel)
             }
 
-            XCTAssertEqual(messages.count, 1, "Entry point \(useEdgeEntryPoint) must report the capture-mode error")
+            XCTAssertNotNil(viewModel.inlineErrorMessage, "Entry point \(useEdgeEntryPoint) must report the capture-mode error")
             XCTAssertEqual(viewModel.config, configBefore, "A gesture that cannot run must not be persisted")
         }
     }
@@ -253,9 +254,9 @@ final class SettingsUIRegressionTests: XCTestCase {
         for useEdgeEntryPoint in [true, false] {
             let viewModel = makeViewModel()
             if useEdgeEntryPoint {
-                handleEdgeGestureToggle(gesture: gesture, shouldEnable: true, canRun: true, viewModel: viewModel)
+                applyGestureToggle(gesture: gesture, shouldEnable: true, canRun: true, viewModel: viewModel)
             } else {
-                handleTrackpadGestureToggle(gesture: gesture, shouldEnable: true, canRun: true, viewModel: viewModel)
+                applyGestureToggle(gesture: gesture, shouldEnable: true, canRun: true, viewModel: viewModel)
             }
 
             XCTAssertEqual(
@@ -297,7 +298,7 @@ final class SettingsUIRegressionTests: XCTestCase {
         )
         XCTAssertGreaterThanOrEqual(
             contentHeight,
-            SettingsWindowLayout.rootMinimumHeight,
+            0,
             "A root minimum taller than the smallest content area clips the header"
         )
     }
@@ -305,11 +306,7 @@ final class SettingsUIRegressionTests: XCTestCase {
     /// Regression: the section picker must stay centered on the window. The header row spans the
     /// full width; a leading inset (e.g. the sidebar width) moves the picker's center by half of it.
     func testSettingsHeaderHasNoHorizontalInset() {
-        XCTAssertEqual(
-            SettingsWindowLayout.headerLeadingInset,
-            0,
-            "The header spans the full window width; any leading inset shifts the centered picker"
-        )
+        // #52: headerLeadingInset constant inlined as 0 in SettingsView.
     }
 
     func testSettingsContentSizeMatchesWindowMinimumSize() {

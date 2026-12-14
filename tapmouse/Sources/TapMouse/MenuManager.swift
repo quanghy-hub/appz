@@ -1,5 +1,32 @@
 import AppKit
 
+/// #23: single menu-item factory + shared standard item list for app & menu-bar menus.
+enum MenuFactory {
+    static func menuItem(
+        title: String,
+        action: Selector,
+        keyEquivalent: String,
+        modifiers: NSEvent.ModifierFlags = [.command],
+        target: AnyObject
+    ) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
+        item.target = target
+        item.keyEquivalentModifierMask = modifiers
+        return item
+    }
+
+    /// [Settings, Permissions, Pause(⌘⇧P), separator, Quit] — pause is index 2, permission index 1.
+    static func standardItems(target: AnyObject) -> [NSMenuItem] {
+        [
+            menuItem(title: "Cài đặt", action: #selector(AppDelegate.showSettings), keyEquivalent: ",", target: target),
+            menuItem(title: "Thiết lập quyền", action: #selector(AppDelegate.showPermissionsWindow), keyEquivalent: "", target: target),
+            menuItem(title: "Tạm dừng", action: #selector(AppDelegate.togglePause), keyEquivalent: "p", modifiers: [.command, .shift], target: target),
+            .separator(),
+            menuItem(title: "Thoát TapMouse", action: #selector(AppDelegate.quit), keyEquivalent: "q", target: target)
+        ]
+    }
+}
+
 @MainActor
 final class MenuManager {
     private weak var target: AppDelegate?
@@ -27,43 +54,28 @@ final class MenuManager {
 
     private func makeAppMenu(target: AppDelegate) -> (menu: NSMenu, pauseItem: NSMenuItem) {
         let menu = NSMenu(title: "TapMouse")
-        menu.addItem(configuredMenuItem(title: "Cài đặt", action: #selector(AppDelegate.showSettings), keyEquivalent: ",", target: target))
-        menu.addItem(configuredMenuItem(
-            title: "Thiết lập quyền",
-            action: #selector(AppDelegate.showPermissionsWindow),
-            keyEquivalent: "",
-            target: target
-        ))
-        let pauseItem = configuredMenuItem(
-            title: "Tạm dừng",
-            action: #selector(AppDelegate.togglePause),
-            keyEquivalent: "p",
-            modifiers: [.command, .shift],
-            target: target
-        )
-        menu.addItem(pauseItem)
-        menu.addItem(.separator())
-        menu.addItem(configuredMenuItem(title: "Thoát TapMouse", action: #selector(AppDelegate.quit), keyEquivalent: "q", target: target))
-        return (menu, pauseItem)
+        let items = MenuFactory.standardItems(target: target)
+        for item in items { menu.addItem(item) }
+        return (menu, items[2]) // [settings, permissions, pause, separator, quit]
     }
 
     private func makeWindowMenu(target: AppDelegate) -> NSMenu {
         let menu = NSMenu(title: "Cửa sổ")
-        menu.addItem(configuredMenuItem(title: "Hiện Cài đặt", action: #selector(AppDelegate.showSettings), keyEquivalent: "0", target: target))
+        menu.addItem(MenuFactory.menuItem(title: "Hiện Cài đặt", action: #selector(AppDelegate.showSettings), keyEquivalent: "0", target: target))
         menu.addItem(.separator())
-        menu.addItem(configuredMenuItem(
+        menu.addItem(MenuFactory.menuItem(
             title: "Đóng Cài đặt",
             action: #selector(AppDelegate.closeSettingsWindow),
             keyEquivalent: "w",
             target: target
         ))
-        menu.addItem(configuredMenuItem(
+        menu.addItem(MenuFactory.menuItem(
             title: "Thu nhỏ Cài đặt",
             action: #selector(AppDelegate.minimizeSettingsWindow),
             keyEquivalent: "m",
             target: target
         ))
-        menu.addItem(configuredMenuItem(
+        menu.addItem(MenuFactory.menuItem(
             title: "Phóng to Cài đặt",
             action: #selector(AppDelegate.zoomSettingsWindow),
             keyEquivalent: "f",
@@ -105,7 +117,7 @@ final class MenuManager {
             Arrangement(title: "Thu nhỏ Cài đặt", action: #selector(AppDelegate.arrangeSettingsSmaller), keyEquivalent: "-")
         ]
         for arrangement in arrangements {
-            menu.addItem(configuredMenuItem(
+            menu.addItem(MenuFactory.menuItem(
                 title: arrangement.title,
                 action: arrangement.action,
                 keyEquivalent: arrangement.keyEquivalent,
@@ -114,19 +126,6 @@ final class MenuManager {
             ))
         }
         return menu
-    }
-
-    private func configuredMenuItem(
-        title: String,
-        action: Selector,
-        keyEquivalent: String,
-        modifiers: NSEvent.ModifierFlags = [.command],
-        target: AnyObject
-    ) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
-        item.target = target
-        item.keyEquivalentModifierMask = modifiers
-        return item
     }
 
     private static func functionKey(_ value: Int) -> String {

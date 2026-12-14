@@ -11,7 +11,8 @@ enum PanelGeometry {
     static let rowHeight: CGFloat = 44
     /// Shared 28pt action-row height (`AppzPanelMetrics.actionSlotHeight`).
     static let footerHeight: CGFloat = AppzPanelMetrics.actionSlotHeight
-    static let rowListPadding: CGFloat = 12 // bottom padding inside the list
+    /// Total vertical padding inside the list: the list's own `listPadding` top + bottom.
+    static let rowListPadding: CGFloat = listPadding * 2
     static let dividerHeight: CGFloat = 1
     static let maxVisibleRows: Int = 10
     /// Shared 28pt action-row height (`AppzPanelMetrics.actionSlotHeight`).
@@ -25,6 +26,10 @@ enum PanelGeometry {
     static let copyButtonReserve: CGFloat = 64
     /// Widest the panel gets: the shared detail-column width (`AppzSettingsMetrics.detailMaxWidth` = 680).
     static let maxPanelWidth: CGFloat = AppzSettingsMetrics.detailMaxWidth
+    /// Fraction of the screen height trimmed from the top anchor when placing the panel.
+    static let topAnchorFraction: CGFloat = 0.22
+    /// Horizontal margin kept between the panel and the screen edges.
+    static let screenHorizontalMargin: CGFloat = 40
 
     /// Height of the floating panel for a given result count.
     /// - 0 results → header only
@@ -43,10 +48,10 @@ enum PanelGeometry {
         panelHeight(resultCount: min(resultCount, maxVisibleRows))
     }
 
-    /// Height used by the live panel: the empty state occupies one row and the status row is
-    /// always reserved, so a scan error or launch failure never resizes the panel mid-interaction.
-    static func bodyPanelHeight(resultCount: Int) -> CGFloat {
-        clampedPanelHeight(resultCount: max(resultCount, 1)) + statusRowHeight
+    /// Height used by the live panel: the empty state occupies one row, and the
+    /// status row only takes space when a status message is actually shown.
+    static func bodyPanelHeight(resultCount: Int, hasStatus: Bool) -> CGFloat {
+        clampedPanelHeight(resultCount: max(resultCount, 1)) + (hasStatus ? statusRowHeight : 0)
     }
 
     /// Y origin of the panel frame given the top anchor and the computed height,

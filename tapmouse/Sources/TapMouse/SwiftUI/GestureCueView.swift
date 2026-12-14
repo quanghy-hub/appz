@@ -134,52 +134,19 @@ private struct GestureEdgeZoneHint: View {
                 RoundedRectangle(cornerRadius: 2)
                     .strokeBorder(Color.secondary.opacity(0.45), lineWidth: 0.7)
             )
-            .overlay(alignment: zone?.alignment ?? .center) {
-                if let zone {
-                    Rectangle()
-                        .fill(Color.accentColor.opacity(0.8))
-                        .frame(width: zone.width * hintSize.width, height: zone.height * hintSize.height)
+            .overlay {
+                // #27: zone rect from the single Core catalog.
+                if let rect = kind.miniTrackpadRect {
+                    GeometryReader { proxy in
+                        Rectangle()
+                            .fill(Color.accentColor.opacity(0.8))
+                            .frame(width: CGFloat(rect.w) * proxy.size.width, height: CGFloat(rect.h) * proxy.size.height)
+                            .position(x: (CGFloat(rect.x) + CGFloat(rect.w) / 2) * proxy.size.width,
+                                      y: (CGFloat(rect.y) + CGFloat(rect.h) / 2) * proxy.size.height)
+                    }
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 2))
             .frame(width: hintSize.width, height: hintSize.height)
-    }
-
-    private var zone: GestureEdgeZone? {
-        Self.zones[kind]
-    }
-
-    /// Alignment + fractional size (of the miniature trackpad) of the highlighted zone.
-    private static let zones: [TrackpadGestureKind: GestureEdgeZone] = [
-        .leftEdgeForceTop: GestureEdgeZone(.topLeading, 0.35, 0.5),
-        .leftEdgeForceMiddle: GestureEdgeZone(.leading, 0.35, 0.5),
-        .leftEdgeForceBottom: GestureEdgeZone(.bottomLeading, 0.35, 0.5),
-        .rightEdgeForceTop: GestureEdgeZone(.topTrailing, 0.35, 0.5),
-        .rightEdgeForceMiddle: GestureEdgeZone(.trailing, 0.35, 0.5),
-        .rightEdgeForceBottom: GestureEdgeZone(.bottomTrailing, 0.35, 0.5),
-        .topEdgeForceLeft: GestureEdgeZone(.topLeading, 0.33, 0.35),
-        .topEdgeForceCenterLeft: GestureEdgeZone(.top, 0.34, 0.35),
-        .topEdgeForceCenterRight: GestureEdgeZone(.top, 0.34, 0.35),
-        .topEdgeForceRight: GestureEdgeZone(.topTrailing, 0.33, 0.35),
-        .bottomEdgeForceLeft: GestureEdgeZone(.bottomLeading, 0.33, 0.35),
-        .bottomEdgeForceCenterLeft: GestureEdgeZone(.bottom, 0.34, 0.35),
-        .bottomEdgeForceCenterRight: GestureEdgeZone(.bottom, 0.34, 0.35),
-        .bottomEdgeForceRight: GestureEdgeZone(.bottomTrailing, 0.33, 0.35),
-        .edgeSwipeLeft: GestureEdgeZone(.leading, 0.35, 1),
-        .edgeSwipeRight: GestureEdgeZone(.trailing, 0.35, 1),
-        .edgeSwipeUp: GestureEdgeZone(.top, 1, 0.35),
-        .edgeSwipeDown: GestureEdgeZone(.bottom, 1, 0.35)
-    ]
-}
-
-private struct GestureEdgeZone {
-    let alignment: Alignment
-    let width: CGFloat
-    let height: CGFloat
-
-    init(_ alignment: Alignment, _ width: CGFloat, _ height: CGFloat) {
-        self.alignment = alignment
-        self.width = width
-        self.height = height
     }
 }

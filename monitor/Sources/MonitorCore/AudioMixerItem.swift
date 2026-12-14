@@ -11,8 +11,6 @@ public struct AudioMixerItem: Identifiable, Hashable, Sendable {
     public let processID: pid_t?
     public let bundleIdentifier: String?
     public let title: String
-    public let subtitle: String
-    public let isAudible: Bool
     public let canSetVolume: Bool
     public var volume: Double
     public let maxVolume: Double
@@ -24,8 +22,6 @@ public struct AudioMixerItem: Identifiable, Hashable, Sendable {
         processID: pid_t?,
         bundleIdentifier: String?,
         title: String,
-        subtitle: String,
-        isAudible: Bool,
         canSetVolume: Bool,
         volume: Double,
         maxVolume: Double,
@@ -36,8 +32,6 @@ public struct AudioMixerItem: Identifiable, Hashable, Sendable {
         self.processID = processID
         self.bundleIdentifier = bundleIdentifier
         self.title = title
-        self.subtitle = subtitle
-        self.isAudible = isAudible
         self.canSetVolume = canSetVolume
         self.volume = volume
         self.maxVolume = maxVolume
@@ -46,22 +40,26 @@ public struct AudioMixerItem: Identifiable, Hashable, Sendable {
 
     /// Whether volume is at default (100% passthrough); threshold avoids floating-point noise
     public var isDefaultVolume: Bool {
-        abs(volume - 1) < 0.005
+        VolumeMath.isPassthrough(volume)
     }
 
     /// Map from bundle identifier to browser display name used in displayTitle.
-    private static let browserDisplayNames: [String: String] = [
-        "com.apple.Safari": "Safari",
-        "com.google.Chrome": "Chrome",
-        "com.google.Chrome.canary": "Chrome Canary",
-        "com.microsoft.edgemac": "Edge",
-        "com.brave.Browser": "Brave",
-        "company.thebrowser.Browser": "Arc",
-        "com.vivaldi.Vivaldi": "Vivaldi",
-        "com.operasoftware.Opera": "Opera",
-        "net.imput.helium": "Helium",
-        "org.chromium.Chromium": "Chromium"
-    ]
+    private static let browserDisplayNames: [String: String] = {
+        var names: [String: String] = [
+            "com.google.Chrome.canary": "Chrome Canary",
+            "com.microsoft.edgemac": "Edge",
+            "com.brave.Browser": "Brave",
+            "company.thebrowser.Browser": "Arc",
+            "com.vivaldi.Vivaldi": "Vivaldi",
+            "com.operasoftware.Opera": "Opera",
+            "net.imput.helium": "Helium",
+            "org.chromium.Chromium": "Chromium"
+        ]
+        for target in BrowserTarget.allCases {
+            names[target.bundleIdentifier] = target.displayName
+        }
+        return names
+    }()
 
     /// Display title optimized for menu presentation
     public var displayTitle: String {
@@ -69,17 +67,6 @@ public struct AudioMixerItem: Identifiable, Hashable, Sendable {
             return Self.browserDisplayNames[bundleIdentifier] ?? "Trình duyệt"
         }
         return title
-    }
-
-    /// Returns a copy of this item with only the volume replaced.
-    public func withVolume(_ newVolume: Double) -> AudioMixerItem {
-        AudioMixerItem(
-            id: id, kind: kind, processID: processID,
-            bundleIdentifier: bundleIdentifier, title: title,
-            subtitle: subtitle, isAudible: isAudible,
-            canSetVolume: canSetVolume, volume: newVolume,
-            maxVolume: maxVolume, audioObjectIDs: audioObjectIDs
-        )
     }
 }
 
@@ -90,6 +77,8 @@ public struct BrowserAudioTab: Identifiable, Hashable, Sendable {
     public let tabIndex: Int
     public let processID: pid_t?
     public let title: String
+    /// Page URL from the scan (7th column); empty when the scan could not provide one.
+    /// Kept so a volume write can verify it is still addressing the tab it scanned.
     public let url: String
     public let mediaElementCount: Int
     public let audibleMediaElementCount: Int
@@ -103,14 +92,7 @@ public struct BrowserAudioTab: Identifiable, Hashable, Sendable {
     }
 
     public var browserBundleIdentifier: String? {
-        switch browserName {
-        case "Safari":
-            "com.apple.Safari"
-        case "Google Chrome":
-            "com.google.Chrome"
-        default:
-            nil
-        }
+        BrowserTarget(browserName: browserName)?.bundleIdentifier
     }
 
     public init?(line: String, browserName: String) {
@@ -126,9 +108,75 @@ public struct BrowserAudioTab: Identifiable, Hashable, Sendable {
         self.tabIndex = tabIndex
         processID = Int32(fields[2])
         title = fields[3].isEmpty ? "Thẻ không tên" : fields[3]
+        url = fields.count > 6 ? fields[6] : ""
         mediaElementCount = mediaCount
         audibleMediaElementCount = audibleCount
-        url = fields[6]
         id = "\(browserName):window:\(windowIndex):tab:\(tabIndex)"
+    }
+}
+
+/// Browsers whose tabs Monitor-Z can control. Single source of truth for bundle IDs,
+/// AppleScript application names, and display names (previously duplicated in the
+/// permission checker, browser controller/scripts, and this model).
+public enum BrowserTarget: CaseIterable, Sendable {
+    case safari
+    case chrome
+
+    public var bundleIdentifier: String {
+        switch self {
+        case .safari: "com.apple.Safari"
+        case .chrome: "com.google.Chrome"
+        }
+    }
+
+    /// Name carried by `BrowserAudioTab.browserName` and matched in volume scripts.
+    public var browserName: String {
+        switch self {
+        case .safari: "Safari"
+        case .chrome: "Google Chrome"
+        }
+    }
+
+    /// AppleScript `tell application "..."` name.
+    public var applicationName: String {
+        browserName
+    }
+
+    /// Short display name for mixer rows.
+    public var displayName: String {
+        switch self {
+        case .safari: "Safari"
+        case .chrome: "Chrome"
+        }
+    }
+
+    public init?(browserName: String) {
+        switch browserName {
+        case BrowserTarget.safari.browserName: self = .safari
+        case BrowserTarget.chrome.browserName: self = .chrome
+        default: return nil
+        }
+    }
+
+    public init?(bundleIdentifier: String) {
+        switch bundleIdentifier {
+        case BrowserTarget.safari.bundleIdentifier: self = .safari
+        case BrowserTarget.chrome.bundleIdentifier: self = .chrome
+        default: return nil
+        }
+    }
+}
+
+/// Shared volume clamp/passthrough math (engine, preference store, and mixer model).
+public enum VolumeMath {
+    /// Non-finite values fall back to neutral 1.0; otherwise clamped to `0...maxVolume`.
+    public static func clamp(_ volume: Double, maxVolume: Double) -> Double {
+        guard volume.isFinite else { return 1 }
+        return min(max(volume, 0), maxVolume)
+    }
+
+    /// Volume within 0.5% of 1.0 is passthrough (no processing needed).
+    public static func isPassthrough(_ volume: Double) -> Bool {
+        abs(volume - 1) < 0.005
     }
 }

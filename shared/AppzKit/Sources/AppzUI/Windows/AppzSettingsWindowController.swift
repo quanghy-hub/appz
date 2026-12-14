@@ -75,10 +75,13 @@ open class AppzSettingsWindowController: NSWindowController, NSWindowDelegate {
         let fitting = hostingView.fittingSize
         guard fitting.height > 0, fitting.width > 0 else { return }
         let currentContent = window.contentRect(forFrameRect: window.frame).size
+        let deltaWidth = fitting.width - currentContent.width
         let deltaHeight = fitting.height - currentContent.height
-        guard abs(deltaHeight) > 0.5 else { return }
+        guard abs(deltaWidth) > 0.5 || abs(deltaHeight) > 0.5 else { return }
         var frame = window.frame
+        // Giữ mép trên (origin.y giảm theo deltaHeight) và mép trái; áp cả deltaWidth lẫn deltaHeight.
         frame.origin.y -= deltaHeight
+        frame.size.width += deltaWidth
         frame.size.height += deltaHeight
         window.setFrame(frame, display: true, animate: animate)
     }

@@ -154,7 +154,7 @@ func checkCatalogActionCanDriveCombo() {
         .executeAction(.catalogAction(actionId: "previous_tab"), blockOriginalInput: true)
     )
     expectEqual(
-        ActionLibrary.definition(id: "previous_tab")?.defaultShortcut?.displayString,
+        ActionLibrary.definition(for: "previous_tab")?.defaultShortcut?.displayString,
         "⌃⇧ Tab"
     )
 }

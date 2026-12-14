@@ -56,14 +56,14 @@ final class GCAC1DoubleClickUpLocationTests: XCTestCase {
         etDrainMainQueue()
 
         // Session phải vào clickPending
-        XCTAssertEqual(ctrl.activeSessions[.right]?.state, .clickPending,
+        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .clickPending,
                        "C1: session phải vào .clickPending sau UP1")
 
         // --- Lần nhấn 2: DOWN < t2 ---
         let down2 = try XCTUnwrap(makeMouseDown(.rightMouseDown, at: pt2))
         ctrl.handleForTesting(type: .rightMouseDown, event: down2)
 
-        XCTAssertEqual(ctrl.activeSessions[.right]?.state, .secondClick,
+        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .secondClick,
                        "C1: session phải vào .secondClick sau DOWN2")
 
         // --- UP2 ở pt2 (double armed, no action → fallback single → replay native) ---
@@ -72,7 +72,7 @@ final class GCAC1DoubleClickUpLocationTests: XCTestCase {
         etDrainMainQueue()
 
         // Session phải đóng
-        XCTAssertNil(ctrl.activeSessions[.right], "C1: session phải đóng sau UP2 fallback")
+        XCTAssertNil(ctrl.sessionCoordinator.activeSessions[.right], "C1: session phải đóng sau UP2 fallback")
 
         // Kiểm tra không có action nào được chạy (no single/double action)
         XCTAssertEqual(runner.ran.count, 0, "C1: không có action nào khi noAction fallback")

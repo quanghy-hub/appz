@@ -27,7 +27,6 @@ enum SettingsWindowLayout {
     /// the minimum window size is shorter than `contentMinimumSize`. Demanding that height as a root
     /// minimum makes `NSHostingView` center and clip the oversized content: the top padding of the
     /// header disappears and the segmented picker loses its top edge.
-    static let rootMinimumHeight: CGFloat = 0
 
     /// Leading inset of the section-picker header row.
     ///
@@ -35,7 +34,6 @@ enum SettingsWindowLayout {
     /// Adding a leading inset to "center" it over the content column shifts it right by half the
     /// inset. If the picker ever needs to be centered on the content column, move the header into
     /// the right column instead of padding it.
-    static let headerLeadingInset: CGFloat = 0
 }
 
 @MainActor
@@ -80,7 +78,7 @@ struct SettingsView: View {
                 Spacer()
             }
             .padding(.vertical, AppzSettingsMetrics.rowSpacing)
-            .padding(.leading, SettingsWindowLayout.headerLeadingInset)
+            .padding(.leading, 0)
             .background(Color(NSColor.windowBackgroundColor))
 
             Divider()
@@ -110,13 +108,12 @@ struct SettingsView: View {
         // shorter than it by the titlebar. Demanding the frame height here made the hosting view
         // clip the top of the header (the segmented picker lost its top padding) at small sizes.
         .frame(
-            minHeight: SettingsWindowLayout.rootMinimumHeight,
+            minHeight: 0,
             idealHeight: SettingsWindowLayout.contentIdealSize.height,
             maxHeight: .infinity
         )
-        .onAppear {
-            permissionManager.startMonitoring(interval: 1.0)
-        }
+        // #38: PermissionCoordinator 1s poll removed; trust-cache poller/observer
+        // (AccessibilityTrustCache) and permission window drive updates instead.
         .onDisappear {
             // The settings window hiding must NOT stop monitoring: accessibility permission state is
             // app-wide and monitored for the whole app lifetime. Only flush a coalesced config write.

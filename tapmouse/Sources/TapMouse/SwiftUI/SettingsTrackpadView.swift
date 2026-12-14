@@ -7,18 +7,6 @@ func resolvedTrackpadGestureToggleEnabled(shouldEnable: Bool, canRun: Bool) -> B
     shouldEnable && canRun
 }
 
-/// Shared toggle handling lives in `SettingsGestureToggle.swift`; this entry point is kept for the
-/// trackpad gesture list (and its tests).
-@MainActor
-func handleTrackpadGestureToggle(
-    gesture: TrackpadGestureID,
-    shouldEnable: Bool,
-    canRun: Bool,
-    viewModel: SettingsViewModel
-) {
-    applyGestureToggle(gesture: gesture, shouldEnable: shouldEnable, canRun: canRun, viewModel: viewModel)
-}
-
 /// Observable snapshot of the trackpad controller's runtime status.
 ///
 /// `TrackpadGestureController` is not observable and the raw-touch recognizer changes state
@@ -41,8 +29,6 @@ struct SettingsTrackpadView: View {
     @ObservedObject var viewModel: SettingsViewModel
     @StateObject private var runtimeStatus = TrackpadRuntimeStatusViewModel()
 
-    private let statusRefreshTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
-
     var body: some View {
         AppzSettingsSplitLayout {
             AppzSettingsSidebarList(items: TrackpadFingerCount.allCases, selection: sidebarSelection) { fingerCount in
@@ -60,7 +46,10 @@ struct SettingsTrackpadView: View {
             detailContent
         }
         .onAppear { refreshRuntimeStatus() }
-        .onReceive(statusRefreshTimer) { _ in refreshRuntimeStatus() }
+        // #42: refresh on controller change instead of a 1s Timer poll.
+        .onReceive(NotificationCenter.default.publisher(for: RuntimeManager.trackpadControllerDidChangeNotification)) { _ in
+            refreshRuntimeStatus()
+        }
     }
 
     private func refreshRuntimeStatus() {
@@ -78,8 +67,6 @@ struct SettingsTrackpadView: View {
             return "Private raw touch: đã dừng"
         case "Private raw touch: running":
             return "Private raw touch: đang chạy"
-        case "Public listener: system swipe events only":
-            return "Bộ lắng nghe công khai: chỉ sự kiện vuốt hệ thống"
         case "Private raw touch unavailable: required private multitouch symbols are missing":
             return "Private raw touch không khả dụng: thiếu ký hiệu multitouch riêng tư cần thiết"
         case "Private raw touch unavailable: no multitouch trackpad devices were found":
@@ -149,7 +136,7 @@ struct SettingsTrackpadView: View {
                         AppzSettingsSectionLabel(title: category.displayName)
 
                         ForEach(categoryDefinitions, id: \.gesture) { definition in
-                            trackpadGestureRow(for: definition)
+                            trackpadGestureRow(viewModel: viewModel, definition: definition)
                         }
                     }
                     .padding(.top, AppzSettingsMetrics.rowSpacing)
@@ -181,47 +168,6 @@ struct SettingsTrackpadView: View {
                 .fill(Color.orange.opacity(0.12))
         )
         .accessibilityElement(children: .combine)
-    }
-
-    private func trackpadGestureRow(for definition: TrackpadGestureDefinition) -> some View {
-        let gesture = definition.gesture
-        let mapping = viewModel.config.trackpad.mapping(for: gesture) ?? TrackpadGestureMapping(gesture: gesture)
-        let canRun = viewModel.gestureCanRunInSelectedMode(gesture)
-
-        return TrackpadGestureRowView(
-            definition: definition,
-            mapping: mapping,
-            canRun: canRun,
-            toggleAction: { shouldEnable in
-                handleTrackpadGestureToggle(
-                    gesture: gesture,
-                    shouldEnable: shouldEnable,
-                    canRun: canRun,
-                    viewModel: viewModel
-                )
-            },
-            recordAction: {
-                viewModel.showActionPicker { action in
-                    guard let action, action.isExecutable else { return }
-                    viewModel.mutateConfig {
-                        $0.trackpad.upsertMapping(
-                            gesture: gesture,
-                            enabled: canRun,
-                            action: action
-                        )
-                    }
-                }
-            },
-            clearAction: {
-                viewModel.mutateConfig { config in
-                    if gesture.nativeDefault == nil {
-                        config.trackpad.clearAction(for: gesture)
-                    } else {
-                        config.trackpad.resetToSystemDefault(for: gesture)
-                    }
-                }
-            }
-        )
     }
 
     private func activeBasicTrackpadGestureCount(for fingerCount: TrackpadFingerCount) -> Int {

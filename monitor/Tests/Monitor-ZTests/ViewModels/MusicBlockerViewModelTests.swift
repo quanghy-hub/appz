@@ -32,7 +32,7 @@ private func makeService(
 }
 
 /// A lightweight hook recorder used by MusicBlockerViewModel tests
-/// to avoid touching PermissionManager.shared / real AX state.
+/// to avoid touching a real PermissionManager / real AX state.
 @MainActor
 private final class AccessibilityHookRecorder {
     private(set) var registeredCallback: (() -> Void)?
@@ -55,12 +55,15 @@ extension DefaultsBackedSuites {
     @MainActor
     struct MusicBlockerViewModelTests {
         // Keys touched by @AppStorage in MusicBlockerViewModel
-        private let enabledKey = "XMusicEnabled"
-        private let replacementKey = "XMusicReplacement"
+        private let enabledKey = "MusicBlockerEnabled"
+        private let replacementKey = "MusicBlockerReplacement"
+        private let legacyEnabledKey = "XMusicEnabled"
+        private let legacyReplacementKey = "XMusicReplacement"
 
         private func cleanupDefaults() {
-            UserDefaults.standard.removeObject(forKey: enabledKey)
-            UserDefaults.standard.removeObject(forKey: replacementKey)
+            for key in [enabledKey, replacementKey, legacyEnabledKey, legacyReplacementKey] {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
         }
 
         // MARK: - I1a(1): event from service updates status and hasError

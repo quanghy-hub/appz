@@ -1,7 +1,7 @@
+import AppzFoundation
 import Foundation
-import os.log
 
-private let fdResultLogger = Logger(subsystem: "seek", category: "FdIndexer")
+private let fdResultLogger = AppLogger.make(category: "FdIndexer")
 
 extension FdIndexer {
     // MARK: - Result assembly
@@ -71,8 +71,7 @@ extension FdIndexer {
             entries: entries,
             truncated: isTruncated,
             unreadableRoots: unreadableRoots,
-            failure: failure,
-            diagnostics: diagnostics
+            failure: failure
         )
     }
 }

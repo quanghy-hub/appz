@@ -17,7 +17,6 @@ final class SettingsViewModel: ObservableObject {
 
     @Published var selectedSection: SettingsSection = .mouse
     @Published var selectedSettingsDetailGroup: SettingsDetailGroup = .mouse
-    @Published var selectedPrimaryButton: MouseButton = .button3
     @Published var selectedFingerCount: TrackpadFingerCount = .two
     @Published var selectedSpecialPosition: TrackpadGestureKind = .leftEdgeForceTop
     /// Last non-blocking error shown as a banner in the settings window.
@@ -41,7 +40,6 @@ final class SettingsViewModel: ObservableObject {
     let onChange: (AppConfig) -> Void
     var actionPickerWindowController: ActionPickerWindowController?
     var riskyPrimaryButtonConfirmer: ((MouseButton) -> Bool)?
-    var inlineErrorHandler: ((String) -> Void)?
     var actionPickerPresenter: ((@escaping @MainActor (UserAction?) -> Void) -> Void)?
 
     private var isCommittingLocalChange = false
@@ -137,14 +135,6 @@ final class SettingsViewModel: ObservableObject {
         }
         mutateConfig { $0.holdCombo.setLayerEnabled(enabled, for: button) }
         return true
-    }
-
-    func showInlineError(_ message: String) {
-        if let inlineErrorHandler {
-            inlineErrorHandler(message)
-            return
-        }
-        presentInlineError(message)
     }
 
     /// Publishes an error for the inline banner instead of blocking the app with an alert.

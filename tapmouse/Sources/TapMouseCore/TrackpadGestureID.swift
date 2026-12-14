@@ -39,66 +39,42 @@ public struct TrackpadGestureID: Codable, Hashable, Identifiable, Sendable {
         return "\(fingerCount.displayName) \(kind.displayName)"
     }
 
-    public var publicRuntimeSupport: TrackpadRuntimeSupport {
-        runtimeSupport(captureMode: .publicListener)
-    }
-
-    public func runtimeSupport(captureMode: TrackpadCaptureMode) -> TrackpadRuntimeSupport {
+    /// #39: `publicListener` mode deleted; capture mode no longer changes support.
+    /// The `captureMode` parameter is retained for source compatibility and ignored.
+    public func runtimeSupport(captureMode _: TrackpadCaptureMode) -> TrackpadRuntimeSupport {
         if isScopedEdgePosition {
-            if captureMode == .privateRawTouch {
-                return .privateRawTouch
-            }
-            return .planned
+            return .privateRawTouch
         }
         if edgeScope != nil {
             return .planned
         }
 
         switch (fingerCount, kind) {
-        case (.two, .tap), (.two, .doubleTap):
-            if captureMode == .privateRawTouch {
-                return .privateRawTouch
-            }
-            return .planned
-        case (.one, .tap), (.one, .doubleTap),
+        case (.two, .tap), (.two, .doubleTap),
+             (.one, .tap), (.one, .doubleTap),
              (.one, .forceClick), (.one, .cornerTap),
              (.two, .longPress),
              (.three, .tap), (.three, .longPress),
-             (.four, .tap), (.four, .longPress):
-            if captureMode == .privateRawTouch {
-                return .privateRawTouch
-            }
-            return .planned
-        case (.three, .swipeUp), (.three, .swipeDown), (.three, .swipeLeft), (.three, .swipeRight),
-             (.four, .swipeUp), (.four, .swipeDown), (.four, .swipeLeft), (.four, .swipeRight):
-            if captureMode == .privateRawTouch {
-                return .privateRawTouch
-            }
-            return .systemOwned
-        case (.one, .edgeSwipeLeft), (.one, .edgeSwipeRight), (.one, .edgeSwipeUp), (.one, .edgeSwipeDown),
+             (.four, .tap), (.four, .longPress),
+             (.one, .edgeSwipeLeft), (.one, .edgeSwipeRight), (.one, .edgeSwipeUp), (.one, .edgeSwipeDown),
              (.three, .edgeSwipeLeft), (.three, .edgeSwipeRight),
              (.four, .edgeSwipeLeft), (.four, .edgeSwipeRight),
              (.one, .leftEdgeForceTop), (.one, .leftEdgeForceMiddle), (.one, .leftEdgeForceBottom),
              (.one, .rightEdgeForceTop), (.one, .rightEdgeForceMiddle), (.one, .rightEdgeForceBottom),
              (.one, .topEdgeForceLeft), (.one, .topEdgeForceCenterLeft), (.one, .topEdgeForceCenterRight), (.one, .topEdgeForceRight),
              (.one, .bottomEdgeForceLeft), (.one, .bottomEdgeForceCenterLeft), (.one, .bottomEdgeForceCenterRight), (.one, .bottomEdgeForceRight):
-            if captureMode == .privateRawTouch {
-                return .privateRawTouch
-            }
-            return .planned
+            return .privateRawTouch
+        case (.three, .swipeUp), (.three, .swipeDown), (.three, .swipeLeft), (.three, .swipeRight),
+             (.four, .swipeUp), (.four, .swipeDown), (.four, .swipeLeft), (.four, .swipeRight):
+            // #39: was `.systemOwned` only under publicListener; private mode handled it.
+            return .privateRawTouch
         default:
             return .planned
         }
     }
 
-    public func canRun(captureMode: TrackpadCaptureMode) -> Bool {
-        let support = runtimeSupport(captureMode: captureMode)
-        switch captureMode {
-        case .publicListener:
-            return support.canRunWithPublicListener
-        case .privateRawTouch:
-            return support.canRunWithPrivateRecognizer
-        }
+    public func canRun(captureMode _: TrackpadCaptureMode) -> Bool {
+        runtimeSupport(captureMode: .privateRawTouch).canRunWithPrivateRecognizer
     }
 
     public var isScopedEdgePosition: Bool {

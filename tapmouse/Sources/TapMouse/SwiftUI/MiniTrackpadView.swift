@@ -32,16 +32,8 @@ struct MiniTrackpadView: View {
     }
 
     private func highlightRect(w: CGFloat, h: CGFloat) -> CGRect? {
-        switch position {
-        case .leftEdgeForceTop: CGRect(x: 0, y: 0, width: w * 0.25, height: h * 0.5)
-        case .leftEdgeForceBottom: CGRect(x: 0, y: h * 0.5, width: w * 0.25, height: h * 0.5)
-        case .topEdgeForceLeft: CGRect(x: 0, y: 0, width: w * 0.33, height: h * 0.25)
-        case .topEdgeForceCenterLeft: CGRect(x: w * 0.33, y: 0, width: w * 0.34, height: h * 0.25)
-        case .topEdgeForceRight: CGRect(x: w * 0.67, y: 0, width: w * 0.33, height: h * 0.25)
-        case .bottomEdgeForceLeft: CGRect(x: 0, y: h * 0.75, width: w * 0.33, height: h * 0.25)
-        case .bottomEdgeForceCenterLeft: CGRect(x: w * 0.33, y: h * 0.75, width: w * 0.34, height: h * 0.25)
-        case .bottomEdgeForceRight: CGRect(x: w * 0.67, y: h * 0.75, width: w * 0.33, height: h * 0.25)
-        default: nil
-        }
+        // #27: single Core catalog rect.
+        guard let rect = position.miniTrackpadRect else { return nil }
+        return CGRect(x: CGFloat(rect.x) * w, y: CGFloat(rect.y) * h, width: CGFloat(rect.w) * w, height: CGFloat(rect.h) * h)
     }
 }

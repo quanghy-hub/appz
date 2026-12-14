@@ -35,13 +35,13 @@ final class EventTapDoubleClickTests: XCTestCase {
         // B1 DOWN → pending, t1 scheduled
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown))
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
-        XCTAssertNotNil(ctrl.activeSessions[.right])
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.right])
 
         // B1 UP < t1 → SHORT CLICK → double is armed → clickPending
         let up = try XCTUnwrap(makeMouseUp(.rightMouseUp))
         ctrl.handleForTesting(type: .rightMouseUp, event: up)
         // Session should be in clickPending state now
-        XCTAssertEqual(ctrl.activeSessions[.right]?.state, .clickPending, "Session phải ở clickPending sau short click với double armed")
+        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .clickPending, "Session phải ở clickPending sau short click với double armed")
 
         // t2 expires (no second DOWN) → single resolution
         etAdvanceDrain(scheduler, by: 0.5)
@@ -54,7 +54,7 @@ final class EventTapDoubleClickTests: XCTestCase {
             return false
         })
         XCTAssertTrue(singleRan, "t2 expired: single action phải chạy khi không có click thứ hai")
-        XCTAssertNil(ctrl.activeSessions[.right], "Session phải đóng sau t2 expired")
+        XCTAssertNil(ctrl.sessionCoordinator.activeSessions[.right], "Session phải đóng sau t2 expired")
     }
 
     // MARK: Second DOWN → secondClick state
@@ -86,12 +86,12 @@ final class EventTapDoubleClickTests: XCTestCase {
         // B1 UP < t1 → clickPending
         let up1 = try XCTUnwrap(makeMouseUp(.rightMouseUp))
         ctrl.handleForTesting(type: .rightMouseUp, event: up1)
-        XCTAssertEqual(ctrl.activeSessions[.right]?.state, .clickPending)
+        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .clickPending)
 
         // B1 DOWN second time < t2 → secondClick
         let down2 = try XCTUnwrap(makeMouseDown(.rightMouseDown))
         ctrl.handleForTesting(type: .rightMouseDown, event: down2)
-        XCTAssertEqual(ctrl.activeSessions[.right]?.state, .secondClick, "Second DOWN phải chuyển sang secondClick")
+        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .secondClick, "Second DOWN phải chuyển sang secondClick")
     }
 
     // MARK: Second DOWN + UP → double action fires
@@ -123,12 +123,12 @@ final class EventTapDoubleClickTests: XCTestCase {
         // B1 UP → clickPending
         let up1 = try XCTUnwrap(makeMouseUp(.rightMouseUp))
         ctrl.handleForTesting(type: .rightMouseUp, event: up1)
-        XCTAssertEqual(ctrl.activeSessions[.right]?.state, .clickPending)
+        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .clickPending)
 
         // B1 DOWN second time → secondClick
         let down2 = try XCTUnwrap(makeMouseDown(.rightMouseDown))
         ctrl.handleForTesting(type: .rightMouseDown, event: down2)
-        XCTAssertEqual(ctrl.activeSessions[.right]?.state, .secondClick)
+        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .secondClick)
 
         // B1 UP → DOUBLE → double action fires
         let up2 = try XCTUnwrap(makeMouseUp(.rightMouseUp))
@@ -142,7 +142,7 @@ final class EventTapDoubleClickTests: XCTestCase {
             return false
         })
         XCTAssertTrue(doubleRan, "Double click phải kích hoạt double action")
-        XCTAssertNil(ctrl.activeSessions[.right], "Session phải đóng sau double click")
+        XCTAssertNil(ctrl.sessionCoordinator.activeSessions[.right], "Session phải đóng sau double click")
     }
 
     // MARK: Double armed but no double action → fallback to single replay
@@ -211,10 +211,10 @@ final class EventTapDoubleClickTests: XCTestCase {
 
         let up = try XCTUnwrap(makeMouseUp(.rightMouseUp))
         ctrl.handleForTesting(type: .rightMouseUp, event: up)
-        XCTAssertEqual(ctrl.activeSessions[.right]?.state, .clickPending)
+        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .clickPending)
 
         // Session still open in clickPending — wait for t2
-        XCTAssertNotNil(ctrl.activeSessions[.right], "Session phải còn trong clickPending")
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.right], "Session phải còn trong clickPending")
     }
 
     // MARK: closeSession on a session that has dragForwarded = true
@@ -233,12 +233,12 @@ final class EventTapDoubleClickTests: XCTestCase {
         let farPt = CGPoint(x: origin.x + 20, y: origin.y)
         let drag = try XCTUnwrap(makeMouseDrag(.rightMouseDragged, at: farPt))
         ctrl.handleForTesting(type: .rightMouseDragged, event: drag)
-        XCTAssertTrue(ctrl.activeSessions[.right]?.dragForwarded == true)
+        XCTAssertTrue(ctrl.sessionCoordinator.activeSessions[.right]?.dragForwarded == true)
 
         poster.reset()
         // closeSession on a drag-forwarded session should post a native UP
-        ctrl.closeSession(.right)
-        XCTAssertNil(ctrl.activeSessions[.right], "closeSession phải đóng session")
+        ctrl.sessionCoordinator.closeSession(.right)
+        XCTAssertNil(ctrl.sessionCoordinator.activeSessions[.right], "closeSession phải đóng session")
         // postNativeUp đi qua eventPoster: test bắt được UP thay vì phát sự kiện chuột thật vào hệ thống.
         XCTAssertEqual(poster.posted.count, 1, "closeSession của phiên đã forward drag phải post đúng một native UP")
         XCTAssertEqual(poster.posted.first?.type, .rightMouseUp)

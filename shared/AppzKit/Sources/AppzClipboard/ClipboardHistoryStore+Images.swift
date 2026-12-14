@@ -9,28 +9,30 @@ public extension ClipboardHistoryStore {
     }
 
     func cachedThumbnail(for item: ClipboardHistoryItem, maxPixelSize: CGFloat = 96) -> NSImage? {
+        guard let key = thumbnailCacheKey(for: item, maxPixelSize: maxPixelSize) else { return nil }
+        return thumbnailCache.object(forKey: key)
+    }
+
+    func thumbnailCacheKey(for item: ClipboardHistoryItem, maxPixelSize: CGFloat) -> NSString? {
         guard let imageFileName = item.imageFileName else { return nil }
-        let keyString = "\(imageFileName)-\(Int(maxPixelSize))"
-        return thumbnailCache.object(forKey: keyString as NSString)
+        return "\(imageFileName)-\(Int(maxPixelSize))" as NSString
     }
 
     func thumbnail(for item: ClipboardHistoryItem, maxPixelSize: CGFloat = 96) -> NSImage? {
-        guard let imageFileName = item.imageFileName else { return nil }
-        let keyString = "\(imageFileName)-\(Int(maxPixelSize))"
-        if let cached = thumbnailCache.object(forKey: keyString as NSString) {
+        guard let imageFileName = item.imageFileName, let key = thumbnailCacheKey(for: item, maxPixelSize: maxPixelSize) else { return nil }
+        if let cached = thumbnailCache.object(forKey: key) {
             return cached
         }
         guard let image = diskStore.thumbnail(for: imageFileName, maxPixelSize: maxPixelSize) else {
             return nil
         }
-        thumbnailCache.setObject(image, forKey: keyString as NSString)
+        thumbnailCache.setObject(image, forKey: key)
         return image
     }
 
     func thumbnail(for item: ClipboardHistoryItem, maxPixelSize: CGFloat = 96) async -> NSImage? {
-        guard let imageFileName = item.imageFileName else { return nil }
-        let keyString = "\(imageFileName)-\(Int(maxPixelSize))"
-        if let cached = thumbnailCache.object(forKey: keyString as NSString) {
+        guard let imageFileName = item.imageFileName, let key = thumbnailCacheKey(for: item, maxPixelSize: maxPixelSize) else { return nil }
+        if let cached = thumbnailCache.object(forKey: key) {
             return cached
         }
         let loaded = await withCheckedContinuation { continuation in
@@ -39,12 +41,9 @@ public extension ClipboardHistoryStore {
             }
         }
         if let loaded {
-            thumbnailCache.setObject(loaded, forKey: keyString as NSString)
+            thumbnailCache.setObject(loaded, forKey: key)
         }
         return loaded
     }
 
-    func loadThumbnail(for item: ClipboardHistoryItem, maxPixelSize: CGFloat = 96) async -> NSImage? {
-        await thumbnail(for: item, maxPixelSize: maxPixelSize)
-    }
 }

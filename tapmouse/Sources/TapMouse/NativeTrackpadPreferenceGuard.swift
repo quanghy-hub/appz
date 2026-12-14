@@ -51,6 +51,10 @@ final class NativeTrackpadPreferenceGuard: @unchecked Sendable {
     private let stateLock = NSLock()
     private var isRestoreInFlight = false
     private var hasPendingDisableWrites = false
+    /// Backup keys this process actually disabled (guarded by stateLock). The hardcoded
+    /// fallback may only be applied for these: a current value equal to the disabled
+    /// value may simply be the user's own setting and must never be clobbered.
+    private var disabledByThisProcess: Set<String> = []
 
     init(
         backend: PreferenceBackend = CFPreferencesBackend(),
@@ -60,9 +64,8 @@ final class NativeTrackpadPreferenceGuard: @unchecked Sendable {
         self.userDefaults = userDefaults
     }
 
-    static var guardedGestures: Set<TrackpadGestureID> {
-        Set(preferenceGroups.flatMap(\.gestures))
-    }
+    // #41: precomputed once (was recomputed from groups on every access).
+    static let guardedGestures: Set<TrackpadGestureID> = Set(preferenceGroups.flatMap(\.gestures))
 
     static func sync(with settings: TrackpadSettings) {
         shared.sync(with: settings)
@@ -137,6 +140,19 @@ final class NativeTrackpadPreferenceGuard: @unchecked Sendable {
         stateLock.unlock()
     }
 
+    private func markDisabledByThisProcess(_ write: PreferenceWrite) {
+        stateLock.lock()
+        disabledByThisProcess.insert(write.backupKey)
+        stateLock.unlock()
+    }
+
+    /// Returns and consumes the "this process disabled it" mark for one write.
+    private func consumeDisabledByThisProcess(_ write: PreferenceWrite) -> Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return disabledByThisProcess.remove(write.backupKey) != nil
+    }
+
     @discardableResult
     private func beginRestore() -> Bool {
         stateLock.lock()
@@ -174,6 +190,7 @@ final class NativeTrackpadPreferenceGuard: @unchecked Sendable {
         for write in group.writes {
             if disableNative {
                 markRestoreNeeded()
+                markDisabledByThisProcess(write)
                 rememberCurrentValueIfNeeded(for: write)
                 didWrite = writeValue(write.disabledValue, for: write, groupName: group.name, mode: "disable") || didWrite
             } else {
@@ -193,9 +210,12 @@ final class NativeTrackpadPreferenceGuard: @unchecked Sendable {
     }
 
     private func restore(_ write: PreferenceWrite, groupName: String) -> Bool {
+        let disabledByUs = consumeDisabledByThisProcess(write)
         guard let value = userDefaults.string(forKey: write.backupKey) else {
-            // No surviving backup.
-            guard currentValueMatches(write.disabledValue, for: write) else {
+            // No surviving backup. Hardcoded fallback ONLY when this process actually
+            // disabled the write: current == disabled alone may be the user's own
+            // setting — never clobber it. (A backup existing is handled below.)
+            guard disabledByUs, currentValueMatches(write.disabledValue, for: write) else {
                 return false
             }
             return writeValue(write.restoredFallbackValue, for: write, groupName: groupName, mode: "restore-fallback")
@@ -257,20 +277,10 @@ final class NativeTrackpadPreferenceGuard: @unchecked Sendable {
         case .int:
             return current == expected
         case .bool:
-            return normalizedBool(current) == normalizedBool(expected)
+            return normalizedPreferenceBool(current) == normalizedPreferenceBool(expected)
         }
     }
 
-    private func normalizedBool(_ value: String) -> Bool? {
-        switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "1", "true", "yes":
-            true
-        case "0", "false", "no":
-            false
-        default:
-            nil
-        }
-    }
 
     private func rememberCurrentValueIfNeeded(for write: PreferenceWrite) {
         guard userDefaults.string(forKey: write.backupKey) == nil else {

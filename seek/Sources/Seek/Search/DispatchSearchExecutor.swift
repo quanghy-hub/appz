@@ -12,14 +12,53 @@ struct DispatchSearchExecutor: SearchExecutor {
         _ operation: @escaping @Sendable () -> T,
         onCancel: @escaping @Sendable () -> Void
     ) async -> T {
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<T, Never>) in
+        // Legacy non-optional contract (kept for existing callers/doubles): a task cancelled
+        // before dispatch still has to produce a `T`, so fall back to running the operation.
+        await runCancellable(operation, onCancel: onCancel) ?? operation()
+    }
+
+    func runCancellable<T: Sendable>(
+        _ operation: @escaping @Sendable () -> T,
+        onCancel: @escaping @Sendable () -> Void
+    ) async -> T? {
+        // Already cancelled: never queue (let alone run) the operation.
+        guard !Task.isCancelled else {
+            onCancel()
+            return nil
+        }
+        let box = CancellationFlag()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
                 DispatchQueue.global(qos: .userInitiated).async {
-                    continuation.resume(returning: operation())
+                    // Cancelled while queued: skip the (potentially seconds-long) operation.
+                    if box.isCancelled {
+                        continuation.resume(returning: nil)
+                    } else {
+                        continuation.resume(returning: operation())
+                    }
                 }
             }
         } onCancel: {
+            box.cancel()
             onCancel()
         }
+    }
+}
+
+/// Thread-safe one-way flag shared between the cancellation handler and the dispatched block.
+private final class CancellationFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+
+    var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        lock.unlock()
     }
 }

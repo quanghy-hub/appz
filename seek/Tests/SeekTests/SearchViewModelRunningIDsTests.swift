@@ -64,7 +64,7 @@ struct SearchViewModelRunningIDsTests {
         #expect(vm.runningIDs.count == 2)
 
         vm.refreshIndex(force: true)
-        let done = await TestHelpers.eventually(timeout: 2.0) { await MainActor.run { !vm.entries.isEmpty } }
+        let done = await TestHelpers.eventually(timeout: 2.0) { await MainActor.run { !vm.catalog.entries.isEmpty } }
         #expect(done)
         // After scan completes runningIDs should still reflect the provider
         #expect(vm.runningIDs == Set(running.map(\.id)))

@@ -41,54 +41,6 @@ import TapMouseCore
  (Double click)
  */
 
-let tapMouseGeneratedEventTag = TapMouseConstants.eventSourceTag
-
-enum PrimaryPressSessionState: Equatable {
-    case pending
-    case hold
-    case clickPending
-    case secondClick
-    case consumedByCombo
-    case closed
-}
-
-final class PrimaryPressSession {
-    let button: MouseButton
-    var nativeDownEvent: CGEvent
-    let createdAt = Date()
-    var lastActivity = Date()
-    var nativeUpEvent: CGEvent?
-    var t1WorkItem: (any ScheduledTask)?
-    var t2WorkItem: (any ScheduledTask)?
-    var longHoldWorkItem: (any ScheduledTask)?
-    var watchdogWorkItem: (any ScheduledTask)?
-    var didDrag = false
-    var dragForwarded = false
-    var longHoldFired = false
-    private(set) var state: PrimaryPressSessionState = .pending
-
-    init(button: MouseButton, downEvent: CGEvent) {
-        self.button = button
-        nativeDownEvent = downEvent
-    }
-
-    func transition(to newState: PrimaryPressSessionState) {
-        guard state != .closed else { return }
-        state = newState
-    }
-
-    func cancelAllTimers() {
-        t1WorkItem?.cancel()
-        t1WorkItem = nil
-        t2WorkItem?.cancel()
-        t2WorkItem = nil
-        longHoldWorkItem?.cancel()
-        longHoldWorkItem = nil
-        watchdogWorkItem?.cancel()
-        watchdogWorkItem = nil
-    }
-}
-
 /// Đo thời gian mỗi lần xử lý callback của event tap (Instruments > os_signpost, subsystem com.tapmouse.TapMouse).
 /// Callback chậm quá ngưỡng của hệ thống sẽ làm macOS tắt tap (tapDisabledByTimeout), nên đây là chỉ số cần theo dõi.
 private let tapSignposter = OSSignposter(subsystem: "com.tapmouse.TapMouse", category: "EventTap")
@@ -104,34 +56,8 @@ final class EventTapController {
     let actionRunner: ActionRunner
     let eventInputNormalizer: EventTapInputNormalizer
     let sessionCoordinator: EventTapSessionCoordinator
-    /// Passthroughs (đọc/ghi qua owned types) để giữ nguyên bề mặt truy cập cũ của controller.
-    var activeSessions: [MouseButton: PrimaryPressSession] {
-        get { sessionCoordinator.activeSessions }
-        set { sessionCoordinator.activeSessions = newValue }
-    }
-
-    var lastPrimaryUp: [MouseButton: (date: Date, location: CGPoint)] {
-        get { sessionCoordinator.lastPrimaryUp }
-        set { sessionCoordinator.lastPrimaryUp = newValue }
-    }
-
-    var bounceIgnoredPresses: Set<MouseButton> {
-        get { sessionCoordinator.bounceIgnoredPresses }
-        set { sessionCoordinator.bounceIgnoredPresses = newValue }
-    }
-
-    var inputNormalizer: MouseInputNormalizer {
-        get { eventInputNormalizer.normalizer }
-        set { eventInputNormalizer.normalizer = newValue }
-    }
-
-    var pendingReleaseEvents: [MouseButton: CGEvent] {
-        eventInputNormalizer.pendingReleaseEvents
-    }
-
-    var pendingReplayUps: [CGEvent] {
-        eventInputNormalizer.pendingReplayUps
-    }
+    // #9: passthrough wrappers deleted. Tests/production drive
+    // `sessionCoordinator` / `eventInputNormalizer` (internal lets above) directly.
 
     // I12: app đã nhận DOWN của cú bấm hiện tại hay chưa, theo từng nút. Chốt ở settlePress.
     var pressLedger = PressLedger()
@@ -182,9 +108,8 @@ final class EventTapController {
             mappingEngine: mappingEngine,
             actionRunner: actionRunner
         )
-        // eventPoster default: post vào cgSessionEventTap.
-        // Chỉ chạy trên main thread (cùng run loop event tap), không có data race.
-        self.eventPoster = { $0.post(tap: .cgSessionEventTap) }
+        // eventPoster default: post vào duy nhất syntheticPostTarget (#11).
+        self.eventPoster = { $0.post(tap: PressLedger.syntheticPostTarget) }
         // trustCache: provider mặc định gọi AXIsProcessTrusted() một lần để khởi tạo.
         self.trustCache = AccessibilityTrustCache(
             scheduler: trustCacheScheduler,
@@ -215,7 +140,11 @@ final class EventTapController {
             self?.sessionCoordinator.activeSessions ?? [:]
         }
         eventInputNormalizer.shouldNormalizeProvider = { [weak self] button in
-            self?.shouldNormalize(button) ?? false
+            guard let self else { return false }
+            if holdComboSettings.layer(for: button)?.enabled == true, button.canBeHoldComboPrimary {
+                return false
+            }
+            return buttonClickRecognizer.handles(button)
         }
         eventInputNormalizer.holdComboSettingsProvider = { [weak self] in
             self?.holdComboSettings ?? .default
@@ -334,13 +263,12 @@ final class EventTapController {
     private func setupWorkspaceObservers() {
         removeWorkspaceObservers()
         let center = NSWorkspace.shared.notificationCenter
+        // #43: only resign/sleep/screensSleep — wake/becomeActive resets were redundant
+        // (state is already clean after sleep; re-resetting on wake loses nothing but adds churn).
         let notifications: [NSNotification.Name] = [
             NSWorkspace.sessionDidResignActiveNotification,
-            NSWorkspace.sessionDidBecomeActiveNotification,
             NSWorkspace.willSleepNotification,
-            NSWorkspace.didWakeNotification,
-            NSWorkspace.screensDidSleepNotification,
-            NSWorkspace.screensDidWakeNotification
+            NSWorkspace.screensDidSleepNotification
         ]
         // Observer chạy trên main queue, cùng luồng với mọi truy cập khác của EventTapController (như MainQueue).
         let reset: () -> Void = { [weak self] in
@@ -393,24 +321,16 @@ final class EventTapController {
             TapMouseFileLog.shared.write("Event tap disabled by \(reason) — events pass through raw until re-enabled")
             resetInputState()
             trustCache.refresh()
-            if type == .tapDisabledByUserInput {
-                // Người dùng tắt tap: bật lại ngay là đúng ý.
-                tapReEnableAttempt = 0
-                if let eventTap {
-                    CGEvent.tapEnable(tap: eventTap, enable: true)
-                }
-            } else {
-                // macOS tắt tap khi callback chạy quá lâu. Bật lại ngay lập tức dễ rơi vào vòng
-                // lặp nóng (chậm → tắt → bật ngay → tắt tiếp) → luôn trễ theo backoff.
-                scheduleTapReEnable()
-            }
+            // Both disable reasons go through the same backoff policy: instant
+            // re-enable can hot-loop (slow callback -> disabled -> instant on -> disabled).
+            scheduleTapReEnable()
             return Unmanaged.passUnretained(event)
         }
 
         // Tap đang chạy bình thường trở lại → reset chuỗi backoff.
         tapReEnableAttempt = 0
 
-        if event.getIntegerValueField(.eventSourceUserData) == tapMouseGeneratedEventTag {
+        if event.getIntegerValueField(.eventSourceUserData) == TapMouseConstants.eventSourceTag {
             // Sự kiện TapMouse tự post (replay, release) tới app: ghi sổ để UP/dragged thật sau đó khớp với nó.
             if let press = PressEvent(type: type, event: event) {
                 pressLedger.recordSynthetic(press.phase, button: press.button)
@@ -419,9 +339,9 @@ final class EventTapController {
         }
 
         guard trustCache.isGranted else {
-            if !sessionCoordinator.activeSessions.isEmpty {
-                resetInputState()
-            }
+            // Unconditional: recognizer-only presses (no session) must also reset
+            // on Accessibility loss, not just session-backed presses.
+            resetInputState()
             pressLedger.reset()
             return Unmanaged.passUnretained(event)
         }
@@ -431,10 +351,12 @@ final class EventTapController {
         }
 
         if type == .scrollWheel, event.isDiscreteMouseWheelScroll {
+            // #35: read ioHIDEvent scroll Y exactly once per scroll event, pass it down.
+            let hidY = event.ioHIDScrollY
             if mouseScrollSettings.invertWheelDirection {
-                event.reverseMouseWheelVerticalDirection()
+                event.reverseMouseWheelVerticalDirection(hidY: hidY)
             }
-            event.applyVerticalScrollSettings(mouseScrollSettings)
+            event.applyVerticalScrollSettings(mouseScrollSettings, hidY: hidY)
         }
 
         guard let mappingEvent = MappingEvent(cgEventType: type, event: event) else {
@@ -507,23 +429,22 @@ final class EventTapController {
                 // Combo/Long Hold đã chiếm cú bấm → drag này thuộc về app, nuốt
                 return nil
             }
-            if session.dragForwarded {
-                session.lastActivity = Date()
-                return Unmanaged.passUnretained(event)
-            }
-            // Chưa công nhận drag: chỉ post native down khi di chuyển THẬT
-            // vượt ngưỡng. Rung tay nhỏ khi giữ B1 (khi nghiêng wheel) không
-            // được mở menu sớm → mỗi cú chỉ ra một kết quả (drag→menu, B2→combo).
+            // #18: single Core decision (I3/I6/I7) replaces distance/dragForwarded ifs.
             let downLocation = session.nativeDownEvent.location
             let distance = hypot(event.location.x - downLocation.x, event.location.y - downLocation.y)
-            guard distance >= TapMouseConstants.dragActivationDistance else {
+            switch PressGestureExclusion.dragRoute(distance: distance, dragForwarded: session.dragForwarded) {
+            case .nativeForwarded:
+                session.lastActivity = Date()
+                return Unmanaged.passUnretained(event)
+            case .activatedNativeDown:
+                session.didDrag = true
+                session.dragForwarded = true
+                session.lastActivity = Date()
+                eventInputNormalizer.postNativeDown(session.nativeDownEvent)
+                return Unmanaged.passUnretained(event)
+            case .swallowed:
                 return nil
             }
-            session.didDrag = true
-            session.dragForwarded = true
-            session.lastActivity = Date()
-            eventInputNormalizer.postNativeDown(session.nativeDownEvent)
-            return Unmanaged.passUnretained(event)
         }
         if mappingEngine.activePrimaryButton == button || mappingEngine.isConsumedSecondary(button) {
             // DOWN của nút này đã bị combo nuốt → dragged cũng phải nuốt (I1).
@@ -541,9 +462,17 @@ final class EventTapController {
         // UP sau đó cũng bị nuốt → NSDraggingSession không nhận mouseUp → drag dính, chỉ Esc hủy.
         if case let .buttonUp(button) = mappingEvent,
            sessionCoordinator.activeSessions[button]?.didDrag != true,
-           sessionCoordinator.activeSessions[button] != nil || buttonClickRecognizer.handles(button)
+           PressGestureExclusion.tracksBounceMarker(
+               hasSession: sessionCoordinator.activeSessions[button] != nil,
+               recognizerHandles: buttonClickRecognizer.handles(button)
+           )
         {
-            sessionCoordinator.lastPrimaryUp[button] = (date: Date(), location: event.location)
+            let upDate = Date()
+            let downDate = sessionCoordinator.lastPrimaryDownDate[button]
+                ?? sessionCoordinator.activeSessions[button]?.createdAt
+            let pressDuration = downDate.map { upDate.timeIntervalSince($0) } ?? 0
+            sessionCoordinator.lastPrimaryDownDate[button] = nil
+            sessionCoordinator.lastPrimaryUp[button] = (date: upDate, location: event.location, pressDuration: pressDuration)
         }
 
         // B1 DOWN đến quá nhanh sau UP cuối ở cùng vị trí → nhiễu contact, bỏ qua cú bấm này
@@ -551,23 +480,26 @@ final class EventTapController {
             sessionCoordinator.bounceIgnoredPresses.remove(button)
             if sessionCoordinator.shouldSuppressBounceDown(button, event: event) {
                 sessionCoordinator.bounceIgnoredPresses.insert(button)
-                TapMouseFileLog.shared.write("FSM bounce-skip DOWN \(button.displayName)")
+                if tapMouseIsVerboseLogging { TapMouseFileLog.shared.write("FSM bounce-skip DOWN \(button.displayName)") }
                 return nil
             }
+            sessionCoordinator.lastPrimaryDownDate[button] = Date()
         }
 
         // B1 UP with active session → session state machine
         if case let .buttonUp(button) = mappingEvent, let session = sessionCoordinator.activeSessions[button] {
-            TapMouseFileLog.shared.write(
-                "FSM UP \(button.displayName) state=\(session.state) drag=\(session.didDrag)"
-                    + " dragForwarded=\(session.dragForwarded) longHold=\(session.longHoldFired)"
-            )
+            if tapMouseIsVerboseLogging {
+                TapMouseFileLog.shared.write(
+                    "FSM UP \(button.displayName) state=\(session.state) drag=\(session.didDrag)"
+                        + " dragForwarded=\(session.dragForwarded) longHold=\(session.longHoldFired)"
+                )
+            }
             return sessionCoordinator.handleSessionButtonUp(button, session: session, event: event)
         }
 
         // B1 DOWN with active session → only meaningful for clickPending (second click)
         if case let .buttonDown(button) = mappingEvent, let session = sessionCoordinator.activeSessions[button] {
-            TapMouseFileLog.shared.write("FSM DOWN \(button.displayName) state=\(session.state)")
+            if tapMouseIsVerboseLogging { TapMouseFileLog.shared.write("FSM DOWN \(button.displayName) state=\(session.state)") }
             return sessionCoordinator.handleSessionButtonDown(button, session: session, event: event)
         }
 
@@ -677,25 +609,25 @@ final class EventTapController {
                 sessionCoordinator.scheduleT1(for: session)
                 sessionCoordinator.scheduleLongHold(for: session)
                 sessionCoordinator.scheduleWatchdog(for: session)
-                TapMouseFileLog.shared.write("FSM DOWN \(button.displayName) new session (blocked)")
+                if tapMouseIsVerboseLogging { TapMouseFileLog.shared.write("FSM DOWN \(button.displayName) new session (blocked)") }
                 return nil
             } else {
                 let recognized = buttonClickRecognizer.buttonDown(button, event: event, defersLongHoldForCombo: false)
-                TapMouseFileLog.shared.write("FSM DOWN \(button.displayName) no-session path pass=\(!recognized)")
+                if tapMouseIsVerboseLogging { TapMouseFileLog.shared.write("FSM DOWN \(button.displayName) no-session path pass=\(!recognized)") }
                 return recognized ? nil : Unmanaged.passUnretained(event)
             }
 
         case let .buttonUp(button):
             // UP của cú DOWN vừa bị bỏ qua vì nhiễu → nuốt luôn, không chạy action nào
             if sessionCoordinator.bounceIgnoredPresses.remove(button) != nil {
-                TapMouseFileLog.shared.write("FSM UP \(button.displayName) swallowed (bounce pair)")
+                if tapMouseIsVerboseLogging { TapMouseFileLog.shared.write("FSM UP \(button.displayName) swallowed (bounce pair)") }
                 return nil
             }
             if let session = sessionCoordinator.activeSessions[button] {
                 return sessionCoordinator.handleSessionButtonUp(button, session: session, event: event)
             } else {
                 let handled = buttonClickRecognizer.buttonUp(button, event: event)
-                TapMouseFileLog.shared.write("FSM UP \(button.displayName) no-session handled=\(handled)")
+                if tapMouseIsVerboseLogging { TapMouseFileLog.shared.write("FSM UP \(button.displayName) no-session handled=\(handled)") }
                 return handled ? nil : Unmanaged.passUnretained(event)
             }
 
@@ -728,48 +660,6 @@ final class EventTapController {
         pressLedger.reset()
     }
 
-    func shouldNormalize(_ button: MouseButton) -> Bool {
-        if holdComboSettings.layer(for: button)?.enabled == true, button.canBeHoldComboPrimary {
-            return false
-        }
-        return buttonClickRecognizer.handles(button)
-    }
-
-    func shouldSuppressBounceDown(_ button: MouseButton, event: CGEvent) -> Bool {
-        sessionCoordinator.shouldSuppressBounceDown(button, event: event)
-    }
-
-    func closeSession(_ button: MouseButton) {
-        sessionCoordinator.closeSession(button)
-    }
-
-    func postNativeDown(_ down: CGEvent) {
-        eventInputNormalizer.postNativeDown(down)
-    }
-
-    func postNativeUp(_ down: CGEvent, button: MouseButton) {
-        eventInputNormalizer.postNativeUp(down, button: button)
-    }
-
-    func postNativeClickTransaction(down: CGEvent, up: CGEvent) {
-        eventInputNormalizer.postNativeClickTransaction(down: down, up: up)
-    }
-
-    func flushPendingReplayUps() {
-        eventInputNormalizer.flushPendingReplayUps()
-    }
-
-    func flushPendingReleases() {
-        eventInputNormalizer.flushPendingReleases()
-    }
-
-    func clearStalePrimary(_ button: MouseButton) {
-        sessionCoordinator.clearStalePrimary(button)
-    }
-
-    func releaseSuppressedButtons() {
-        eventInputNormalizer.releaseSuppressedButtons()
-    }
 }
 
 private let eventTapCallback: CGEventTapCallBack = { proxy, type, event, userInfo in

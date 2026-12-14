@@ -3,11 +3,10 @@ import SwiftUI
 
 // MARK: - Volume formatting (internal so tests can reach it)
 
-/// Converts a volume scalar to an integer percentage.
-/// Uses `.rounded()` so 0.994 → 99, 0.995 → 100; NaN/negative → 0.
+/// Converts a volume scalar to an integer percentage (shared `Double.percent`).
+/// Uses `.rounded()` so 0.994 → 99, 0.995 → 100; NaN/negative → 0. No upper clamp (2.0 → 200).
 func mixerVolumePercent(_ volume: Double) -> Int {
-    guard volume.isFinite, volume >= 0 else { return 0 }
-    return Int((volume * 100).rounded())
+    volume.percent
 }
 
 struct AudioMixerSectionView: View {
@@ -69,6 +68,10 @@ struct AudioMixerSectionView: View {
         }
         .onChange(of: permissionManager.isBrowserAudioAvailable) { _, available in
             audioMixerVM.setBrowserAudioAvailable(available)
+            // Lazy refresh: tabs were gated out of the scan while unavailable, so rescan once it returns.
+            if available {
+                audioMixerVM.refreshAudioMixer()
+            }
         }
     }
 

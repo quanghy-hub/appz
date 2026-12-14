@@ -62,7 +62,7 @@ struct SearchViewModelFolderActionTests {
         #expect(launchedCount == 1)
     }
 
-    @Test func copySelectedPathWritesToPasteboardAndSetsCopiedPath() async throws {
+    @Test func copySelectedPathWritesToPasteboardAndSetsCopiedFolderID() async throws {
         let name = "seek.tests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
@@ -87,7 +87,7 @@ struct SearchViewModelFolderActionTests {
 
         vm.copySelectedPath(quoted: false)
         #expect(pasted.values == ["/Users/testuser/repo"])
-        #expect(vm.copiedPath == "/Users/testuser/repo")
+        #expect(vm.copiedFolderID == "/Users/testuser/repo")
         #expect(launchedCount == 0, "onLaunched must NOT be called: panel stays open")
     }
 
@@ -114,10 +114,10 @@ struct SearchViewModelFolderActionTests {
 
         vm.copySelectedPath(quoted: true)
         #expect(pasted.values == ["'/Users/testuser/my repo'"])
-        #expect(vm.copiedPath == "'/Users/testuser/my repo'")
+        #expect(vm.copiedFolderID == "/Users/testuser/my repo")
     }
 
-    @Test func copiedPathClearedOnQueryChange() async throws {
+    @Test func copiedFolderIDClearedOnQueryChange() async throws {
         let name = "seek.tests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
@@ -139,12 +139,12 @@ struct SearchViewModelFolderActionTests {
         #expect(loaded)
 
         vm.copySelectedPath(quoted: false)
-        #expect(vm.copiedPath != nil)
+        #expect(vm.copiedFolderID != nil)
         vm.query = "/repox"
-        #expect(vm.copiedPath == nil)
+        #expect(vm.copiedFolderID == nil)
     }
 
-    @Test func copiedPathClearedOnReset() async throws {
+    @Test func copiedFolderIDClearedOnReset() async throws {
         let name = "seek.tests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
@@ -166,9 +166,9 @@ struct SearchViewModelFolderActionTests {
         #expect(loaded)
 
         vm.copySelectedPath(quoted: false)
-        #expect(vm.copiedPath != nil)
+        #expect(vm.copiedFolderID != nil)
         vm.reset()
-        #expect(vm.copiedPath == nil)
+        #expect(vm.copiedFolderID == nil)
     }
 
     @Test func launchSelectedDispatchesToOpenFolderInFolderMode() async throws {

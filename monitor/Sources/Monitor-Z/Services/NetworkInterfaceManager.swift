@@ -46,24 +46,26 @@ actor NetworkInterfaceManager {
         return primaryInterface
     }
 
-    /// Forces cache invalidation (useful for testing or network change events).
-    func invalidateCache() {
-        primaryInterface = nil
-        lastCheckedAt = .distantPast
-        lastLookupSucceeded = nil
-    }
-
     /// Real SCDynamicStore lookup (nonisolated static, no actor state).
     private nonisolated static func scDynamicStoreLookup() -> String? {
-        guard let storeRef = SCDynamicStoreCreate(nil, "FindCurrentInterfaceIpMac" as CFString, nil, nil),
-              let global = SCDynamicStoreCopyValue(
-                  storeRef,
-                  "State:/Network/Global/IPv4" as CFString
-              )
-        else {
-            return nil
-        }
-        return (global as? NSDictionary)?.value(forKey: "PrimaryInterface") as? String
+        // Create/CopyValue return owned (+1) references. The Swift imports are ARC-managed
+        // (CFRelease is unavailable for them), so release promptly by nil-ing the store right
+        // after the copy and scoping the value's last use, instead of holding both to return.
+        var storeRef = SCDynamicStoreCreate(
+            nil,
+            "com.elegracer.monitor-z.find-current-interface" as CFString,
+            nil,
+            nil
+        )
+        guard let store = storeRef else { return nil }
+        let global = SCDynamicStoreCopyValue(
+            store,
+            "State:/Network/Global/IPv4" as CFString
+        )
+        storeRef = nil
+        guard let global else { return nil }
+        let result = (global as? NSDictionary)?.value(forKey: "PrimaryInterface") as? String
+        return result
     }
 }
 

@@ -302,9 +302,12 @@ public final class MappingEngine: @unchecked Sendable {
 
     /// Thêm action vào ring buffer; xóa phần tử cũ nhất khi vượt giới hạn (B4).
     private func appendExecutedAction(_ action: UserAction) {
+        // #40: ring buffer is a debug/test recorder only — no cost in release builds.
+        #if DEBUG
         if _executedActions.count >= MappingEngine.executedActionsCapacity {
             _executedActions.removeFirst()
         }
         _executedActions.append(action)
+        #endif
     }
 }

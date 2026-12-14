@@ -106,7 +106,6 @@ struct BrowserAudioControllerTests {
         #expect(tab.title == "My Song")
         #expect(tab.mediaElementCount == 2)
         #expect(tab.audibleMediaElementCount == 1)
-        #expect(tab.url == "https://music.com")
     }
 
     @Test("Chrome scan output is parsed into BrowserAudioTab values")
@@ -172,7 +171,7 @@ struct BrowserAudioControllerTests {
 
     // MARK: - I2a(3): audibleTabs(matching:) filtering
 
-    @Test("Tab with matching pid in audibleProcessIDs is included even if not audible")
+    @Test("Safari tab with matching pid but not audible is excluded (per-tab JS audible flag only)")
     func tabWithMatchingPIDIncluded() async {
         let line = tabLine(
             window: 1,
@@ -190,7 +189,7 @@ struct BrowserAudioControllerTests {
             isApplicationRunning: { bundleID in bundleID == "com.apple.Safari" }
         )
         let tabs = await controller.audibleTabs(matching: [9999])
-        #expect(tabs.count == 1, "Tab with matching PID should be included even without audible media flag")
+        #expect(tabs.isEmpty, "Safari inclusion uses the per-tab JS audible flag, not the per-browser PID")
     }
 
     @Test("Tab with no matching pid and not audible is excluded")

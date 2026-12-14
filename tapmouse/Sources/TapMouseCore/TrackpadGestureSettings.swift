@@ -78,6 +78,9 @@ public struct TrackpadGestureMapping: Codable, Hashable, Identifiable, Sendable 
     }
 }
 
+/// - Deprecated: dead settings key (#45). Kept only so old configs decode; runtime never reads it
+///   (except round-tripping the stored value). Do not add new UI/logic.
+@available(*, deprecated, message: "Dead key kept for config decoding compatibility (#45); runtime ignores it.")
 public enum TrackpadConflictRule: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
     case allowBoth
     case preferCustom
@@ -93,6 +96,8 @@ public enum TrackpadConflictRule: String, CaseIterable, Codable, Hashable, Ident
     }
 }
 
+/// - Deprecated: dead settings key (#45). Kept only so old configs decode; runtime ignores it.
+@available(*, deprecated, message: "Dead key kept for config decoding compatibility (#45); runtime ignores it.")
 public enum TrackpadSensitivity: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
     case low
     case medium
@@ -108,6 +113,7 @@ public enum TrackpadSensitivity: String, CaseIterable, Codable, Hashable, Identi
 /// requiredModifiers) được giữ để đọc/ghi config cũ, không ảnh hưởng nhận dạng: ngưỡng thật nằm ở
 /// `TrackpadTuningSettings`. Đừng thêm UI/logic dựa vào chúng mà chưa nối vào recognizer.
 public struct TrackpadGestureAdvancedSettings: Codable, Hashable, Sendable {
+    /// - Deprecated: dead key (#45), decoded for compat only.
     public var sensitivity: TrackpadSensitivity
     public var minimumDistance: Double
     public var maximumDurationMS: Int
@@ -194,7 +200,7 @@ public struct TrackpadSettings: Codable, Hashable, Sendable {
         self.mappings = mappings.normalizedForAllTrackpadGestures()
         self.edgeWidthPercent = max(edgeWidthPercent, 25)
         self.runtimeEnabled = runtimeEnabled
-        self.captureMode = captureMode == .publicListener ? .privateRawTouch : captureMode
+        self.captureMode = captureMode
         self.tuning = tuning
     }
 
@@ -226,7 +232,7 @@ public struct TrackpadSettings: Codable, Hashable, Sendable {
             from: decoder,
             fallback: .privateRawTouch
         )
-        captureMode = decodedCaptureMode == .publicListener ? .privateRawTouch : decodedCaptureMode
+        captureMode = decodedCaptureMode
         tuning = container.decodeLossy(TrackpadTuningSettings.self, forKey: .tuning, from: decoder, fallback: .default)
     }
 
@@ -320,7 +326,7 @@ public struct TrackpadSettings: Codable, Hashable, Sendable {
     }
 
     public mutating func setCaptureMode(_ mode: TrackpadCaptureMode) {
-        captureMode = mode == .publicListener ? .privateRawTouch : mode
+        captureMode = mode
     }
 
     private mutating func ensureMapping(for gesture: TrackpadGestureID) {

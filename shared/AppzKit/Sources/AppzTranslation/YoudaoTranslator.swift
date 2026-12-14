@@ -9,8 +9,6 @@ public class YoudaoTranslator: TranslationEngine {
 
     private static let officialEndpoint = "https://openapi.youdao.com/api"
     private static let suggestEndpoint = "https://dict.youdao.com/suggest"
-    private static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
-    private static let timeout: TimeInterval = 15
 
     // Credentials for Youdao Zhiyun (optional)
     private var appId: String?
@@ -34,6 +32,16 @@ public class YoudaoTranslator: TranslationEngine {
         return true
     }
 
+    /// Real capability check: with credentials the official API is tried for any distinct
+    /// pair (unsupported pairs surface as typed errors the manager can fall back from);
+    /// without credentials only the free English↔Chinese suggest API is available.
+    /// Youdao never silently delegates to another engine.
+    public func supports(from: Language, to: Language) -> Bool {
+        guard from != to else { return false }
+        if hasCredentials { return true }
+        return (from == .english && to == .chinese) || (from == .chinese && to == .english)
+    }
+
     public func translate(text: String, from: Language, to: Language) async throws -> TranslationResult {
         let transport = TranslationHTTPTransport(session: session, engine: name, domain: failureDomain)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -41,30 +49,22 @@ public class YoudaoTranslator: TranslationEngine {
         }
 
         // Use the official Youdao Zhiyun API when credentials are configured
-        if let appId, !appId.isEmpty, let appKey, !appKey.isEmpty {
+        if hasCredentials, let appId, let appKey {
             return try await translateOfficial(text: text, from: from, to: to, appId: appId, appKey: appKey)
         }
 
-        // Free mode: only supports English-Chinese through the suggest API
+        // Free mode: only supports English-Chinese through the suggest API.
+        // For every other pair, fail as unsupported so the manager's single fallback
+        // chain can try Google/MyMemory explicitly — no secret delegation here.
         if (from == .english && to == .chinese) || (from == .chinese && to == .english) {
             return try await translateFree(text: text, from: from, to: to)
         }
 
-        // Fall back to Google Translate for other language pairs (English-Vietnamese, Vietnamese-English)
-        let google = GoogleTranslator(session: session)
-        let googleResult = try await google.translate(text: text, from: from, to: to)
-
-        let notice = "Free Youdao does not support English-Vietnamese, so Google was used automatically. "
-            + "Add an App ID & Key in Settings to use Youdao."
-
-        return TranslationResult(
-            id: googleResult.id,
-            text: googleResult.text,
-            sourceText: text,
-            sourceLanguage: from,
-            targetLanguage: to,
-            engineName: name + " (Google Fallback)",
-            fallbackNotice: notice
+        throw TranslationEngineError.makeUnsupportedLanguage(
+            engine: name,
+            domain: failureDomain,
+            detail: "Youdao Translate without an App ID & Key only supports English↔Chinese. Add credentials in Settings or pick another engine.",
+            code: 415
         )
     }
 
@@ -78,9 +78,7 @@ public class YoudaoTranslator: TranslationEngine {
                 code: 400
             )
         }
-        var request = URLRequest(url: url)
-        request.timeoutInterval = Self.timeout
-        request.httpMethod = "POST"
+        var request = transport.baseRequest(url: url, method: "POST", includeUserAgent: false)
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
 
         let salt = UUID().uuidString
@@ -151,10 +149,7 @@ public class YoudaoTranslator: TranslationEngine {
             )
         }
 
-        var request = URLRequest(url: url)
-        request.timeoutInterval = Self.timeout
-        request.httpMethod = "GET"
-        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        let request = transport.baseRequest(url: url)
 
         let (data, _) = try await transport.send(request)
         let json = try transport.jsonDictionary(from: data)

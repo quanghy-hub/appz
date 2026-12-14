@@ -35,10 +35,9 @@ final class SettingsCoverageHoldComboTests: XCTestCase {
 
         timing.setTapActionDelayMS(1000)
         XCTAssertEqual(timing.tapActionDelayMS, 800)
-        timing.setScrollStepThreshold(5)
-        XCTAssertEqual(timing.scrollStepThreshold, 5)
-        timing.setScrollRepeatIntervalMS(2000)
-        XCTAssertEqual(timing.scrollRepeatIntervalMS, 1000)
+        // #46: scroll setters deleted — clamping via init/didSet only (asserted below).
+        XCTAssertEqual(HoldComboTiming(scrollStepThreshold: 5).scrollStepThreshold, 5)
+        XCTAssertEqual(HoldComboTiming(scrollRepeatIntervalMS: 2000).scrollRepeatIntervalMS, 1000)
 
         timing.tapActionDelayMS = 50
         XCTAssertEqual(timing.tapActionDelayMS, 200)

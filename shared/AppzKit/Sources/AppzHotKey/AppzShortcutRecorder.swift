@@ -26,6 +26,9 @@ public final class AppzShortcutRecorder: ObservableObject {
 
     private var eventTap: AppzHighPriorityEventTap?
     private var pendingModifierOnly: AppzKeyModifier?
+    /// Phím tắt tại thời điểm bắt đầu phiên ghi; Esc khôi phục và thông báo lại giá trị này
+    /// (thay vì xoá như trước đây). `nil` chỉ khi chưa có phím tắt nào được gán từ đầu.
+    private var shortcutBeforeRecording: AppzShortcut?
     private let installer: any AppzEventTapInstaller
     /// Callback phát ra khi phiên ghi kết thúc: `nil` = người dùng xoá phím tắt, `.some` = phím tắt mới.
     public var onShortcutRecorded: ((AppzShortcut?) -> Void)?
@@ -33,13 +36,24 @@ public final class AppzShortcutRecorder: ObservableObject {
     /// Khởi tạo recorder, có thể mang sẵn phím tắt đã lưu của app.
     public init(initialShortcut: AppzShortcut? = nil) {
         currentShortcut = initialShortcut
+        shortcutBeforeRecording = initialShortcut
         installer = SystemEventTapInstaller()
     }
 
     /// Khởi tạo với seam cài event tap tuỳ biến (test soak: không mở CGEvent tap thật).
     init(initialShortcut: AppzShortcut? = nil, installer: any AppzEventTapInstaller) {
         currentShortcut = initialShortcut
+        shortcutBeforeRecording = initialShortcut
         self.installer = installer
+    }
+
+    /// Đồng bộ phím tắt đã lưu vào recorder trước khi ghi (dùng bởi `AppzShortcutRecorderField`,
+    /// nơi binding là nguồn sự thật nhưng recorder không biết giá trị đó ở lần ghi đầu tiên).
+    /// Internal để không mở rộng public API; no-op khi đang ghi.
+    func synchronizeCurrentShortcut(_ shortcut: AppzShortcut?) {
+        guard !isRecording else { return }
+        currentShortcut = shortcut
+        shortcutBeforeRecording = shortcut
     }
 
     /// Bắt đầu ghi nhận phím tắt với quyền chặn cao nhất.
@@ -47,6 +61,7 @@ public final class AppzShortcutRecorder: ObservableObject {
     /// - Parameter completion: callback nhận phím tắt mới (`nil` khi người dùng xoá).
     public func startRecording(completion: ((AppzShortcut?) -> Void)? = nil) {
         guard !isRecording else { return }
+        shortcutBeforeRecording = currentShortcut
         isRecording = true
         activeModifiers = []
         pendingModifierOnly = nil
@@ -88,10 +103,12 @@ public final class AppzShortcutRecorder: ObservableObject {
         modifierFlags: NSEvent.ModifierFlags,
         characters: String?
     ) -> Bool {
-        // Phím Esc (keyCode 53): Hủy ghi và đóng
+        // Phím Esc (keyCode 53): Huỷ ghi, khôi phục phím tắt trước khi ghi và thông báo lại snapshot đó.
+        // Chỉ Delete (bên dưới) mới xoá phím tắt bằng cách thông báo `nil`.
         if keyCode == 53, type == .keyDown {
+            currentShortcut = shortcutBeforeRecording
             stopRecording(notify: false)
-            onShortcutRecorded?(nil)
+            onShortcutRecorded?(shortcutBeforeRecording)
             return true
         }
 
@@ -119,6 +136,12 @@ public final class AppzShortcutRecorder: ObservableObject {
             pendingModifierOnly = nil
             let label = AppzKeyNameResolver.label(for: keyCode, charactersIgnoringModifiers: characters)
             let shortcut = AppzShortcut(modifiers: modifierFlags.appzKeyModifiers, keyCode: keyCode, keyLabel: label)
+            // Tổ hợp không đăng ký được làm global hotkey (không modifier, hoặc chỉ fn): báo bíp và
+            // tiếp tục ghi như đường modifier-only, thay vì lưu phím gõ thường.
+            guard shortcut.isValidGlobalHotKey else {
+                NSSound.beep()
+                return true
+            }
             currentShortcut = shortcut
             stopRecording(notify: true)
             return true // Nuốt sự kiện keyDown
@@ -133,13 +156,6 @@ public final class AppzShortcutRecorder: ObservableObject {
 
     private func singleModifier(from keyCode: UInt16, flags: NSEvent.ModifierFlags) -> AppzKeyModifier? {
         guard !flags.appzKeyModifiers.isEmpty else { return nil }
-        switch keyCode {
-        case 55, 54: return .command
-        case 59, 62: return .control
-        case 58, 61: return .option
-        case 56, 60: return .shift
-        case 63: return .function
-        default: return nil
-        }
+        return AppzKeyModifier.modifier(forKeyCode: keyCode)
     }
 }

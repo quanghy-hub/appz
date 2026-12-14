@@ -11,12 +11,23 @@ protocol MonitorPermissionChecking: Sendable {
     func preflight(_ permission: MonitorPermission) -> MonitorPermissionStatus
     /// Performs at most one OS prompt (never called from preflight / launch code).
     func request(_ permission: MonitorPermission) -> MonitorPermissionStatus
+    /// Per-browser Apple Events states, keyed by bundle identifier. Automation permission is
+    /// granted per target app, so one denied browser must not disable the other.
+    func browserAutomationStatuses() -> [String: MonitorPermissionStatus]
+}
+
+extension MonitorPermissionChecking {
+    /// Default: every browser shares the aggregate Apple Events state (test doubles).
+    func browserAutomationStatuses() -> [String: MonitorPermissionStatus] {
+        let aggregate = preflight(.appleEvents)
+        return Dictionary(uniqueKeysWithValues: BrowserTarget.allCases.map { ($0.bundleIdentifier, aggregate) })
+    }
 }
 
 /// Live implementation backed by the OS privacy APIs.
 struct SystemMonitorPermissionChecker: MonitorPermissionChecking {
     /// Browsers whose tabs Monitor-Z can control. Apple Events permission is granted per target app.
-    static let browserBundleIdentifiers = ["com.apple.Safari", "com.google.Chrome"]
+    static let browserBundleIdentifiers = BrowserTarget.allCases.map(\.bundleIdentifier)
 
     func preflight(_ permission: MonitorPermission) -> MonitorPermissionStatus {
         switch permission {
@@ -31,6 +42,12 @@ struct SystemMonitorPermissionChecker: MonitorPermissionChecking {
             // its prompt would confuse the user.
             .notDetermined
         }
+    }
+
+    func browserAutomationStatuses() -> [String: MonitorPermissionStatus] {
+        Dictionary(uniqueKeysWithValues: Self.browserBundleIdentifiers.map {
+            ($0, Self.preflightAutomation($0))
+        })
     }
 
     func request(_ permission: MonitorPermission) -> MonitorPermissionStatus {
@@ -107,9 +124,8 @@ struct SystemMonitorPermissionChecker: MonitorPermissionChecking {
             ($0, preflightAutomation($0))
         })
 
-        // macOS will not show a prompt again after an explicit denial; send the user to System Settings instead.
-        guard !states.values.contains(.denied) else { return .denied }
-
+        // A denial is per target app: it blocks re-prompting that browser only, never the prompt
+        // for another browser that is still notDetermined/unknown.
         let target = browserBundleIdentifiers.first { states[$0] == .notDetermined }
             ?? browserBundleIdentifiers.first { states[$0] == .unknown }
         if let target {

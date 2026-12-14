@@ -12,8 +12,6 @@ protocol AutoLaunchManaging {
 
 /// Manages login item registration via SMAppService using AppzFoundation.LaunchAtLoginManager.
 final class AutoLaunchManager: AutoLaunchManaging {
-    typealias AutoLaunchError = LaunchAtLoginError
-
     init() {}
 
     var isEnabled: Bool {

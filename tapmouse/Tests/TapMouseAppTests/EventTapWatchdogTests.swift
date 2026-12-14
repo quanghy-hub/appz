@@ -34,13 +34,13 @@ final class EventTapWatchdogTests: XCTestCase {
 
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown, at: origin))
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
-        XCTAssertNotNil(ctrl.activeSessions[.right], "Session phải tạo khi B1 DOWN")
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.right], "Session phải tạo khi B1 DOWN")
         XCTAssertEqual(ctrl.mappingEngine.activePrimaryButton, .right, "mappingEngine activePrimary phải là .right")
 
         // Gọi clearStalePrimary trực tiếp (hành vi watchdog khi expired)
-        ctrl.clearStalePrimary(.right)
+        ctrl.sessionCoordinator.clearStalePrimary(.right)
 
-        XCTAssertNil(ctrl.activeSessions[.right], "clearStalePrimary phải xoá session")
+        XCTAssertNil(ctrl.sessionCoordinator.activeSessions[.right], "clearStalePrimary phải xoá session")
         XCTAssertNil(ctrl.mappingEngine.activePrimaryButton, "mappingEngine activePrimary phải nil sau clearStalePrimary")
     }
 
@@ -57,16 +57,16 @@ final class EventTapWatchdogTests: XCTestCase {
         let farPt = CGPoint(x: origin.x + 20, y: origin.y)
         let drag = try XCTUnwrap(makeMouseDrag(.rightMouseDragged, at: farPt))
         ctrl.handleForTesting(type: .rightMouseDragged, event: drag)
-        XCTAssertTrue(ctrl.activeSessions[.right]?.dragForwarded == true)
+        XCTAssertTrue(ctrl.sessionCoordinator.activeSessions[.right]?.dragForwarded == true)
 
         poster.reset() // xoá DOWN từ drag setup
 
         // Watchdog force-clear drag session → phải post native UP (I9)
-        ctrl.clearStalePrimary(.right)
+        ctrl.sessionCoordinator.clearStalePrimary(.right)
 
         // postNativeUp dùng post trực tiếp (không qua eventPoster injectable)
         // → không capture được trong poster; nhưng session phải đóng
-        XCTAssertNil(ctrl.activeSessions[.right], "I9: clearStalePrimary phải đóng session drag")
+        XCTAssertNil(ctrl.sessionCoordinator.activeSessions[.right], "I9: clearStalePrimary phải đóng session drag")
     }
 
     func testClearStalePrimary_nonDragNoNativeUpPosted() throws {
@@ -77,12 +77,12 @@ final class EventTapWatchdogTests: XCTestCase {
 
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown, at: origin))
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
-        XCTAssertFalse(ctrl.activeSessions[.right]?.dragForwarded == true)
+        XCTAssertFalse(ctrl.sessionCoordinator.activeSessions[.right]?.dragForwarded == true)
 
         poster.reset()
-        ctrl.clearStalePrimary(.right)
+        ctrl.sessionCoordinator.clearStalePrimary(.right)
 
-        XCTAssertNil(ctrl.activeSessions[.right], "Session phải đóng")
+        XCTAssertNil(ctrl.sessionCoordinator.activeSessions[.right], "Session phải đóng")
         // Không có event được post bởi eventPoster (non-drag session)
         XCTAssertTrue(poster.posted.isEmpty, "Không được post event qua eventPoster cho non-drag session")
     }
@@ -98,7 +98,7 @@ final class EventTapWatchdogTests: XCTestCase {
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
 
         // Watchdog task phải được tạo
-        XCTAssertNotNil(ctrl.activeSessions[.right]?.watchdogWorkItem, "Watchdog task phải được tạo khi session mở")
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.right]?.watchdogWorkItem, "Watchdog task phải được tạo khi session mở")
     }
 
     func testWatchdog_taskCancelledOnSessionClose() throws {
@@ -108,12 +108,12 @@ final class EventTapWatchdogTests: XCTestCase {
 
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown, at: origin))
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
-        let session = try XCTUnwrap(ctrl.activeSessions[.right])
+        let session = try XCTUnwrap(ctrl.sessionCoordinator.activeSessions[.right])
 
         // Đóng session qua closeSession
-        ctrl.closeSession(.right)
+        ctrl.sessionCoordinator.closeSession(.right)
 
-        XCTAssertNil(ctrl.activeSessions[.right], "Session phải đóng")
+        XCTAssertNil(ctrl.sessionCoordinator.activeSessions[.right], "Session phải đóng")
         XCTAssertNil(session.watchdogWorkItem, "Watchdog task phải bị cancel sau closeSession")
     }
 }

@@ -101,11 +101,12 @@ final class GoogleTranslatorTests: XCTestCase {
             _ = try await translator.translate(text: "Hello", from: .english, to: .vietnamese)
             XCTFail("Expected HTTP 403 error to be thrown")
         } catch let error as TranslationEngineError {
-            XCTAssertEqual(error.kind, .authentication)
+            // Google is keyless: 403 is a quota/rate-limit problem, not authentication.
+            XCTAssertEqual(error.kind, .rateLimited)
             XCTAssertEqual(error.details.domain, "GoogleTranslator")
             XCTAssertEqual(error.details.code, 403)
             XCTAssertEqual(error.details.httpStatus, 403)
-            XCTAssertFalse(error.isRetryable)
+            XCTAssertTrue(error.isRetryable)
         } catch {
             XCTFail("Unexpected error type: \(error)")
         }

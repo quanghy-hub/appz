@@ -62,7 +62,7 @@ final class LiveWorkspace: WorkspaceProtocol {
 /// Watches for Apple Music/iTunes launches and terminates them automatically.
 /// Optionally launches a replacement app or opens a website.
 /// Monitors media Play key presses to intercept music playback attempts.
-/// Uses 2-stage termination: graceful first, force-terminate after 500ms timeout.
+/// Uses 2-stage termination: graceful first (polled for up to the grace delay), then force-terminate.
 @MainActor
 final class MusicBlockerService {
     /// Events emitted by the blocker service for status updates.
@@ -111,7 +111,7 @@ final class MusicBlockerService {
     init(
         workspace: WorkspaceProtocol = LiveWorkspace.shared,
         playKeyMonitor: PlayKeyMonitoring? = nil,
-        graceDelayNanoseconds: Int = 500_000_000
+        graceDelayNanoseconds: Int = 3_000_000_000
     ) {
         self.workspace = workspace
         self.playKeyMonitor = playKeyMonitor ?? MediaPlayKeyMonitor()
@@ -119,12 +119,6 @@ final class MusicBlockerService {
         self.playKeyMonitor.onPlayPressed = { [weak self] in
             Task { @MainActor in self?.handlePlayKeyPress() }
         }
-    }
-
-    /// Starts the service with the given enabled state and replacement value.
-    func start(isEnabled: Bool, replacementValue: String) {
-        updateReplacement(replacementValue)
-        setEnabled(isEnabled)
     }
 
     /// Sets whether the music blocker is enabled or not.
@@ -202,7 +196,7 @@ final class MusicBlockerService {
         blockRunningMusicApplications()
     }
 
-    /// Blocks the specified application using a 2-level asyncAfter flow:
+    /// Blocks the specified application using a 2-stage termination flow:
     /// Graceful termination first, followed by a forced termination if the grace delay elapses.
     private func block(_ application: any RunningApplicationProtocol) {
         let processIdentifier = application.processIdentifier
@@ -220,14 +214,17 @@ final class MusicBlockerService {
         // Handle stored in `blockTasks` so setEnabled(false)/cleanup() can cancel the grace-period waits.
         blockTasks[processIdentifier] = Task { @MainActor [weak self] in
             do {
-                try await Task.sleep(nanoseconds: UInt64(delayNanos))
+                // Poll instead of one fixed sleep: a slow graceful quit gets the full grace
+                // window before force-kill (and the failure report / replacement launch that
+                // follows it), while a fast exit proceeds immediately.
+                try await Self.waitForTermination(application, timeoutNanoseconds: delayNanos)
                 guard let self else { return }
                 if !application.isTerminated {
                     logger.warning("Blocked application did not terminate gracefully; forcing termination")
                     _ = application.forceTerminate()
                 }
 
-                try await Task.sleep(nanoseconds: UInt64(delayNanos))
+                try await Self.waitForTermination(application, timeoutNanoseconds: delayNanos)
                 finishBlock(
                     processIdentifier: processIdentifier,
                     application: application,
@@ -239,6 +236,22 @@ final class MusicBlockerService {
             } catch {
                 self?.logger.error("Block task failed: \(error.localizedDescription, privacy: .public)")
             }
+        }
+    }
+
+    /// Waits up to `timeoutNanoseconds` for termination, polling in short slices and returning as
+    /// soon as the application is gone. Throws `CancellationError` when the block task is cancelled.
+    @MainActor
+    private static func waitForTermination(
+        _ application: any RunningApplicationProtocol,
+        timeoutNanoseconds: Int
+    ) async throws {
+        guard timeoutNanoseconds > 0 else { return }
+        var waited: Int = 0
+        while !application.isTerminated, waited < timeoutNanoseconds {
+            let slice = min(100_000_000, timeoutNanoseconds - waited)
+            try await Task.sleep(nanoseconds: UInt64(slice))
+            waited += slice
         }
     }
 
@@ -272,7 +285,7 @@ final class MusicBlockerService {
     }
 
     private func isBlockedApplication(_ application: any RunningApplicationProtocol) -> Bool {
-        ["com.apple.Music", "com.apple.iTunes"].contains(application.bundleIdentifier)
+        MusicReplacement.blockedBundleIdentifiers.contains(application.bundleIdentifier ?? "")
     }
 
     private func launchReplacementIfNeeded() {
@@ -320,6 +333,16 @@ final class MusicBlockerService {
     }
 
     func cleanup() {
+        teardown()
+    }
+
+    isolated deinit {
+        // Runs on MainActor (hops there if the last release happens elsewhere).
+        teardown()
+    }
+
+    /// Shared teardown for cleanup()/deinit: stop observing, cancel pending blocks, stop the key monitor.
+    private func teardown() {
         if isObservingLaunches {
             workspace.notificationCenter.removeObserver(self)
             isObservingLaunches = false
@@ -328,16 +351,5 @@ final class MusicBlockerService {
         cancelPendingBlocks()
         playKeyMonitor.stop()
         onEvent = nil
-    }
-
-    isolated deinit {
-        // Runs on MainActor (hops there if the last release happens elsewhere).
-        if isObservingLaunches {
-            workspace.notificationCenter.removeObserver(self)
-        }
-        for task in blockTasks.values {
-            task.cancel()
-        }
-        // playKeyMonitor cleanup is handled by its own deinit
     }
 }

@@ -28,7 +28,8 @@ final class TranslationRetryPolicyTests: XCTestCase {
 
     func testTransientFailuresAreRetriedThenSucceed() async throws {
         let recorder = SleepRecorder()
-        let retrier = TranslationRetrier(policy: .default, sleeper: { duration in await recorder.record(duration) })
+        // Constant random 0.5 makes jitter a no-op (factor 1.0) for exact assertions.
+        let retrier = TranslationRetrier(policy: .default, sleeper: { duration in await recorder.record(duration) }, random: { 0.5 })
         let counter = AttemptCounter()
         let value = try await retrier.run {
             if await counter.next() < 3 {

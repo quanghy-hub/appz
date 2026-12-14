@@ -17,11 +17,11 @@ final class EventTapHoldComboTests: XCTestCase {
         let down = try XCTUnwrap(makeMouseDown(.rightMouseDown))
         // B1 DOWN → pending, t1 scheduled
         ctrl.handleForTesting(type: .rightMouseDown, event: down)
-        XCTAssertNotNil(ctrl.activeSessions[.right], "Session phải tạo cho B1 DOWN")
+        XCTAssertNotNil(ctrl.sessionCoordinator.activeSessions[.right], "Session phải tạo cho B1 DOWN")
 
         // t1 expires → HOLD
         scheduler.advance(by: 0.3)
-        XCTAssertEqual(ctrl.activeSessions[.right]?.state, .hold, "Session phải ở HOLD sau t1")
+        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .hold, "Session phải ở HOLD sau t1")
 
         // Scroll event khi đang HOLD → phải bị tiêu hoá (trả nil = consumed)
         let scroll = try XCTUnwrap(makeDiscreteScroll(deltaY: 3))
@@ -55,7 +55,7 @@ final class EventTapHoldComboTests: XCTestCase {
         let scroll = try XCTUnwrap(makeDiscreteScroll(deltaY: 3))
         let consumed = ctrl.handleForTesting(type: .scrollWheel, event: scroll)
         XCTAssertTrue(consumed, "I1: scroll trước t1 phải bị consume khi hold-combo layer bật")
-        XCTAssertEqual(ctrl.activeSessions[.right]?.state, .consumedByCombo, "Session phải chuyển consumedByCombo")
+        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .consumedByCombo, "Session phải chuyển consumedByCombo")
     }
 
     // MARK: I5: Long Hold fired → UP closes without replay
@@ -110,11 +110,11 @@ final class EventTapHoldComboTests: XCTestCase {
 
         let down2 = try XCTUnwrap(makeMouseDown(.rightMouseDown))
         ctrl2.handleForTesting(type: .rightMouseDown, event: down2)
-        XCTAssertNotNil(ctrl2.activeSessions[.right])
+        XCTAssertNotNil(ctrl2.sessionCoordinator.activeSessions[.right])
 
         // Advance past longHoldDelay → longHold fires
         etAdvanceDrain(scheduler, by: 0.6)
-        XCTAssertTrue(ctrl2.activeSessions[.right]?.longHoldFired == true, "longHoldFired phải là true")
+        XCTAssertTrue(ctrl2.sessionCoordinator.activeSessions[.right]?.longHoldFired == true, "longHoldFired phải là true")
         XCTAssertFalse(runner.ran.isEmpty, "Long hold action phải chạy")
 
         // B1 UP → I5: đóng session, không replay
@@ -123,7 +123,7 @@ final class EventTapHoldComboTests: XCTestCase {
 
         etAdvanceDrain(scheduler, by: 0.1)
         // Session đóng
-        XCTAssertNil(ctrl2.activeSessions[.right], "Session phải đóng sau B1 UP (I5)")
+        XCTAssertNil(ctrl2.sessionCoordinator.activeSessions[.right], "Session phải đóng sau B1 UP (I5)")
         // Không replay native click (không có DOWN/UP native được post bởi poster)
         let nativeUps = poster.posted.filter { $0.type == .rightMouseUp }
         XCTAssertTrue(nativeUps.isEmpty, "I5: không được replay click khi longHold đã fired")
@@ -154,8 +154,8 @@ final class EventTapHoldComboTests: XCTestCase {
 
         // t1 expires → HOLD (nhưng không có longHold)
         etAdvanceDrain(scheduler, by: 0.3)
-        XCTAssertEqual(ctrl.activeSessions[.right]?.state, .hold)
-        XCTAssertFalse(ctrl.activeSessions[.right]?.longHoldFired == true)
+        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .hold)
+        XCTAssertFalse(ctrl.sessionCoordinator.activeSessions[.right]?.longHoldFired == true)
 
         let up = try XCTUnwrap(makeMouseUp(.rightMouseUp))
         ctrl.handleForTesting(type: .rightMouseUp, event: up)

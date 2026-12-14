@@ -159,13 +159,8 @@ public struct HoldComboTiming: Codable, Hashable, Sendable {
         tapActionDelayMS = Self.clamped(value, min: 200, max: 800)
     }
 
-    public mutating func setScrollStepThreshold(_ value: Int) {
-        scrollStepThreshold = Swift.max(1, value)
-    }
-
-    public mutating func setScrollRepeatIntervalMS(_ value: Int) {
-        scrollRepeatIntervalMS = Self.clamped(value, min: 20, max: 1000)
-    }
+    // NOTE (#46): setScrollStepThreshold/setScrollRepeatIntervalMS deleted (no prod callers);
+    // values are set via init/decode only. `setTapActionDelayMS` kept (Settings UI caller).
 
     public static func clamped(_ value: Int, min: Int, max: Int) -> Int {
         Swift.min(Swift.max(value, min), max)

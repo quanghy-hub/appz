@@ -74,14 +74,6 @@ public final class ActionRegistry: @unchecked Sendable {
         }
     }
 
-    public static func definition(id: String) -> ActionDefinition? {
-        shared.definition(for: id)
-    }
-
-    public static func definition(_ id: String) -> ActionDefinition? {
-        shared.definition(for: id)
-    }
-
     public static func definition(for id: String) -> ActionDefinition? {
         shared.definition(for: id)
     }

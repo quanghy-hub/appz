@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Git pre-commit hook for TextZ
+
+export DEVELOPER_DIR="/Applications/Xcode-beta.app"
+export PATH="/opt/homebrew/bin:$PATH"
+
+echo "🔍 Running pre-commit code quality checks..."
+
+# 1. SwiftFormat
+if command -v swiftformat >/dev/null 2>&1; then
+    echo "🎨 Formatting Swift code with SwiftFormat..."
+    swiftformat .
+    # Re-stage modified Swift files
+    git add -u '*.swift'
+else
+    echo "⚠️ SwiftFormat not installed. Skipping auto-formatting."
+fi
+
+# 2. SwiftLint
+if command -v swiftlint >/dev/null 2>&1; then
+    echo "🚨 Checking logic and code rules with SwiftLint..."
+    swiftlint lint --quiet
+    if [ $? -ne 0 ]; then
+        echo "❌ SwiftLint found serious violations. Please fix errors before committing."
+        exit 1
+    fi
+else
+    echo "⚠️ SwiftLint not installed. Skipping linter check."
+fi
+
+echo "✅ Pre-commit checks passed successfully!"
+exit 0

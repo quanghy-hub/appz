@@ -30,5 +30,3 @@ public struct MacVisualEffectView: NSViewRepresentable {
         nsView.state = state
     }
 }
-
-public typealias VisualEffectView = MacVisualEffectView

@@ -89,14 +89,17 @@ struct AppzFoundationTests {
 
     @MainActor
     @Test
-    func launchAtLoginEnablingFromRequiresApprovalRegisters() throws {
+    func launchAtLoginEnablingFromRequiresApprovalIsNoOp() throws {
         let service = FakeLoginItemService(status: .requiresApproval)
         let manager = LaunchAtLoginManager(service: service)
 
+        // Đang chờ duyệt trong System Settings: không đăng ký lại, không ném lỗi;
+        // trạng thái pending vẫn lộ qua `status` và `isEnabled == false`.
         try manager.setEnabled(true)
 
-        #expect(service.registerCallCount == 1)
-        #expect(manager.isEnabled)
+        #expect(service.registerCallCount == 0)
+        #expect(!manager.isEnabled)
+        #expect(manager.status == .requiresApproval)
     }
 
     @MainActor

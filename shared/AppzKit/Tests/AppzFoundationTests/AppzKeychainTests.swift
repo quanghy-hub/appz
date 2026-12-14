@@ -6,12 +6,13 @@ import Testing
 struct AppzKeychainTests {
     @Test
     func savesReadsAndDeletes() {
-        let keychain = AppzKeychain(service: "test.service", backend: VolatileKeychainBackend())
+        let backend = VolatileKeychainBackend()
+        let keychain = AppzKeychain(service: "test.service", backend: backend)
         #expect(keychain.read(account: "token") == nil)
 
         #expect(keychain.save("secret-value", account: "token"))
         #expect(keychain.read(account: "token") == "secret-value")
-        #expect(keychain.readItem(account: "token")?.accessibility == AppzKeychain.whenUnlockedThisDeviceOnly)
+        #expect(backend.get(service: "test.service", account: "token")?.accessibility == AppzKeychain.whenUnlockedThisDeviceOnly)
 
         #expect(keychain.delete(account: "token"))
         #expect(keychain.read(account: "token") == nil)
