@@ -154,10 +154,10 @@ public enum AppzPasteboard {
             saving: savedItems,
             to: pasteboard
         ) {
-        case .written(let changeCount):
-            return changeCount
+        case let .written(changeCount):
+            changeCount
         case .changedExternally, .failed:
-            return nil
+            nil
         }
     }
 

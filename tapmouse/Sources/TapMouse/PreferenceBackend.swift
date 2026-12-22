@@ -209,5 +209,4 @@ public final class CFPreferencesBackend: PreferenceBackend, @unchecked Sendable 
         }
         return String(describing: cfValue)
     }
-
 }

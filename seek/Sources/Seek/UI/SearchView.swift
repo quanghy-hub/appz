@@ -208,8 +208,8 @@ struct SearchView: View {
         viewModel.isFolderMode ? "Đang quét thư mục…" : "Đang tải ứng dụng…"
     }
 
-    // Status text itself lives on the view model (`statusText`), so the panel controller's
-    // height derivation reads the exact same source instead of mirroring this view.
+    /// Status text itself lives on the view model (`statusText`), so the panel controller's
+    /// height derivation reads the exact same source instead of mirroring this view.
     private var statusColor: Color {
         if viewModel.launchError != nil {
             return .red

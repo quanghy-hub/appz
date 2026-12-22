@@ -10,7 +10,7 @@ public struct LanguageDetector: Sendable {
     /// One recognizer reused for every lookup (guarded by `recognizerLock`); creating an
     /// `NLLanguageRecognizer` per call dominated the cost of short-string detection.
     private static let recognizerLock = NSLock()
-    // Access is serialized by `recognizerLock` above.
+    /// Access is serialized by `recognizerLock` above.
     private nonisolated(unsafe) static let sharedRecognizer = NLLanguageRecognizer()
 
     private static func dominantLanguageCode(in text: String) -> String? {
@@ -126,5 +126,4 @@ public struct LanguageDetector: Sendable {
             return nil
         }
     }
-
 }

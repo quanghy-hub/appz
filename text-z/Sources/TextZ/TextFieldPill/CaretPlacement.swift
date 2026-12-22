@@ -85,7 +85,7 @@ enum CaretPlacement {
     /// inflated by 64pt on every side. A caret-like rect with zero width
     /// but positive height inside a screen is usable.
     static func isUsable(_ rect: CGRect, screenFrames: [CGRect]) -> Bool {
-        if rect.width == 0 && rect.height == 0 { return false }
+        if rect.width == 0, rect.height == 0 { return false }
         if rect.height <= 0 { return false }
         return screenFrames.contains { frame in
             rect.intersects(frame.insetBy(dx: -64, dy: -64))
@@ -105,7 +105,7 @@ enum CaretPlacement {
                 CGPoint(x: frame.minX, y: frame.minY),
                 CGPoint(x: frame.minX, y: frame.maxY),
                 CGPoint(x: frame.maxX, y: frame.minY),
-                CGPoint(x: frame.maxX, y: frame.maxY),
+                CGPoint(x: frame.maxX, y: frame.maxY)
             ]
             return corners.contains(rect.origin)
         }

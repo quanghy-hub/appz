@@ -247,7 +247,7 @@ final class MusicBlockerService {
         timeoutNanoseconds: Int
     ) async throws {
         guard timeoutNanoseconds > 0 else { return }
-        var waited: Int = 0
+        var waited = 0
         while !application.isTerminated, waited < timeoutNanoseconds {
             let slice = min(100_000_000, timeoutNanoseconds - waited)
             try await Task.sleep(nanoseconds: UInt64(slice))

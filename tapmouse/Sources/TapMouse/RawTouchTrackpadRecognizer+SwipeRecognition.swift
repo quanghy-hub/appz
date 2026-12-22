@@ -78,12 +78,8 @@ extension RawTouchTrackpadRecognizer {
                   fingerCount: .one,
                   x: Double(start.x),
                   y: Double(start.y)
-              )
-        else {
-            return
-        }
-
-        guard let averageDelta else { return }
+              ),
+              let averageDelta else { return }
         let absX = abs(averageDelta.x)
         let absY = abs(averageDelta.y)
         guard max(absX, absY) >= CGFloat(tuning.rawSwipeDistanceThreshold),
@@ -111,7 +107,7 @@ extension RawTouchTrackpadRecognizer {
 
     func edgeSwipeGesture(
         fingerCount: TrackpadFingerCount,
-        contacts: [RawTouchPoint],
+        contacts _: [RawTouchPoint],
         averageDelta: CGPoint?
     ) -> TrackpadGestureID? {
         guard let averageDelta, let start = gestureStartCentroid else { return nil }

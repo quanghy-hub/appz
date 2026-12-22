@@ -281,7 +281,6 @@ final class NativeTrackpadPreferenceGuard: @unchecked Sendable {
         }
     }
 
-
     private func rememberCurrentValueIfNeeded(for write: PreferenceWrite) {
         guard userDefaults.string(forKey: write.backupKey) == nil else {
             return

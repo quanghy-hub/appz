@@ -7,7 +7,7 @@ final class SettingsTrackpadToggleTests: XCTestCase {
     func testEdgeGestureToggleCannotRunNotifiesObjectWillChange() {
         let runner = ActionRunner(scheduler: ManualScheduler())
         let viewModel = SettingsViewModel(config: AppConfig(), actionRunner: runner) { _ in }
-        
+
         let gesture = TrackpadGestureID(fingerCount: .one, kind: .leftEdgeForceTop, edgeScope: .edgeSwipeRight)
 
         var notified = false

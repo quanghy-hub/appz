@@ -37,5 +37,4 @@ final class CredentialDraftTests: XCTestCase {
     }
 
     // MARK: - Equatable
-
 }

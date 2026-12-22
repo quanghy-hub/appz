@@ -17,7 +17,7 @@ final class TrackpadGestureController {
     private var rawTouchRecognizer: RawTouchTrackpadRecognizer!
     // #14: test seam (Debug only).
     #if DEBUG
-    var recentRawSwipeOverride: (@MainActor (TrackpadGestureID) -> Bool)?
+        var recentRawSwipeOverride: (@MainActor (TrackpadGestureID) -> Bool)?
     #endif
 
     private func makeRawTouchRecognizer() -> RawTouchTrackpadRecognizer {
@@ -236,12 +236,12 @@ final class TrackpadGestureController {
         // raw touch phát ra không được tự dedupe với chính nó.
         let isRecentRawSwipe: Bool
         #if DEBUG
-        isRecentRawSwipe = source == .publicEvent
-            && (recentRawSwipeOverride?(gesture)
-                ?? rawTouchRecognizer.recentlyRecognizedDirectSwipe(gesture, within: 0.8))
+            isRecentRawSwipe = source == .publicEvent
+                && (recentRawSwipeOverride?(gesture)
+                    ?? rawTouchRecognizer.recentlyRecognizedDirectSwipe(gesture, within: 0.8))
         #else
-        isRecentRawSwipe = source == .publicEvent
-            && rawTouchRecognizer.recentlyRecognizedDirectSwipe(gesture, within: 0.8)
+            isRecentRawSwipe = source == .publicEvent
+                && rawTouchRecognizer.recentlyRecognizedDirectSwipe(gesture, within: 0.8)
         #endif
         if isRecentRawSwipe {
             tapMouseLog("Trackpad swipe \(gesture.displayName) ignored: already recognized by raw touch")
@@ -320,28 +320,27 @@ final class TrackpadGestureController {
 }
 
 #if DEBUG
-// #13: test seams live in a DEBUG extension (not in production builds).
-extension TrackpadGestureController {
-    /// Chỉ dùng trong test: gọi executePublicSwipeCandidate với source .publicEvent
-    /// để kiểm tra dedupe mà không cần trigger NSEvent monitor thật.
-    func simulatePublicSwipe(_ gesture: TrackpadGestureID) {
-        executePublicSwipeCandidate(gesture, source: .publicEvent)
-    }
+    // #13: test seams live in a DEBUG extension (not in production builds).
+    extension TrackpadGestureController {
+        /// Chỉ dùng trong test: gọi executePublicSwipeCandidate với source .publicEvent
+        /// để kiểm tra dedupe mà không cần trigger NSEvent monitor thật.
+        func simulatePublicSwipe(_ gesture: TrackpadGestureID) {
+            executePublicSwipeCandidate(gesture, source: .publicEvent)
+        }
 
-    /// Chỉ dùng trong test: gọi execute với source .rawTouch để kiểm tra mapping lookup và logic execute.
-    func simulateRawTouchGesture(_ gesture: TrackpadGestureID) {
-        execute(gesture, source: .rawTouch)
-    }
+        /// Chỉ dùng trong test: gọi execute với source .rawTouch để kiểm tra mapping lookup và logic execute.
+        func simulateRawTouchGesture(_ gesture: TrackpadGestureID) {
+            execute(gesture, source: .rawTouch)
+        }
 
-    /// Chỉ dùng trong test: thiết lập trạng thái cho rawTouchRecognizer.
-    func setRawTouchStateForTesting(_ state: RawTouchTrackpadRecognizer.State) {
-        rawTouchRecognizer.state = state
-    }
+        /// Chỉ dùng trong test: thiết lập trạng thái cho rawTouchRecognizer.
+        func setRawTouchStateForTesting(_ state: RawTouchTrackpadRecognizer.State) {
+            rawTouchRecognizer.state = state
+        }
 
-    /// Chỉ dùng trong test: kiểm tra hasDoubleTapMapping closure.
-    func testHasDoubleTapMapping(_ fingerCount: TrackpadFingerCount) -> Bool {
-        rawTouchRecognizer.hasDoubleTapMapping?(fingerCount) == true
+        /// Chỉ dùng trong test: kiểm tra hasDoubleTapMapping closure.
+        func testHasDoubleTapMapping(_ fingerCount: TrackpadFingerCount) -> Bool {
+            rawTouchRecognizer.hasDoubleTapMapping?(fingerCount) == true
+        }
     }
-
-}
 #endif

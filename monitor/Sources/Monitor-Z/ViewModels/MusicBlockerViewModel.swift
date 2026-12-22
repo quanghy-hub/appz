@@ -64,7 +64,7 @@ final class MusicBlockerViewModel: ObservableObject {
             // Revoke while running: stop the blocker so it does not keep monitoring without
             // the Accessibility permission it depends on.
             permissionManager.onAccessibilityDenied = { [weak self] in
-                guard let self, self.isEnabled else { return }
+                guard let self, isEnabled else { return }
                 musicBlockerService.setEnabled(false)
             }
         } else if let accessibilityGrantedHook {

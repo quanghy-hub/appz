@@ -278,9 +278,11 @@ final class DictationSession {
         }
         throw DictationError.noEngineSucceeded(failures)
     }
+}
 
+private extension DictationSession {
     /// Chốt một lượt thành công và giải phóng audio đã thu (tới 4.8M mẫu).
-    private func succeeded(_ text: String, kind: EngineKind, duration: TimeInterval) -> DictationResult {
+    func succeeded(_ text: String, kind: EngineKind, duration: TimeInterval) -> DictationResult {
         let result = DictationResult(
             text: text,
             engine: kind,
@@ -292,7 +294,7 @@ final class DictationSession {
     }
 
     /// Đẩy lại audio đã thu theo từng chunk 1600 mẫu, nhường lượt giữa các chunk.
-    private func replay(_ samples: [Float], into candidate: TranscriptionEngine, token: Int) async throws {
+    func replay(_ samples: [Float], into candidate: TranscriptionEngine, token: Int) async throws {
         var index = 0
         while index < samples.count {
             try Task.checkCancellation()
@@ -310,21 +312,21 @@ final class DictationSession {
     }
 
     /// Ghi nhận việc bỏ audio vì chạm trần; chỉ log lần đầu để không spam.
-    private func markTruncated(dropped: Int) {
+    func markTruncated(dropped: Int) {
         guard !isTruncated else { return }
         isTruncated = true
         DebugLog.write("session truncate at \(Self.maxSamples) samples: dropped \(dropped)")
     }
 
     /// Chỉ giao partial của đúng lượt còn mở: partial tới muộn không vẽ sang lượt mới.
-    private func deliverPartial(_ text: String, token: Int) {
+    func deliverPartial(_ text: String, token: Int) {
         guard !isClosed, token == generation else { return }
         onPartial?(text)
     }
 
     /// Begin bằng vocabulary của lượt này; trả về engine khi mở xong, nil khi lỗi thường.
     /// Cancellation truyền thẳng như cancellation thay vì nil để caller thử engine kế tiếp.
-    private func open(_ candidate: TranscriptionEngine, kind: EngineKind, token: Int) async throws -> EngineKind? {
+    func open(_ candidate: TranscriptionEngine, kind: EngineKind, token: Int) async throws -> EngineKind? {
         try Task.checkCancellation()
         do {
             try await candidate.begin(vocabulary: vocabulary)

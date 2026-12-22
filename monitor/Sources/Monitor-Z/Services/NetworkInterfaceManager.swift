@@ -64,8 +64,7 @@ actor NetworkInterfaceManager {
         )
         storeRef = nil
         guard let global else { return nil }
-        let result = (global as? NSDictionary)?.value(forKey: "PrimaryInterface") as? String
-        return result
+        return (global as? NSDictionary)?.value(forKey: "PrimaryInterface") as? String
     }
 }
 

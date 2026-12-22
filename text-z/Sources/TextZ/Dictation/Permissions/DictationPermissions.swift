@@ -20,7 +20,6 @@ extension DictationPermissionMapping {
     static func speechAccess() -> SpeechAccess {
         speechAccess(for: SFSpeechRecognizer.authorizationStatus())
     }
-
 }
 
 /// Cổng quyền dùng chung qua `PermissionCoordinator` (AppzPermissions) cho Accessibility.

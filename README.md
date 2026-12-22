@@ -13,7 +13,7 @@ or menu-bar driven.
 | AppzKit | `shared/AppzKit` | Shared Swift Package: `AppzFoundation`, `AppzHotKey`, `AppzPermissions`, `AppzUI`. |
 | Monitor-Z | `monitor` | Menu bar network/system stats monitor with per-process audio mixer and Apple Music blocker. |
 | TapMouse | `tapmouse` | Mouse button, scroll and trackpad gesture remapper driven by a CGEvent tap. |
-| Translat-Z | `translat-z` | Floating panel for OCR screen translation, selection translation and clipboard history. |
+| TextZ | `text-z` | Floating panel for OCR screen translation, selection translation, dictation and clipboard history. |
 | Seek | `seek` | Global-hotkey Spotlight-style launcher for apps and folders. |
 
 ## Requirements
@@ -51,10 +51,10 @@ shared/
   Config/       xcodegen-base.yml (shared spec + AppzApp template) and Signing.xcconfig
   make/app.mk   Common Makefile targets included by every app Makefile
   scripts/      Repo-level helper scripts
-monitor/  tapmouse/  translat-z/  seek/
+monitor/  tapmouse/  text-z/  seek/
   project.yml   XcodeGen spec (targets, Info.plist properties, post-build scripts)
   Makefile      Sets APP and includes ../shared/make/app.mk, adds test/check targets
-  Sources/      App code (TapMouse/Translat-Z also keep a UI-free core module here)
+  Sources/      App code (TapMouse/TextZ also keep a UI-free core module here)
   Tests/        XCTest / Swift Testing suites
 ```
 

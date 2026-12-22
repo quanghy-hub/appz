@@ -1,5 +1,5 @@
-import AppzTranslation
 import AppzKitTestSupport
+import AppzTranslation
 import XCTest
 
 /// Regression tests for Claim 1: detectLanguage must never return (from == to).

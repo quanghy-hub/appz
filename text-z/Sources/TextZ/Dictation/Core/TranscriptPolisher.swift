@@ -130,7 +130,8 @@ public enum TranscriptPolisher {
     /// không phải câu văn nên không gắn dấu chấm cuối.
     private static func looksNonSentence(_ text: String) -> Bool {
         if text.contains("://") || text.contains("`") || text.contains("=>")
-            || text.contains("()") || text.contains("{}") {
+            || text.contains("()") || text.contains("{}")
+        {
             return true
         }
         // Một token duy nhất chứa "/" là URL/path; chứa "." với đuôi chữ 2–5 ký tự là domain/tên file.
@@ -141,10 +142,11 @@ public enum TranscriptPolisher {
         guard text.contains(".") else { return false }
         let parts = text.split(separator: ".", omittingEmptySubsequences: false)
         guard let lastPart = parts.last, (2 ... 5).contains(lastPart.count),
-              parts.dropLast().contains(where: { $0.contains(where: { $0.isLetter }) }) else {
+              parts.dropLast().contains(where: { $0.contains(where: \.isLetter) })
+        else {
             return false
         }
-        return lastPart.allSatisfy { $0.isLetter }
+        return lastPart.allSatisfy(\.isLetter)
     }
 
     private static let closingCharacters: Set<Character> = [")", "]", "}", "\"", "'", "”", "’", "»"]

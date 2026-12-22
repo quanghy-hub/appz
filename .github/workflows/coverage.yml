@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [AppzKit, monitor, seek, translat-z, tapmouse]
+        module: [AppzKit, monitor, seek, text-z, tapmouse]
     steps:
       - name: Checkout
         uses: actions/checkout@v4

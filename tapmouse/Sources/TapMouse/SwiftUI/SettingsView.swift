@@ -21,19 +21,19 @@ enum SettingsWindowLayout {
         CGSize(width: AppzPanelMetrics.standardSettingsWidth, height: AppzPanelMetrics.standardSettingsHeight)
     }
 
-    /// Minimum height the SwiftUI root demands.
-    ///
-    /// Must stay 0. `NSWindow.minSize` is a *frame* size (titlebar included), so the content area at
-    /// the minimum window size is shorter than `contentMinimumSize`. Demanding that height as a root
-    /// minimum makes `NSHostingView` center and clip the oversized content: the top padding of the
-    /// header disappears and the segmented picker loses its top edge.
+    // Minimum height the SwiftUI root demands.
+    //
+    // Must stay 0. `NSWindow.minSize` is a *frame* size (titlebar included), so the content area at
+    // the minimum window size is shorter than `contentMinimumSize`. Demanding that height as a root
+    // minimum makes `NSHostingView` center and clip the oversized content: the top padding of the
+    // header disappears and the segmented picker loses its top edge.
 
-    /// Leading inset of the section-picker header row.
-    ///
-    /// Must stay 0: the header spans the full window width, so the picker is centered on the window.
-    /// Adding a leading inset to "center" it over the content column shifts it right by half the
-    /// inset. If the picker ever needs to be centered on the content column, move the header into
-    /// the right column instead of padding it.
+    // Leading inset of the section-picker header row.
+    //
+    // Must stay 0: the header spans the full window width, so the picker is centered on the window.
+    // Adding a leading inset to "center" it over the content column shifts it right by half the
+    // inset. If the picker ever needs to be centered on the content column, move the header into
+    // the right column instead of padding it.
 }
 
 @MainActor

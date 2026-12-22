@@ -52,29 +52,14 @@ final class SystemMonitorViewModel: ObservableObject {
             while !Task.isCancelled {
                 guard let self, pollingGeneration == myGeneration else { return }
 
-                if let primaryInterface = await networkInterfaceManager.getPrimaryInterface() {
-                    let speed = await netTrafficStat.getSpeed(for: primaryInterface)
-                    guard !Task.isCancelled, pollingGeneration == myGeneration else { return }
-                    updateNetworkSpeedText(with: speed, unit: unit)
-                } else {
-                    guard !Task.isCancelled, pollingGeneration == myGeneration else { return }
-                    // No primary interface: show idle state instead of stale value
-                    menuText = SpeedFormatter.format(upload: 0, download: 0, unit: unit)
-                }
-
-                let cpu = showCPU ? await systemStatsMonitor.getCPUUsage() : nil
-                let ram = showRAM ? await systemStatsMonitor.getRAMUsage() : nil
-                let battery = showBattery ? await systemStatsMonitor.getBatteryInfo() : nil
-
-                guard !Task.isCancelled, pollingGeneration == myGeneration else { return }
-
-                if let cpu { cpuUsage = cpu }
-                if let ram { ramUsage = ram }
-                if let battery {
-                    batteryLevel = battery.level
-                    batteryIsCharging = battery.isCharging
-                    batteryHasBattery = battery.hasBattery
-                }
+                let shouldContinue = await pollOnce(
+                    generation: myGeneration,
+                    unit: unit,
+                    showCPU: showCPU,
+                    showRAM: showRAM,
+                    showBattery: showBattery
+                )
+                guard shouldContinue else { return }
 
                 do {
                     try await Task.sleep(nanoseconds: UInt64(interval.rawValue * 1_000_000_000))
@@ -84,6 +69,39 @@ final class SystemMonitorViewModel: ObservableObject {
                 }
             }
         }
+    }
+
+    private func pollOnce(
+        generation: Int,
+        unit: SpeedUnit,
+        showCPU: Bool,
+        showRAM: Bool,
+        showBattery: Bool
+    ) async -> Bool {
+        if let primaryInterface = await networkInterfaceManager.getPrimaryInterface() {
+            let speed = await netTrafficStat.getSpeed(for: primaryInterface)
+            guard !Task.isCancelled, pollingGeneration == generation else { return false }
+            updateNetworkSpeedText(with: speed, unit: unit)
+        } else {
+            guard !Task.isCancelled, pollingGeneration == generation else { return false }
+            // No primary interface: show idle state instead of stale value
+            menuText = SpeedFormatter.format(upload: 0, download: 0, unit: unit)
+        }
+
+        let cpu = showCPU ? await systemStatsMonitor.getCPUUsage() : nil
+        let ram = showRAM ? await systemStatsMonitor.getRAMUsage() : nil
+        let battery = showBattery ? await systemStatsMonitor.getBatteryInfo() : nil
+
+        guard !Task.isCancelled, pollingGeneration == generation else { return false }
+
+        if let cpu { cpuUsage = cpu }
+        if let ram { ramUsage = ram }
+        if let battery {
+            batteryLevel = battery.level
+            batteryIsCharging = battery.isCharging
+            batteryHasBattery = battery.hasBattery
+        }
+        return true
     }
 
     func stopPolling() {

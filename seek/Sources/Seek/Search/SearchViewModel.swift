@@ -136,7 +136,14 @@ final class SearchViewModel: ObservableObject {
         isFolderMode ? folderResults.count : results.count
     }
 
-    init(catalog: AppCatalog, coordinator: FolderScanCoordinator, engine: SearchResultsEngine, actions: SearchActions, icons: AppzFileIconCache? = nil, home: String = NSHomeDirectory()) {
+    init(
+        catalog: AppCatalog,
+        coordinator: FolderScanCoordinator,
+        engine: SearchResultsEngine,
+        actions: SearchActions,
+        icons: AppzFileIconCache? = nil,
+        home: String = NSHomeDirectory()
+    ) {
         self.catalog = catalog
         self.coordinator = coordinator
         self.home = home

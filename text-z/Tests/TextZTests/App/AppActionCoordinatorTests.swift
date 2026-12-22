@@ -1,6 +1,6 @@
 import AppKit
-import AppzKitTestSupport
 import AppzClipboard
+import AppzKitTestSupport
 import AppzTranslation
 import XCTest
 
@@ -312,5 +312,4 @@ final class AppActionCoordinatorTests: XCTestCase {
         XCTAssertEqual(AppActionCoordinator.hoverTranslateAction(for: .empty), .showEmptyPanel)
         XCTAssertEqual(AppActionCoordinator.hoverTranslateAction(for: .text("Hola")), .translate("Hola"))
     }
-
 }

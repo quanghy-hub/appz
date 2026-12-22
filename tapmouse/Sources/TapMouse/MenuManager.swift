@@ -20,7 +20,13 @@ enum MenuFactory {
         [
             menuItem(title: "Cài đặt", action: #selector(AppDelegate.showSettings), keyEquivalent: ",", target: target),
             menuItem(title: "Thiết lập quyền", action: #selector(AppDelegate.showPermissionsWindow), keyEquivalent: "", target: target),
-            menuItem(title: "Tạm dừng", action: #selector(AppDelegate.togglePause), keyEquivalent: "p", modifiers: [.command, .shift], target: target),
+            menuItem(
+                title: "Tạm dừng",
+                action: #selector(AppDelegate.togglePause),
+                keyEquivalent: "p",
+                modifiers: [.command, .shift],
+                target: target
+            ),
             .separator(),
             menuItem(title: "Thoát TapMouse", action: #selector(AppDelegate.quit), keyEquivalent: "q", target: target)
         ]

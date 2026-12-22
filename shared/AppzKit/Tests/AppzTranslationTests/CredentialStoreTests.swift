@@ -1,5 +1,5 @@
-@testable import AppzTranslation
 import AppzKitTestSupport
+@testable import AppzTranslation
 import Foundation
 import Security
 import XCTest

@@ -31,13 +31,12 @@ public enum DictationError: Error, LocalizedError, Equatable {
         case let .noEngineSucceeded(errors): L10n.format("dictation.error.noEngineSucceededFormat", errors.joined(separator: "; "))
         }
     }
-
 }
 
 /// Câu hiển thị cho lỗi HTTP. 429/5xx là lỗi tạm thời nên gợi ý thử lại hoặc đổi engine,
 /// và không bao giờ lộ text tiếng Anh của URLSession ra overlay.
-extension DictationError {
-    public static func httpDescription(status: Int, message: String) -> String {
+public extension DictationError {
+    static func httpDescription(status: Int, message _: String) -> String {
         switch status {
         case 429:
             L10n.string("dictation.error.httpTooManyRequests")
@@ -53,7 +52,7 @@ extension DictationError {
     }
 
     /// Transcript một phần mang theo khi lỗi là `.incomplete`; rỗng coi như không có.
-    public var incompletePartial: String? {
+    var incompletePartial: String? {
         switch self {
         case let .incomplete(partial):
             let trimmed = partial.trimmingCharacters(in: .whitespacesAndNewlines)

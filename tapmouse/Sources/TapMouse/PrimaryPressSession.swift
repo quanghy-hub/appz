@@ -49,4 +49,3 @@ final class PrimaryPressSession {
         watchdogWorkItem = nil
     }
 }
-

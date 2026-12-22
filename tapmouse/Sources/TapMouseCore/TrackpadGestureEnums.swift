@@ -120,14 +120,14 @@ public extension TrackpadGestureKind {
 
     /// The 8 special (force) positions shown in edge settings (#27): single catalog
     /// replacing per-view tables in SettingsEdgeView/MiniTrackpadView/GestureCueView.
-    public static let specialPositions: [TrackpadGestureKind] = [
+    static let specialPositions: [TrackpadGestureKind] = [
         .leftEdgeForceTop, .leftEdgeForceBottom,
         .topEdgeForceLeft, .topEdgeForceCenterLeft, .topEdgeForceRight,
         .bottomEdgeForceLeft, .bottomEdgeForceCenterLeft, .bottomEdgeForceRight
     ]
 
     /// Fractional rect (x,y,w,h in 0...1) of this position on a mini trackpad, or nil.
-    public var miniTrackpadRect: (x: Double, y: Double, w: Double, h: Double)? {
+    var miniTrackpadRect: (x: Double, y: Double, w: Double, h: Double)? {
         switch self {
         case .leftEdgeForceTop: (0, 0, 0.25, 0.5)
         case .leftEdgeForceMiddle: (0, 0.25, 0.25, 0.5)

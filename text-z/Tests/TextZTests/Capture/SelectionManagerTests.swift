@@ -204,5 +204,4 @@ final class SelectionManagerTests: XCTestCase {
         )
         XCTAssertTrue(movePasteSimulated)
     }
-
 }

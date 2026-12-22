@@ -244,5 +244,4 @@ final class AppDelegateTests: XCTestCase {
 
         XCTAssertEqual(Set(fake.registrations.map(\.shortcut)).count, fake.registrations.count, "Registered shortcuts must be distinct")
     }
-
 }

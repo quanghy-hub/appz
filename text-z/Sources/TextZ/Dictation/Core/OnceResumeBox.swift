@@ -24,13 +24,13 @@ public final class OnceResumeBox<T: Sendable>: @unchecked Sendable {
     }
 }
 
-extension OnceResumeBox where T == Void {
-    // Tương thích caller cũ (DictationController): `OnceResumeBox()` suy ra Void nhờ init này.
-    public convenience init() {
+public extension OnceResumeBox where T == Void {
+    /// Tương thích caller cũ (DictationController): `OnceResumeBox()` suy ra Void nhờ init này.
+    convenience init() {
         self.init(nil)
     }
 
-    public func resume() {
+    func resume() {
         resume(with: ())
     }
 }

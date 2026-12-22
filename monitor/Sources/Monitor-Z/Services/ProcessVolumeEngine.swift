@@ -53,7 +53,8 @@ final class ProcessVolumeEngine {
         queue: DispatchQueue,
         rendererFactory: @escaping @Sendable (_ audioObjectIDs: [UInt32], _ gain: Float) -> ProcessGainRendering?,
         volumeLookup: ((String) -> Double)? = nil,
-        defaultOutputUIDProvider: @escaping @Sendable () -> String? = { ProcessGainRenderer.currentDefaultOutputDeviceUID() }
+        defaultOutputUIDProvider: @escaping @Sendable ()
+            -> String? = { ProcessGainRenderer.currentDefaultOutputDeviceUID() }
     ) {
         self.queue = queue
         self.rendererFactory = rendererFactory
@@ -160,7 +161,8 @@ final class ProcessVolumeEngine {
         // with the persisted gain instead of staying silent on the old aggregate device.
         let currentOutputUID = defaultOutputUIDProvider()
         for (targetID, engine) in Array(engines) where activeTargets[targetID] != engine.audioObjectIDs
-            || Self.isStaleOutputDevice(engine.outputDeviceUID, currentOutputUID: currentOutputUID) {
+            || Self.isStaleOutputDevice(engine.outputDeviceUID, currentOutputUID: currentOutputUID)
+        {
             engines.removeValue(forKey: targetID)
             stopOffMain(engine)
         }

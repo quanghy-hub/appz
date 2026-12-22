@@ -45,5 +45,4 @@ public extension ClipboardHistoryStore {
         }
         return loaded
     }
-
 }

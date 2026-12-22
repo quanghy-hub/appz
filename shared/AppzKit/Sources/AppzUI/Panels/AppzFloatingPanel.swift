@@ -100,8 +100,9 @@ open class AppzFloatingPanel: NSPanel {
     }
 
     private func startOutsideClickMonitorIfNeeded() {
-        guard !isOutsideClickDismissMonitorActive else { return }
-        guard Self.shouldMonitorOutsideClicks(enableOutsideClickDismiss: enableOutsideClickDismiss, isVisible: isVisible) else {
+        guard !isOutsideClickDismissMonitorActive,
+              Self.shouldMonitorOutsideClicks(enableOutsideClickDismiss: enableOutsideClickDismiss, isVisible: isVisible)
+        else {
             return
         }
         outsideClickMonitor.start(for: self) { [weak self] in

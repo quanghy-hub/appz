@@ -257,7 +257,8 @@ final class ProcessGainRenderer: ProcessGainRendering, @unchecked Sendable {
             AudioObjectGetPropertyData(aggregateID, &formatAddress, 0, nil, &formatSize, pointer)
         }
         if formatStatus == noErr, formatSize == UInt32(MemoryLayout<AudioStreamBasicDescription>.size),
-           !Self.isExpectedStreamFormat(streamFormat) {
+           !Self.isExpectedStreamFormat(streamFormat)
+        {
             logger.warning("Process volume renderer failed: unexpected stream format")
             return false
         }

@@ -24,6 +24,7 @@ public enum AppzPanelMetrics {
     /// Chiều rộng panel tiện ích mở rộng (Clipboard History, Action Picker)
     public static let utilityPanelWidth: CGFloat = standardPopupWidth
     public static let utilityPanelHeight: CGFloat = 480
+
     // MARK: - Dialogs & Preferences Windows
 
     /// Chiều rộng chuẩn của cửa sổ Cài đặt chính (Settings Window)

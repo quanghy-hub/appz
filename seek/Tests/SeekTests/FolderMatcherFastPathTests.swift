@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 // MARK: - Reference implementation of the rank algorithm
+
 // Intentionally mirrors current `SearchScoring` tiers, including the `/` word separator
 // and the all-tokens-matched tier below `contains` (both added deliberately: path queries
 // like `~/proj/appz` now rank by token matches instead of falling through to subsequence).

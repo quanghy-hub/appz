@@ -1,6 +1,6 @@
 import AppKit
-import AppzKitTestSupport
 import AppzHotKey
+import AppzKitTestSupport
 import AppzTranslation
 import XCTest
 

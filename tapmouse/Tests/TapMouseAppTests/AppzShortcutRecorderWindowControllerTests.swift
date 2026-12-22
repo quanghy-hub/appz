@@ -5,7 +5,7 @@ import XCTest
 /// Ported from AppzHotKeyTests when `AppzShortcutRecorderWindowController` moved to TapMouse:
 /// closing the window must release the high-priority event tap (P0 keyboard lockup).
 @MainActor
-final class AppzShortcutRecorderWindowControllerTests: XCTestCase {
+final class ShortcutRecorderWindowTests: XCTestCase {
     func testRecorderWindowControllerIsItsOwnWindowDelegate() {
         let controller = AppzShortcutRecorderWindowController()
         XCTAssertNotNil(controller.window)

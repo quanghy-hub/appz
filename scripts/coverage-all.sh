@@ -10,7 +10,7 @@
 #   * Schemes are listed explicitly instead of parsed from project.yml: XcodeGen derives them and a
 #     silent rename would otherwise turn coverage into a no-op.
 #
-# Usage: scripts/coverage-all.sh [module ...]      modules: AppzKit monitor seek translat-z tapmouse
+# Usage: scripts/coverage-all.sh [module ...]      modules: AppzKit monitor seek text-z tapmouse
 
 set -uo pipefail
 
@@ -22,14 +22,14 @@ mkdir -p "$OUT"
 
 modules=("$@")
 if [ "${#modules[@]}" -eq 0 ]; then
-    modules=(AppzKit monitor seek translat-z tapmouse)
+    modules=(AppzKit monitor seek text-z tapmouse)
 fi
 
 project_name() {
     case "$1" in
         monitor) echo "Monitor-Z" ;;
         seek) echo "Seek" ;;
-        translat-z) echo "TranslatZ" ;;
+        text-z) echo "TextZ" ;;
         tapmouse) echo "TapMouse" ;;
         *) echo "" ;;
     esac
@@ -39,7 +39,7 @@ schemes_of() {
     case "$1" in
         monitor) echo "Monitor-Z" ;;
         seek) echo "Seek" ;;
-        translat-z) echo "TranslatZTests" ;;
+        text-z) echo "TextZTests" ;;
         tapmouse) echo "TapMouseCoreTests TapMouseAppTests" ;;
         *) echo "" ;;
     esac

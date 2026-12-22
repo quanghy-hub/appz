@@ -1,5 +1,5 @@
-import AppzTranslation
 import AppzKitTestSupport
+import AppzTranslation
 import Foundation
 import XCTest
 
@@ -196,5 +196,4 @@ extension TranslationEngineError {
     static var allKinds: [TranslationErrorKind] {
         TranslationErrorKind.allCases
     }
-
 }

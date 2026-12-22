@@ -201,7 +201,6 @@ extension TranslationEngineError: LocalizedError {
         }
         return userFacingMessage
     }
-
 }
 
 extension TranslationEngineError: CustomNSError {
@@ -237,14 +236,14 @@ public extension TranslationEngineError {
     /// Single construction point for every typed failure; the named factories below delegate here.
     static func make(kind: TranslationErrorKind, details: TranslationFailureDetails) -> TranslationEngineError {
         switch kind {
-        case .network: return .network(details)
-        case .authentication: return .authentication(details)
-        case .unsupportedLanguage: return .unsupportedLanguage(details)
-        case .rateLimited: return .rateLimited(details)
-        case .cancelled: return .cancelled(details)
-        case .invalidResponse: return .invalidResponse(details)
-        case .configuration: return .configuration(details)
-        case .textTooLong: return .textTooLong(details)
+        case .network: .network(details)
+        case .authentication: .authentication(details)
+        case .unsupportedLanguage: .unsupportedLanguage(details)
+        case .rateLimited: .rateLimited(details)
+        case .cancelled: .cancelled(details)
+        case .invalidResponse: .invalidResponse(details)
+        case .configuration: .configuration(details)
+        case .textTooLong: .textTooLong(details)
         }
     }
 

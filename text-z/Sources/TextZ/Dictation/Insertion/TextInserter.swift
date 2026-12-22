@@ -1,12 +1,15 @@
+// swiftlint:disable file_length
 import AppKit
 import ApplicationServices
 import AppzPasteboard
 import Carbon.HIToolbox
 import Foundation
 
+// swiftlint:disable type_body_length
 /// Chèn text vào app đang focus: clipboard + ⌘V rồi khôi phục clipboard.
 /// Chờ modifier nhả hết trước khi ⌘V để Fn/⌥ còn giữ không biến thành phím tắt khác.
 enum TextInserter {
+    // swiftlint:enable type_body_length
     enum Outcome: Equatable {
         case pasted
         case copiedOnly
@@ -37,17 +40,17 @@ enum TextInserter {
 
     /// Dấu riêng ghi kèm transcript để biết clipboard vẫn là bản của mình:
     /// clipboard manager hay user copy thứ khác đều làm mất dấu này.
-    private static let transcriptMarker = AppzPasteboardMarker(
+    static let transcriptMarker = AppzPasteboardMarker(
         type: NSPasteboard.PasteboardType("com.best.textz.transcript"),
         value: "1",
         extraTypes: [NSPasteboard.PasteboardType("org.nspasteboard.TransientType")]
     )
-    private static let restoreDelay = Duration.milliseconds(600)
+    static let restoreDelay = Duration.milliseconds(600)
     /// Khi user phải tự dán, transcript chỉ được nằm trên clipboard tối đa 60 s.
-    private static let cleanupDelay = Duration.seconds(60)
+    static let cleanupDelay = Duration.seconds(60)
     /// Khoá dedup staging theo (pid, thời điểm process khởi động): pid có thể
     /// được tái dùng bởi một app khác sau khi app cũ chết.
-    private struct StagingKey: Hashable {
+    struct StagingKey: Hashable {
         let pid: pid_t
         let startTime: Date
     }
@@ -55,12 +58,12 @@ enum TextInserter {
     /// Các (pid, startTime) đã staging `AXEnhancedUserInterface` thành công
     /// (cho target Chromium/Electron từ chối `AXManualAccessibility`).
     /// Chỉ chạm từ đường `@MainActor insert`.
-    @MainActor private static var enhancedUIKeys: Set<StagingKey> = []
+    @MainActor static var enhancedUIKeys: Set<StagingKey> = []
     /// Các (pid, startTime) đã bật `AXManualAccessibility` thành công để đánh
     /// thức cây AX của Chromium/Electron (Helium). Chỉ chạm từ đường `@MainActor insert`.
-    @MainActor private static var manualA11yKeys: Set<StagingKey> = []
+    @MainActor static var manualA11yKeys: Set<StagingKey> = []
 
-    private static func stagingKey(for pid: pid_t) -> StagingKey {
+    static func stagingKey(for pid: pid_t) -> StagingKey {
         let startTime = NSWorkspace.shared.runningApplications
             .first { $0.processIdentifier == pid }?.launchDate ?? .distantPast
         return StagingKey(pid: pid, startTime: startTime)
@@ -68,7 +71,7 @@ enum TextInserter {
 
     /// Ngủ có nhận biết huỷ: `false` khi bị huỷ (kể cả khi `Task.sleep` throw
     /// vì huỷ) thay vì nuốt lỗi bằng `try?` như trước.
-    private static func sleepUnlessCancelled(_ duration: Duration) async -> Bool {
+    static func sleepUnlessCancelled(_ duration: Duration) async -> Bool {
         do {
             try await Task.sleep(for: duration)
         } catch {
@@ -78,6 +81,7 @@ enum TextInserter {
     }
 
     @MainActor
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     static func insert(_ text: String) async -> Outcome {
         let pasteboard = NSPasteboard.general
         // App đích tại thời điểm có yêu cầu chèn. ⌘V chỉ được gửi nếu app trước vẫn là app này.
@@ -112,7 +116,8 @@ enum TextInserter {
         // không tốn thêm thời gian. Vẫn nil hết polling thì giữ đường heuristic
         // unverifiable cũ (không chặn dán các field có AXValue nil vĩnh viễn).
         if firstSnapshot == nil, let targetPID,
-           targetPID != ProcessInfo.processInfo.processIdentifier {
+           targetPID != ProcessInfo.processInfo.processIdentifier
+        {
             var wakeHitTestDone = false
             wakeTargetAX(pid: targetPID, hitTestDone: &wakeHitTestDone)
             await stageEnhancedUI(pid: targetPID)
@@ -168,7 +173,7 @@ enum TextInserter {
             saving: savedItems,
             to: pasteboard
         ) {
-        case .written(let changeCount):
+        case let .written(changeCount):
             marker = changeCount
         case .changedExternally:
             // Clipboard đổi trong lúc chờ (wake/đọc AX): không đụng vào bản mới.
@@ -297,12 +302,12 @@ enum TextInserter {
                 }
                 func token(for kind: VerifyKind) -> String {
                     switch kind {
-                    case .confirmed: return confirmedToken
-                    case .contains: return containsToken
-                    case .containsAnywhere: return containsAnywhereToken
-                    case .containsNormalized: return containsNormalizedToken
-                    case .stillInitial: return "stillInitial"
-                    case .mismatch: return "mismatch"
+                    case .confirmed: confirmedToken
+                    case .contains: containsToken
+                    case .containsAnywhere: containsAnywhereToken
+                    case .containsNormalized: containsNormalizedToken
+                    case .stillInitial: "stillInitial"
+                    case .mismatch: "mismatch"
                     }
                 }
                 if index > 0 {
@@ -316,7 +321,7 @@ enum TextInserter {
                         saving: savedItems,
                         to: pasteboard
                     ) {
-                    case .written(let newMarker):
+                    case let .written(newMarker):
                         currentMarker = newMarker
                     case .changedExternally:
                         DebugLog.write("[insert] clipboard changed during ladder, abort without writing")
@@ -365,8 +370,9 @@ enum TextInserter {
                    let preDelivery = readFocusedSnapshot(targetPID: targetPID),
                    sameElement(preDelivery.element, baselineElement),
                    preDelivery.value != baselineValue
-                       || preDelivery.range.location != baselineRange.location
-                       || preDelivery.range.length != baselineRange.length {
+                   || preDelivery.range.location != baselineRange.location
+                   || preDelivery.range.length != baselineRange.length
+                {
                     baselineValue = preDelivery.value
                     baselineRange = preDelivery.range
                     let expected = expectedAfterInsert(snapshotValue: preDelivery.value, snapshotRange: preDelivery.range, inserting: adjustedText)
@@ -389,7 +395,8 @@ enum TextInserter {
                     }
                     if let baselineElement,
                        let prePress = readFocusedSnapshot(targetPID: targetPID),
-                       sameElement(prePress.element, baselineElement) {
+                       sameElement(prePress.element, baselineElement)
+                    {
                         baselineValue = prePress.value
                         baselineRange = prePress.range
                         let expected = expectedAfterInsert(snapshotValue: prePress.value, snapshotRange: prePress.range, inserting: adjustedText)
@@ -405,7 +412,8 @@ enum TextInserter {
                 case .pidPost:
                     let eventSource = CGEventSource(stateID: .combinedSessionState)
                     guard let keyDown = CGEvent(keyboardEventSource: eventSource, virtualKey: 9, keyDown: true),
-                          let keyUp = CGEvent(keyboardEventSource: eventSource, virtualKey: 9, keyDown: false) else {
+                          let keyUp = CGEvent(keyboardEventSource: eventSource, virtualKey: 9, keyDown: false)
+                    else {
                         DebugLog.write("[insert] pidPostCmdV failed to create events")
                         continue
                     }
@@ -425,7 +433,7 @@ enum TextInserter {
                 deliveredCount += 1
                 var status: String?
                 var lastKind: VerifyKind?
-                for _ in 0..<14 {
+                for _ in 0 ..< 14 {
                     if await !sleepUnlessCancelled(.milliseconds(50)) { break }
                     guard let snapshot = readFocusedSnapshot(targetPID: targetPID) else { continue }
                     // Chỉ tín nhiệm snapshot từ đúng element đã chụp baseline.
@@ -448,13 +456,12 @@ enum TextInserter {
                     }
                     if status != nil { break }
                 }
-                let classified: String
-                if let status {
-                    classified = status
+                let classified: String = if let status {
+                    status
                 } else if let lastKind {
-                    classified = token(for: lastKind)
+                    token(for: lastKind)
                 } else {
-                    classified = "mismatch"
+                    "mismatch"
                 }
                 verifyStatus = classified
                 if status != nil {
@@ -480,7 +487,8 @@ enum TextInserter {
                         if await !sleepUnlessCancelled(.milliseconds(50)) { break }
                         quiesceReads += 1
                         guard let snapshot = readFocusedSnapshot(targetPID: targetPID),
-                              baselineElement == nil || sameElement(snapshot.element, baselineElement) else {
+                              baselineElement == nil || sameElement(snapshot.element, baselineElement)
+                        else {
                             stableReads = 0
                             lastStableValue = nil
                             lastStableRange = nil
@@ -510,7 +518,8 @@ enum TextInserter {
                         }
                         if snapshot.value == lastStableValue,
                            snapshot.range.location == lastStableRange?.location,
-                           snapshot.range.length == lastStableRange?.length {
+                           snapshot.range.length == lastStableRange?.length
+                        {
                             stableReads += 1
                         } else {
                             stableReads = 1
@@ -543,7 +552,7 @@ enum TextInserter {
             var readableAbsentOnFirstPaste = false
             if let targetPID {
                 var sawReadableSnapshot = false
-                for _ in 0..<16 {
+                for _ in 0 ..< 16 {
                     if await !sleepUnlessCancelled(.milliseconds(50)) { break }
                     guard let snapshot = readFocusedSnapshot(targetPID: targetPID) else { continue }
                     sawReadableSnapshot = true
@@ -577,7 +586,7 @@ enum TextInserter {
             }
             var containsAfterRepost = false
             if let targetPID {
-                for _ in 0..<16 {
+                for _ in 0 ..< 16 {
                     if await !sleepUnlessCancelled(.milliseconds(50)) { break }
                     guard let snapshot = readFocusedSnapshot(targetPID: targetPID) else { continue }
                     if meaningfulText, (snapshot.value as String).contains(adjustedText) {
@@ -595,683 +604,5 @@ enum TextInserter {
             DebugLog.write("[insert] verify=stillMissing target=\(rescueTargetLabel)")
             return .unconfirmed
         }
-    }
-
-    // MARK: - Outcomes
-
-    /// Đường chỉ copy: ghi transcript ngay (kèm snapshot cũ) rồi hẹn xoá sau `cleanupDelay`.
-    @MainActor
-    private static func copyOnlyBeforePaste(
-        _ text: String,
-        reason: String,
-        pasteboard: NSPasteboard
-    ) -> Outcome {
-        guard let snapshot = AppzPasteboard.snapshotWithChangeCount(of: pasteboard) else {
-            DebugLog.write("insert: clipboard has promised/lazy items, blocked")
-            return .blocked(
-                "Clipboard đang giữ file tạm, chưa thể dán an toàn. "
-                    + "Hãy copy nội dung khác rồi thử lại."
-            )
-        }
-        DebugLog.write("insert: copy only before paste (\(reason)) len=\(text.count)")
-        return copyOnly(
-            text,
-            to: pasteboard,
-            saving: snapshot.items,
-            expectedChangeCount: snapshot.changeCount,
-            needsAccessibility: reason == "no accessibility trust"
-        )
-    }
-
-    private static func copyOnly(
-        _ text: String,
-        to pasteboard: NSPasteboard,
-        saving savedItems: [NSPasteboardItem],
-        expectedChangeCount: Int? = nil,
-        needsAccessibility: Bool
-    ) -> Outcome {
-        let marker: Int
-        switch AppzPasteboard.writeTextIfUnchanged(
-            text,
-            marker: transcriptMarker,
-            expectedChangeCount: expectedChangeCount,
-            saving: savedItems,
-            to: pasteboard
-        ) {
-        case .written(let changeCount):
-            marker = changeCount
-        case .changedExternally:
-            DebugLog.write("insert: clipboard changed since snapshot, copy aborted without writing")
-            return .unconfirmed
-        case .failed:
-            DebugLog.write("insert: transcript write failed, clipboard untouched")
-            return .blocked("Không ghi được clipboard nên chưa copy được. Hãy thử lại.")
-        }
-        return keepOnClipboard(
-            "copy only",
-            on: pasteboard,
-            changeCount: marker,
-            needsAccessibility: needsAccessibility
-        )
-    }
-
-    private static func keepOnClipboard(
-        _ reason: String,
-        on pasteboard: NSPasteboard,
-        changeCount: Int,
-        needsAccessibility: Bool = false
-    ) -> Outcome {
-        DebugLog.write("insert: transcript left on clipboard (\(reason))")
-        AppzPasteboard.scheduleCleanup(
-            of: pasteboard,
-            changeCount: changeCount,
-            marker: transcriptMarker,
-            after: cleanupDelay
-        )
-        return needsAccessibility ? .copiedOnlyNeedsAccessibility : .copiedOnly
-    }
-
-    /// Khôi phục clipboard ở nền sau khi app đích kịp tiêu thụ lệnh dán. Task thừa hưởng
-    /// MainActor; clipboard manager ghi đè trong lúc chờ thì `owns` mất dấu và bỏ khôi phục
-    /// như trước. Chỉ gọi sau outcome `.pasted` cuối cùng (xem đường cứu hộ unverifiable).
-    @MainActor
-    private static func scheduleClipboardRestore(
-        on pasteboard: NSPasteboard,
-        changeCount marker: Int,
-        saving savedItems: [NSPasteboardItem]
-    ) {
-        Task {
-            guard await sleepUnlessCancelled(restoreDelay), !Task.isCancelled else { return }
-            // owns + restore nguyên tử trong AppzPasteboard; chỉ gọi từ các
-            // nhánh đã xác nhận `.pasted`.
-            switch AppzPasteboard.restoreIfOwned(savedItems, to: pasteboard, changeCount: marker, marker: transcriptMarker) {
-            case .restored:
-                break
-            case .notOwned:
-                DebugLog.write("insert: clipboard replaced after paste, skip restore")
-            case .failed:
-                DebugLog.write("insert: clipboard restore failed after paste")
-            }
-        }
-    }
-
-    // MARK: - Verify classification
-
-    /// Phân loại snapshot đọc lại so với baseline chụp ngay trước delivery.
-    /// Mọi success đều đòi hỏi text có nghĩa (sau trim không rỗng) và field
-    /// thật sự thay đổi so với baseline — text đã có sẵn từ trước trong field
-    /// không được tính là dán thành công. Value giữ nguyên nhưng caret/range
-    /// trôi là `stillInitial` (thử lại được); value thay đổi theo hướng xung
-    /// đột (không khớp kỳ vọng theo bất kỳ cách nào) mới là `mismatch`.
-    private static func classifyVerify(
-        snapshotValue: NSString,
-        snapshotRange: CFRange,
-        baselineValue: NSString,
-        baselineRange: CFRange,
-        expectedValue: NSString,
-        expectedRange: CFRange,
-        insertedText: String
-    ) -> VerifyKind {
-        let valueChanged = snapshotValue != baselineValue
-        let rangeChanged = snapshotRange.location != baselineRange.location
-            || snapshotRange.length != baselineRange.length
-        let changed = valueChanged || rangeChanged
-        let meaningful = !insertedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        guard meaningful else {
-            return valueChanged ? .mismatch : .stillInitial
-        }
-        if changed,
-           snapshotValue == expectedValue,
-           snapshotRange.location == expectedRange.location,
-           snapshotRange.length == expectedRange.length {
-            return .confirmed
-        }
-        if changed,
-           baselineRange.location >= 0, baselineRange.location <= snapshotValue.length,
-           snapshotValue.substring(from: baselineRange.location).hasPrefix(insertedText) {
-            return .contains
-        }
-        if changed,
-           normalizedForVerify(snapshotValue as String) != normalizedForVerify(baselineValue as String),
-           isNormalizedEqual(snapshotValue: snapshotValue, expectedValue: expectedValue, baselineValue: baselineValue, baselineRange: baselineRange, insertedText: insertedText) {
-            return .containsNormalized
-        }
-        if valueChanged,
-           (snapshotValue as String).contains(insertedText),
-           !(baselineValue as String).contains(insertedText) {
-            return .containsAnywhere
-        }
-        if !valueChanged {
-            return .stillInitial
-        }
-        return .mismatch
-    }
-
-    /// Chuẩn hoá cho phép so khớp sau khi app đích biến đổi text bất đồng bộ:
-    /// dấu câu thông minh (smart quotes/dashes/ellipsis) về dạng thẳng/thường.
-    private static func normalizedForVerify(_ text: String) -> String {
-        var result = text
-        let replacements: [(String, String)] = [
-            ("\u{2018}", "'"), ("\u{2019}", "'"),
-            ("\u{201C}", "\""), ("\u{201D}", "\""),
-            ("\u{201A}", ","), ("\u{201E}", "\""),
-            ("\u{2013}", "-"), ("\u{2014}", "-"), ("\u{2015}", "-"),
-            ("\u{2026}", "..."),
-        ]
-        for (from, to) in replacements {
-            result = result.replacingOccurrences(of: from, with: to)
-        }
-        return result
-    }
-
-    /// So khớp chuẩn hoá với kỳ vọng: chấp nhận cả biến thể app đã cắt khoảng
-    /// trắng đầu của đoạn chèn (leading space bị nuốt khi dán).
-    private static func isNormalizedEqual(
-        snapshotValue: NSString,
-        expectedValue: NSString,
-        baselineValue: NSString,
-        baselineRange: CFRange,
-        insertedText: String
-    ) -> Bool {
-        let actual = normalizedForVerify(snapshotValue as String)
-        if actual == normalizedForVerify(expectedValue as String) {
-            return true
-        }
-        if insertedText.hasPrefix(" ") {
-            let trimmed = String(insertedText.drop(while: { $0 == " " }))
-            let trimmedExpected = expectedAfterInsert(
-                snapshotValue: baselineValue,
-                snapshotRange: baselineRange,
-                inserting: trimmed
-            )
-            if actual == normalizedForVerify(trimmedExpected.value as String) {
-                return true
-            }
-        }
-        return false
-    }
-
-    private static func sameElement(_ lhs: AXUIElement?, _ rhs: AXUIElement?) -> Bool {
-        switch (lhs, rhs) {
-        case (nil, nil):
-            return true
-        case let (lhs?, rhs?):
-            return CFEqual(lhs, rhs)
-        default:
-            return false
-        }
-    }
-
-    /// Lý do không được delivery ngay lúc này: frontmost/secure-input như
-    /// `pasteBlockReason`, cộng thêm focused element phải vẫn là element đã
-    /// chụp baseline (đọc lại tại chỗ). Baseline element nil (không chụp được)
-    /// thì chỉ kiểm tra frontmost/secure-input.
-    private static func preDeliveryBlockReason(targetPID: pid_t, baselineElement: AXUIElement?) -> String? {
-        if let reason = pasteBlockReason(targetPID: targetPID) {
-            return reason
-        }
-        guard let baselineElement else { return nil }
-        guard let current = readFocusedSnapshot(targetPID: targetPID) else {
-            return "focused element unreadable before delivery"
-        }
-        guard sameElement(current.element, baselineElement) else {
-            return "focused element changed before delivery"
-        }
-        return nil
-    }
-
-    /// Có focused element thuộc target hay không (kể cả khi element đó thiếu
-    /// value/range nên `readFocusedSnapshot` trả nil).
-    private static func hasFocusedElement(targetPID: pid_t) -> Bool {
-        let systemWide = AXUIElementCreateSystemWide()
-        if let element = focusedElement(from: systemWide) {
-            var pid: pid_t = 0
-            if AXUIElementGetPid(element, &pid) == .success, pid == targetPID {
-                return true
-            }
-        }
-        let appElement = AXUIElementCreateApplication(targetPID)
-        _ = AXUIElementSetMessagingTimeout(appElement, 0.25)
-        if let element = focusedElement(from: appElement) {
-            var pid: pid_t = 0
-            if AXUIElementGetPid(element, &pid) == .success, pid == targetPID {
-                return true
-            }
-        }
-        return false
-    }
-
-    // MARK: - Context join
-
-    /// Giá trị kỳ vọng sau khi dán: thay vùng đang chọn bằng đoạn sẽ dán, caret ngay sau đó.
-    private static func expectedAfterInsert(
-        snapshotValue: NSString,
-        snapshotRange: CFRange,
-        inserting insertedText: String
-    ) -> (value: NSString, range: CFRange) {
-        let replaced = snapshotValue.replacingCharacters(
-            in: NSRange(location: snapshotRange.location, length: snapshotRange.length),
-            with: insertedText
-        )
-        return (
-            value: replaced as NSString,
-            range: CFRange(location: snapshotRange.location + (insertedText as NSString).length, length: 0)
-        )
-    }
-
-    /// Ký tự ngay trước caret theo đơn vị UTF-16 của NSString range.
-    private static func previousCharacter(in value: NSString, range: CFRange) -> Character? {
-        guard range.location > 0, range.location <= value.length else { return nil }
-        let string = value as String
-        let offset = range.location - 1
-        if let utf16Index = string.utf16.index(
-            string.utf16.startIndex, offsetBy: offset, limitedBy: string.utf16.endIndex
-        ), let index = String.Index(utf16Index, within: string), index < string.endIndex {
-            return string[index]
-        }
-        return value.substring(with: NSRange(location: offset, length: 1)).first
-    }
-
-    private static func escapedPrevLabel(_ char: Character) -> String {
-        switch char {
-        case "\n": return "\\n"
-        case "\r": return "\\r"
-        case "\t": return "\\t"
-        default: return String(char)
-        }
-    }
-
-    /// Chỉnh khoảng trắng đầu text theo ký tự ngay trước caret (xem quy tắc context join).
-    private static func contextJoinAdjusted(
-        _ text: String,
-        value: NSString,
-        range: CFRange
-    ) -> String {
-        guard !text.isEmpty else { return text }
-        let stripped = String(text.drop(while: { $0 == " " }))
-        let first = text.first
-        let startsWithNewline = first == "\n" || first == "\r"
-        let startPunctuation: Set<Character> = [".", ",", "!", "?", ";", ":", "%", ")"]
-        let startsWithPunctuationOrNewline = startsWithNewline || startPunctuation.contains(first ?? "\0")
-
-        if range.length > 0 || range.location == 0 {
-            return stripped
-        }
-        guard let prevChar = previousCharacter(in: value, range: range) else {
-            return stripped
-        }
-        if prevChar == " " || prevChar == "\t" || prevChar == "\n" || prevChar == "\r" {
-            return stripped
-        }
-        let prevPunctuation: Set<Character> = [".", "!", "?", "…", ";", ":", ")"]
-        if prevPunctuation.contains(prevChar) || startsWithPunctuationOrNewline {
-            return stripped
-        }
-        if first == " " {
-            return " " + stripped
-        }
-        return " " + text
-    }
-
-    // MARK: - AX read-back
-
-    /// Đánh thức cây AX của target Chromium/Electron trước khi poll snapshot:
-    /// bật `AXManualAccessibility` một lần cho mỗi pid (Helium không dựng cây
-    /// từ polling thuần tuý), rồi hit-test tại vị trí chuột hiện tại để ép
-    /// renderer materialize cây quanh điểm focus.
-    @MainActor
-    private static func wakeTargetAX(pid: pid_t, hitTestDone: inout Bool) {
-        let key = stagingKey(for: pid)
-        if !manualA11yKeys.contains(key) {
-            let appEl = AXUIElementCreateApplication(pid)
-            _ = AXUIElementSetMessagingTimeout(appEl, 0.25)
-            let result = AXUIElementSetAttributeValue(
-                appEl,
-                "AXManualAccessibility" as CFString,
-                kCFBooleanTrue
-            )
-            DebugLog.write("[insert] AXManualAccessibility pid=\(pid) err=\(result.rawValue)")
-            // Chỉ đánh dấu khi đặt thành công: thất bại thì lần insert sau thử lại.
-            if result == .success {
-                manualA11yKeys.insert(key)
-            }
-        }
-        // Hit-test tối đa một lần cho mỗi lần insert (chỉ khi snapshot đầu nil).
-        guard !hitTestDone else { return }
-        hitTestDone = true
-        let systemWide = AXUIElementCreateSystemWide()
-        _ = AXUIElementSetMessagingTimeout(systemWide, 0.25)
-        let axPoint = wakeHitTestPoint(pid: pid, systemWide: systemWide)
-        var hitRef: AXUIElement?
-        let status = AXUIElementCopyElementAtPosition(systemWide, Float(axPoint.x), Float(axPoint.y), &hitRef)
-        DebugLog.write("[insert] axWakeHitTest err=\(status.rawValue) point=\(axPoint.x),\(axPoint.y)")
-    }
-
-    /// Điểm hit-test wake AX: ưu tiên tâm frame của focused element đích nếu
-    /// biết element (frame AX đã ở toạ độ AX toàn cục, đúng cả trên màn phụ);
-    /// không có element thì lấy màn hình chứa chuột và chuyển điểm AppKit của
-    /// nó sang toạ độ AX toàn cục (gốc trên-trái màn primary).
-    @MainActor
-    private static func wakeHitTestPoint(pid: pid_t, systemWide: AXUIElement) -> CGPoint {
-        if let element = focusedElement(from: systemWide) {
-            var elementPID: pid_t = 0
-            if AXUIElementGetPid(element, &elementPID) == .success, elementPID == pid,
-               let center = axCenterPoint(of: element) {
-                return center
-            }
-        }
-        let mouse = NSEvent.mouseLocation
-        let containingScreen = NSScreen.screens.first { $0.frame.contains(mouse) }
-        let primaryHeight = NSScreen.screens.first { $0.frame.origin == .zero }?.frame.height
-            ?? containingScreen?.frame.height
-            ?? NSScreen.screens.map(\.frame.height).max()
-            ?? 0
-        _ = containingScreen
-        return CGPoint(x: mouse.x, y: primaryHeight - mouse.y)
-    }
-
-    /// Tâm của frame element theo toạ độ AX (`AXBounds`).
-    private static func axCenterPoint(of element: AXUIElement) -> CGPoint? {
-        _ = AXUIElementSetMessagingTimeout(element, 0.25)
-        var boundsRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, "AXBounds" as CFString, &boundsRef) == .success,
-              let axValue = AccessibilityAttributeCasting.value(from: boundsRef),
-              AXValueGetType(axValue) == .cgRect else { return nil }
-        var bounds = CGRect.zero
-        guard AXValueGetValue(axValue, .cgRect, &bounds), bounds != .zero else { return nil }
-        return CGPoint(x: bounds.midX, y: bounds.midY)
-    }
-
-    /// Staging `AXEnhancedUserInterface=true` trên application element để Chromium/Electron
-    /// dựng cây accessibility bất đồng bộ (~150-400ms) khi đã từ chối `AXManualAccessibility`.
-    /// Chỉ đánh dấu (pid, startTime) khi đặt thành công: thất bại thì lần insert
-    /// sau thử lại thay vì mất cơ hội staging cho cả vòng đời app.
-    @MainActor
-    private static func stageEnhancedUI(pid: pid_t) async {
-        let key = stagingKey(for: pid)
-        guard !enhancedUIKeys.contains(key) else { return }
-        let app = AXUIElementCreateApplication(pid)
-        _ = AXUIElementSetMessagingTimeout(app, 0.25)
-        let err = AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
-        DebugLog.write("[insert] AXEnhancedUserInterface pid=\(pid) err=\(err.rawValue)")
-        if err == .success {
-            enhancedUIKeys.insert(key)
-            _ = await sleepUnlessCancelled(.milliseconds(400))
-        }
-    }
-
-    /// Element đang focus đọc từ một container (system-wide, app element, hay
-    /// `AXWebArea`), kèm timeout ngắn cho cả container lẫn element trả về.
-    private static func focusedElement(from container: AXUIElement) -> AXUIElement? {
-        _ = AXUIElementSetMessagingTimeout(container, 0.25)
-        var focusedRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(
-            container, kAXFocusedUIElementAttribute as CFString, &focusedRef
-        ) == .success, let element = AccessibilityAttributeCasting.element(from: focusedRef) else {
-            return nil
-        }
-        _ = AXUIElementSetMessagingTimeout(element, 0.25)
-        return element
-    }
-
-    private static func role(of element: AXUIElement) -> String? {
-        _ = AXUIElementSetMessagingTimeout(element, 0.25)
-        var roleRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(
-            element, kAXRoleAttribute as CFString, &roleRef
-        ) == .success else { return nil }
-        return roleRef as? String
-    }
-
-    /// Validation từng element: đúng pid đích, có `AXValue` dạng String và
-    /// `AXSelectedTextRange` hợp lệ trong value. Thiếu bất kỳ điều kiện nào
-    /// đều coi như chưa sẵn sàng xác minh (nil).
-    private static func snapshot(
-        from element: AXUIElement,
-        targetPID: pid_t
-    ) -> (element: AXUIElement, value: NSString, range: CFRange)? {
-        _ = AXUIElementSetMessagingTimeout(element, 0.25)
-        var pid: pid_t = 0
-        guard AXUIElementGetPid(element, &pid) == .success, pid == targetPID else { return nil }
-
-        var valueRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &valueRef) == .success,
-              let valueString = valueRef as? String else { return nil }
-        let value = valueString as NSString
-
-        var rangeRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(
-            element, kAXSelectedTextRangeAttribute as CFString, &rangeRef
-        ) == .success, let axValue = AccessibilityAttributeCasting.value(from: rangeRef),
-              AXValueGetType(axValue) == .cfRange else { return nil }
-        var range = CFRange()
-        guard AXValueGetValue(axValue, .cfRange, &range) else { return nil }
-        guard range.location >= 0, range.length >= 0,
-              range.location + range.length <= value.length else { return nil }
-        return (element: element, value: value, range: range)
-    }
-
-    /// Đọc element đang focus của app đích: thử lần lượt element qua system-wide,
-    /// phần tử focus trong `AXWebArea` của nó, element qua app element, rồi phần tử
-    /// focus trong `AXWebArea` của element đó — ứng viên đầu tiên qua được
-    /// `snapshot(from:targetPID:)` thắng. Sai pid, thiếu attribute, hay range
-    /// nằm ngoài value đều coi như chưa sẵn sàng xác minh (nil).
-    private static func readFocusedSnapshot(
-        targetPID: pid_t
-    ) -> (element: AXUIElement, value: NSString, range: CFRange)? {
-        let systemWide = AXUIElementCreateSystemWide()
-        _ = AXUIElementSetMessagingTimeout(systemWide, 0.25)
-        var systemElement: AXUIElement?
-        if let element = focusedElement(from: systemWide) {
-            systemElement = element
-            if let snapshot = snapshot(from: element, targetPID: targetPID) {
-                return snapshot
-            }
-        }
-        if let systemElement, role(of: systemElement) == "AXWebArea",
-           let inner = focusedElement(from: systemElement),
-           let snapshot = snapshot(from: inner, targetPID: targetPID) {
-            return snapshot
-        }
-        let appElement = AXUIElementCreateApplication(targetPID)
-        _ = AXUIElementSetMessagingTimeout(appElement, 0.25)
-        if let appFocused = focusedElement(from: appElement) {
-            if let snapshot = snapshot(from: appFocused, targetPID: targetPID) {
-                return snapshot
-            }
-            if role(of: appFocused) == "AXWebArea",
-               let inner = focusedElement(from: appFocused),
-               let snapshot = snapshot(from: inner, targetPID: targetPID) {
-                return snapshot
-            }
-        }
-        return nil
-    }
-
-    /// Menu item Paste của menu Edit trong app đích, tìm theo `AXMenuItemCmdChar`:
-    /// chỉ xét trong menu Edit, item đầu có CmdChar "V"/"v" (String, so sánh
-    /// không phân biệt hoa thường) hoặc NSNumber 86, modifier đúng Cmd-không
-    /// (có ⌘, không ⇧/⌥/⌃) và enabled đọc được rõ ràng là true (không đọc được
-    /// enabled thì coi như chưa enabled, không bấm bừa). Chromium có thể trả
-    /// CmdChar dạng số, item nằm sâu một cấp trong `kAXChildren` của item, hoặc
-    /// không có CmdChar — khi đó fallback theo title đã gập dấu ("paste" ưu tiên
-    /// hơn "dan" ở đầu từ), vẫn chỉ trong menu Edit. AXPress lên item bypass mọi
-    /// định tuyến phím/key-window nên tránh được lỗi Chromium nuốt ⌘V
-    /// (VoiceInk #1000). Mỗi lần gọi ghi đúng một dòng `menuSearch`.
-    private static func findEditPasteMenuItem(pid: pid_t) -> AXUIElement? {
-        func isEnabled(_ item: AXUIElement) -> Bool {
-            var enabledRef: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(item, kAXEnabledAttribute as CFString, &enabledRef) == .success,
-                  let enabledRef,
-                  let enabled = enabledRef as? NSNumber else {
-                return false
-            }
-            return enabled.boolValue
-        }
-        func hasCmdOnlyModifiers(_ item: AXUIElement) -> Bool {
-            var modifiersRef: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(item, "AXMenuItemCmdModifiers" as CFString, &modifiersRef) == .success,
-                  let modifiersRef,
-                  let modifiers = modifiersRef as? NSNumber else {
-                return false
-            }
-            let raw = modifiers.uint64Value
-            let command = CGEventFlags.maskCommand.rawValue
-            let forbidden = CGEventFlags.maskShift.rawValue
-                | CGEventFlags.maskAlternate.rawValue
-                | CGEventFlags.maskControl.rawValue
-            return raw & command != 0 && raw & forbidden == 0
-        }
-        func isEditMenu(_ menu: AXUIElement) -> Bool {
-            guard let menuTitle = title(of: menu) else { return false }
-            let folded = menuTitle.lowercased().folding(options: .diacriticInsensitive, locale: nil)
-            return folded == "edit"
-                || folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-                    .contains(where: { $0 == "edit" })
-        }
-        func title(of item: AXUIElement) -> String? {
-            var titleRef: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(item, kAXTitleAttribute as CFString, &titleRef) == .success else {
-                return nil
-            }
-            return titleRef as? String
-        }
-        func matchesPasteCmdChar(_ item: AXUIElement) -> Bool {
-            var cmdCharRef: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(item, "AXMenuItemCmdChar" as CFString, &cmdCharRef) == .success,
-                  let cmdCharRef else {
-                return false
-            }
-            if let cmdChar = cmdCharRef as? String {
-                return cmdChar.caseInsensitiveCompare("V") == .orderedSame
-                    || cmdChar.caseInsensitiveCompare("v") == .orderedSame
-            }
-            if let cmdCharNumber = cmdCharRef as? NSNumber {
-                return cmdCharNumber.intValue == 86
-            }
-            return false
-        }
-        func cappedFoundTitle(_ title: String?) -> String {
-            guard let title, !title.isEmpty else { return "-" }
-            return String(title.prefix(40))
-        }
-
-        let appEl = AXUIElementCreateApplication(pid)
-        _ = AXUIElementSetMessagingTimeout(appEl, 0.25)
-        var stage = "menubar"
-        var menusCount = 0
-        var itemsChecked = 0
-        var foundTitleOrDash = "-"
-        var result: AXUIElement?
-
-        var menuBarRef: CFTypeRef?
-        if AXUIElementCopyAttributeValue(appEl, kAXMenuBarAttribute as CFString, &menuBarRef) == .success,
-           let menuBar = AccessibilityAttributeCasting.element(from: menuBarRef) {
-            _ = AXUIElementSetMessagingTimeout(menuBar, 0.25)
-            var menusRef: CFTypeRef?
-            if AXUIElementCopyAttributeValue(menuBar, kAXChildrenAttribute as CFString, &menusRef) == .success,
-               let menus = menusRef as? [AXUIElement] {
-                stage = "none"
-                menusCount = menus.count
-                var candidates: [AXUIElement] = []
-                var foundEditMenu = false
-                for menu in menus {
-                    _ = AXUIElementSetMessagingTimeout(menu, 0.25)
-                    // Chỉ tìm trong menu Edit: Paste của menu khác (nếu có
-                    // trùng CmdChar) không phải hành động dán vào field.
-                    guard isEditMenu(menu) else { continue }
-                    foundEditMenu = true
-                    var itemsRef: CFTypeRef?
-                    guard AXUIElementCopyAttributeValue(menu, kAXChildrenAttribute as CFString, &itemsRef) == .success,
-                          let items = itemsRef as? [AXUIElement] else {
-                        continue
-                    }
-                    for item in items {
-                        _ = AXUIElementSetMessagingTimeout(item, 0.25)
-                        candidates.append(item)
-                        var childrenRef: CFTypeRef?
-                        if AXUIElementCopyAttributeValue(item, kAXChildrenAttribute as CFString, &childrenRef) == .success,
-                           let children = childrenRef as? [AXUIElement] {
-                            for child in children {
-                                _ = AXUIElementSetMessagingTimeout(child, 0.25)
-                                candidates.append(child)
-                            }
-                        }
-                    }
-                }
-                if !foundEditMenu {
-                    stage = "noEditMenu"
-                }
-                for candidate in candidates {
-                    itemsChecked += 1
-                    guard matchesPasteCmdChar(candidate), hasCmdOnlyModifiers(candidate), isEnabled(candidate) else {
-                        continue
-                    }
-                    result = candidate
-                    stage = "found"
-                    foundTitleOrDash = cappedFoundTitle(title(of: candidate))
-                    break
-                }
-                if result == nil {
-                    var enabledTitled: [(item: AXUIElement, title: String, folded: String)] = []
-                    for candidate in candidates where isEnabled(candidate) && hasCmdOnlyModifiers(candidate) {
-                        guard let candidateTitle = title(of: candidate) else { continue }
-                        let folded = candidateTitle.lowercased().folding(options: .diacriticInsensitive, locale: nil)
-                        enabledTitled.append((item: candidate, title: candidateTitle, folded: folded))
-                    }
-                    let fallback = enabledTitled.first(where: { $0.folded.contains("paste") })
-                        ?? enabledTitled.first(where: { entry in
-                            entry.folded == "dan"
-                                || entry.folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-                                .contains(where: { $0.hasPrefix("dan") })
-                        })
-                    if let fallback {
-                        result = fallback.item
-                        stage = "found"
-                        foundTitleOrDash = cappedFoundTitle(fallback.title)
-                    }
-                }
-            } else {
-                stage = "menus"
-            }
-        }
-        DebugLog.write("[insert] menuSearch stage=\(stage) menus=\(menusCount) items=\(itemsChecked) found=\(foundTitleOrDash)")
-        return result
-    }
-
-    // MARK: - Paste target
-
-    /// Lý do chỉ copy được: chưa được cấp accessibility, hoặc không có app đích an toàn để dán.
-    /// Đọc qua coordinator dùng chung (`DictationPermissions`) với checker trực tiếp,
-    /// cùng ngữ nghĩa live như phép kiểm tra quyền trước đây.
-    @MainActor
-    private static func copyOnlyReason(targetPID: pid_t?) -> String? {
-        guard DictationPermissions.shared.accessibilityGranted else { return "no accessibility trust" }
-        return pasteBlockReason(targetPID: targetPID)
-    }
-
-    /// Lý do không được dán: app đích đã đổi, app trước là chính mình, hoặc đang bật secure event input.
-    private static func pasteBlockReason(targetPID: pid_t?) -> String? {
-        let frontmost = NSWorkspace.shared.frontmostApplication
-        if let frontmost, isSelf(frontmost) {
-            return "dictation-z is frontmost"
-        }
-        if AppzPasteboard.isSecureInputEnabled {
-            return "secure event input"
-        }
-        guard let frontmost else { return "no frontmost app" }
-        guard let targetPID else { return "no paste target" }
-        if frontmost.processIdentifier != targetPID {
-            return "target changed \(targetPID)->\(frontmost.processIdentifier)"
-        }
-        return nil
-    }
-
-    private static func isSelf(_ app: NSRunningApplication) -> Bool {
-        if app.processIdentifier == ProcessInfo.processInfo.processIdentifier {
-            return true
-        }
-        guard let ownBundle = Bundle.main.bundleIdentifier else { return false }
-        return app.bundleIdentifier == ownBundle
     }
 }

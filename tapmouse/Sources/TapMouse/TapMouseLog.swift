@@ -9,9 +9,9 @@ private let logger = AppLogger.make(category: "TapMouse")
 /// #34: per-DOWN/UP FSM file logs are verbose-only (Debug builds).
 var tapMouseIsVerboseLogging: Bool {
     #if DEBUG
-    true
+        true
     #else
-    false
+        false
     #endif
 }
 

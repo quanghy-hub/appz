@@ -349,7 +349,8 @@ final class EventTapSessionCoordinator {
     /// arrives, the engine's stale-state timeout reclaims it.
     func clearStalePrimarySuppressingActions(_ button: MouseButton) {
         guard let session = activeSessions.removeValue(forKey: button) else { return }
-        TapMouseFileLog.shared.write("EventTapController: clearing stale held primary \(button.displayName) (suppressing recognizer, keeping hold-combo primary)")
+        TapMouseFileLog.shared
+            .write("EventTapController: clearing stale held primary \(button.displayName) (suppressing recognizer, keeping hold-combo primary)")
         session.cancelAllTimers()
         session.transition(to: .closed)
         buttonClickRecognizer.suppressAllActionsForCurrentPress(button: button)

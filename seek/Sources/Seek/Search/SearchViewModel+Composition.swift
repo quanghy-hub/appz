@@ -14,8 +14,8 @@ extension SearchViewModel {
         folderRootsProvider: @escaping @MainActor () -> [URL] = SearchDefaults.folderRoots,
         folderOpener: @escaping @MainActor (URL) -> Void = SearchDefaults.folderOpener,
         folderRevealer: @escaping @MainActor (URL) -> Void = SearchDefaults.folderRevealer,
-        /// Checked open/reveal (reports success); when nil, the Void openers above are
-        /// wrapped as always-succeeding (the seam existing callers/tests inject).
+        // Checked open/reveal (reports success); when nil, the Void openers above are
+        // wrapped as always-succeeding (the seam existing callers/tests inject).
         folderOpenerChecked: (@MainActor (URL) -> Bool)? = nil,
         folderRevealerChecked: (@MainActor (URL) -> Bool)? = nil,
         pathPasteboardWriter: @escaping @MainActor (String) -> Void = SearchDefaults.pathPasteboardWriter,

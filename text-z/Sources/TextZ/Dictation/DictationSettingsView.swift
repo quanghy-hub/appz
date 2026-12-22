@@ -169,7 +169,10 @@ struct DictationSettingsView: View {
                 Button(L10n.string("dictation.apiKey.deleteButtonShort")) { pendingDeleteKey = kind }
                     .controlSize(.small)
                     .disabled(stored.isEmpty)
-                    .help(stored.isEmpty ? L10n.format("dictation.apiKey.deleteHelpNoneFormat", title) : L10n.format("dictation.apiKey.deleteHelpFormat", title))
+                    .help(stored.isEmpty ? L10n.format("dictation.apiKey.deleteHelpNoneFormat", title) : L10n.format(
+                        "dictation.apiKey.deleteHelpFormat",
+                        title
+                    ))
                     .accessibilityLabel(L10n.format("dictation.apiKey.deleteAccessibilityFormat", title))
             }
         }
@@ -234,9 +237,11 @@ struct DictationSettingsView: View {
     private var aboutSection: some View {
         AppzSettingsCard(title: L10n.string("dictation.about.title"), icon: "mic") {
             VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing / 2) {
-                Text(preferences.triggerMode == .toggle
-                    ? L10n.format("dictation.about.toggleFormat", hotkeyLabel)
-                    : L10n.format("dictation.about.holdFormat", hotkeyLabel))
+                Text(
+                    preferences.triggerMode == .toggle
+                        ? L10n.format("dictation.about.toggleFormat", hotkeyLabel)
+                        : L10n.format("dictation.about.holdFormat", hotkeyLabel)
+                )
                 Text(L10n.string("dictation.about.accessibilityNote"))
                 Text(L10n.string("dictation.about.menuBarNote"))
             }

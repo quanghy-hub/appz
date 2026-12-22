@@ -1,5 +1,5 @@
-import AppzTranslation
 import AppzKitTestSupport
+import AppzTranslation
 import Foundation
 import XCTest
 

@@ -34,7 +34,7 @@ public final class TranslationEngineRegistry {
 
     /// All registered engines, without duplicates.
     private var allEngines: [TranslationEngine] {
-        enginesByIdentifier.values.map { $0 } + customEnginesByName.values.map { $0 }
+        enginesByIdentifier.values.map(\.self) + customEnginesByName.values.map(\.self)
     }
 
     public var availableEngineNames: [String] {

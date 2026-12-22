@@ -20,9 +20,9 @@ public enum TrackpadRuntimeSupport: String, Codable, Hashable, Sendable {
 }
 
 public enum TrackpadCaptureMode: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
-    // NOTE (#39): `publicListener` case deleted — only private raw touch is supported.
-    // Legacy JSON `"publicListener"` fails enum decode and is lossily mapped to
-    // `.privateRawTouch` by `TrackpadSettings` decoding.
+    /// NOTE (#39): `publicListener` case deleted — only private raw touch is supported.
+    /// Legacy JSON `"publicListener"` fails enum decode and is lossily mapped to
+    /// `.privateRawTouch` by `TrackpadSettings` decoding.
     case privateRawTouch
 
     public static var allCases: [TrackpadCaptureMode] {

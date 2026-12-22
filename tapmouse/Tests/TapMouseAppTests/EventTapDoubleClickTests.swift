@@ -41,7 +41,11 @@ final class EventTapDoubleClickTests: XCTestCase {
         let up = try XCTUnwrap(makeMouseUp(.rightMouseUp))
         ctrl.handleForTesting(type: .rightMouseUp, event: up)
         // Session should be in clickPending state now
-        XCTAssertEqual(ctrl.sessionCoordinator.activeSessions[.right]?.state, .clickPending, "Session phải ở clickPending sau short click với double armed")
+        XCTAssertEqual(
+            ctrl.sessionCoordinator.activeSessions[.right]?.state,
+            .clickPending,
+            "Session phải ở clickPending sau short click với double armed"
+        )
 
         // t2 expires (no second DOWN) → single resolution
         etAdvanceDrain(scheduler, by: 0.5)

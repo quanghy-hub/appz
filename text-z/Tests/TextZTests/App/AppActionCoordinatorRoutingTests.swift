@@ -113,5 +113,4 @@ final class AppActionCoordinatorRoutingTests: XCTestCase {
         await fixture.coordinator.runClipzWindowCapture().value
         XCTAssertFalse(fixture.historyStore.items.isEmpty)
     }
-
 }

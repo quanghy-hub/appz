@@ -182,7 +182,8 @@ public final class AppzGlobalHotKeyManager {
         // Cùng một tổ hợp đã đăng ký: gỡ mục cũ trước (thay action) thay vì giữ entry cũ
         // và để Carbon từ chối đăng ký trùng trong im lặng.
         for existing in registeredHotKeys.values where existing.shortcut.keyCode == shortcut.keyCode
-            && existing.shortcut.carbonModifiers == shortcut.carbonModifiers {
+            && existing.shortcut.carbonModifiers == shortcut.carbonModifiers
+        {
             unregister(id: existing.id)
         }
 

@@ -1,6 +1,6 @@
 # Contributing to Appz
 
-Appz is a monorepo of four macOS utilities (`monitor`, `tapmouse`, `translat-z`, `seek`) on top of one
+Appz is a monorepo of four macOS utilities (`monitor`, `tapmouse`, `text-z`, `seek`) on top of one
 shared Swift package (`shared/AppzKit`) and one XcodeGen spec per app. This file covers the mechanics:
 how to set up, which gates to run, how parallel work is partitioned, and how commits read.
 
@@ -56,7 +56,7 @@ CI mirror (`docs/adr/ADR-0001-ci-split-and-hardware-tests.md`):
 | Job | Command | Blocking? |
 | --- | --- | --- |
 | `static` | `make lint-all` | yes |
-| `unit` (matrix: AppzKit, monitor, translat-z, seek, tapmouse-core) | `swift test --package-path shared/AppzKit`, `make -C <app> test`, `make -C tapmouse test-fast` | yes, per module |
+| `unit` (matrix: AppzKit, monitor, text-z, seek, tapmouse-core) | `swift test --package-path shared/AppzKit`, `make -C <app> test`, `make -C tapmouse test-fast` | yes, per module |
 | `integration` (tapmouse full XCTest) | `make -C tapmouse test` | **no**, advisory until a `self-hosted, macos, appz-hw` runner exists |
 | `appzkin-tsan` (weekly + AppzKit PRs) | `make tsan` | **no**, advisory |
 | `Coverage` (main / nightly) | `make coverage-all` | no threshold; artifacts only |
@@ -95,7 +95,7 @@ chore(ci): pin SwiftLint to 0.65.1
 ```
 
 Rules: one logical change per commit; `feat`/`fix`/`perf`/`refactor`/`docs`/`test`/`build`/`chore`;
-scopes `monitor`, `tapmouse`, `translat-z`, `seek`, `appzkin`, `ci`, `docs`, `adr`, `repo`;
+scopes `monitor`, `tapmouse`, `text-z`, `seek`, `appzkin`, `ci`, `docs`, `adr`, `repo`;
 subject ≤ 72 chars, no trailing period; put the *why* in the body. Reference the ADR when a change
 touches infra policy. Regenerated `.xcodeproj`/`.build` artefacts are never committed.
 

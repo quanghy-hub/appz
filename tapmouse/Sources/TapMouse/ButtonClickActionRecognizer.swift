@@ -161,30 +161,61 @@ final class ButtonClickActionRecognizer {
            state.firstClickUpDate != nil,
            state.secondClickStartedInWindow
         {
-            // Lưu lại native events TRƯỚC khi reset state (cần cho fallback native click bên dưới).
-            let capturedDown = state.nativeDownEvent
-            let capturedUp = state.nativeUpEvent
-            state.pendingSingleClick?.cancel()
-            states[button] = ButtonState()
-            // #17: single Core click resolution (I4 fallback included).
-            switch PressGestureExclusion.resolutionAfterDoubleClick(
-                hasDoubleAction: doubleClickAction != nil,
-                hasSingleAction: singleClickAction != nil
-            ) {
-            case .runDoubleAction:
-                if let doubleClickAction {
-                    MainQueue.async { [weak self] in self?.actionRunner.run(doubleClickAction) }
-                }
-            case .runSingleAction:
-                if let singleClickAction {
-                    MainQueue.async { [weak self] in self?.actionRunner.run(singleClickAction) }
-                }
-            case .replayNativeClick, .waitForSecondClick:
-                postNativeClick(button: button, down: capturedDown, up: capturedUp)
-            }
+            resolveSecondClickRelease(
+                button: button,
+                state: &state,
+                doubleClickAction: doubleClickAction,
+                singleClickAction: singleClickAction
+            )
             return true
         }
 
+        resolveFirstClickRelease(
+            button: button,
+            event: event,
+            state: &state,
+            isDrag: isDrag,
+            singleClickAction: singleClickAction
+        )
+        return true
+    }
+
+    private func resolveSecondClickRelease(
+        button: MouseButton,
+        state: inout ButtonState,
+        doubleClickAction: UserAction?,
+        singleClickAction: UserAction?
+    ) {
+        // Lưu lại native events TRƯỚC khi reset state (cần cho fallback native click bên dưới).
+        let capturedDown = state.nativeDownEvent
+        let capturedUp = state.nativeUpEvent
+        state.pendingSingleClick?.cancel()
+        states[button] = ButtonState()
+        // #17: single Core click resolution (I4 fallback included).
+        switch PressGestureExclusion.resolutionAfterDoubleClick(
+            hasDoubleAction: doubleClickAction != nil,
+            hasSingleAction: singleClickAction != nil
+        ) {
+        case .runDoubleAction:
+            if let doubleClickAction {
+                MainQueue.async { [weak self] in self?.actionRunner.run(doubleClickAction) }
+            }
+        case .runSingleAction:
+            if let singleClickAction {
+                MainQueue.async { [weak self] in self?.actionRunner.run(singleClickAction) }
+            }
+        case .replayNativeClick, .waitForSecondClick:
+            postNativeClick(button: button, down: capturedDown, up: capturedUp)
+        }
+    }
+
+    private func resolveFirstClickRelease(
+        button: MouseButton,
+        event: CGEvent,
+        state: inout ButtonState,
+        isDrag: Bool,
+        singleClickAction: UserAction?
+    ) {
         state.firstClickUpDate = isDrag ? nil : clock()
         state.firstClickUpLocation = isDrag ? nil : event.location
         state.firstClickPressDuration = isDrag ? nil : state.downDate.map { clock().timeIntervalSince($0) }
@@ -222,8 +253,6 @@ final class ButtonClickActionRecognizer {
                 postNativeClick(button: button, down: state.nativeDownEvent, up: state.nativeUpEvent)
             }
         }
-
-        return true
     }
 
     /// UP cách vị trí DOWN xa hơn `dragActivationDistance` (10pt) → thả sau kéo, không tính click.
@@ -349,8 +378,7 @@ final class ButtonClickActionRecognizer {
         poster(prepared.down)
         pendingNativeClickUps[button] = prepared.up
         scheduler.schedule(after: plan.postUpDelay) { [weak self] in
-            guard let self else { return }
-            guard let pending = pendingNativeClickUps[button], pending === prepared.up else { return }
+            guard let self, let pending = pendingNativeClickUps[button], pending === prepared.up else { return }
             pendingNativeClickUps[button] = nil
             poster(pending)
         }

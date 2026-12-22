@@ -3,7 +3,7 @@ name: CI
 # CI split — see docs/adr/ADR-0001-ci-split-and-hardware-tests.md for the rationale.
 #
 #   static       swiftformat --lint + swiftlint --strict, no build (~2 min, runs first)
-#   unit         per-module headless failures: AppzKit (SwiftPM) + monitor/translat-z/seek
+#   unit         per-module headless failures: AppzKit (SwiftPM) + monitor/text-z/seek
 #                (unhosted xcodebuild) + tapmouse's CoreChecks binary
 #   integration  tapmouse's full XCTest suite (boots the real app) — advisory until a self-hosted
 #                runner with the required TCC grants exists
@@ -84,8 +84,8 @@ jobs:
             command: swift test --package-path shared/AppzKit
           - module: monitor
             command: make -C monitor test
-          - module: translat-z
-            command: make -C translat-z test
+          - module: text-z
+            command: make -C text-z test
           - module: seek
             command: make -C seek test
           # tapmouse's UI-free engine checks (sub-second, no app boot) — the full XCTest suite is

@@ -108,14 +108,13 @@ final class TextFieldPillPanel: AppzPopupPanel {
     }
 
     @objc private func handleButton(_ sender: NSButton) {
-        let action: (() -> Void)?
-        switch sender.tag {
+        let action: (() -> Void)? = switch sender.tag {
         case 0:
-            action = onClipboardHistory
+            onClipboardHistory
         case 2:
-            action = onPasteNewest
+            onPasteNewest
         default:
-            action = onDictate
+            onDictate
         }
         hide()
         action?()
@@ -184,12 +183,12 @@ final class PillContentView: NSVisualEffectView {
         button(at: convert(event.locationInWindow, from: nil))
     }
 
-    override func mouseDragged(with event: NSEvent) {
+    override func mouseDragged(with _: NSEvent) {
         guard let dragStartScreenPoint, let dragStartOrigin, let window else { return }
         let current = NSEvent.mouseLocation
         let dx = current.x - dragStartScreenPoint.x
         let dy = current.y - dragStartScreenPoint.y
-        if !isDragging && max(abs(dx), abs(dy)) >= 4 {
+        if !isDragging, max(abs(dx), abs(dy)) >= 4 {
             isDragging = true
         }
         guard isDragging else { return }

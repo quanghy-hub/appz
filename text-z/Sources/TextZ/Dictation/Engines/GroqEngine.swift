@@ -120,10 +120,7 @@ final class GroqEngine: TranscriptionEngine {
         let boundary = Self.newBoundary()
         request.httpBody = Self.multipartBody(
             fields: fields,
-            fileField: "file",
-            filename: "dictation.wav",
-            mimeType: "audio/wav",
-            fileData: audio,
+            file: MultipartFile(field: "file", filename: "dictation.wav", mimeType: "audio/wav", data: audio),
             boundary: boundary
         )
         request.setValue(
@@ -175,14 +172,14 @@ final class GroqEngine: TranscriptionEngine {
         "textz-\(UUID().uuidString)"
     }
 
-    static func multipartBody(
-        fields: [String: String],
-        fileField: String,
-        filename: String,
-        mimeType: String,
-        fileData: Data,
-        boundary: String
-    ) -> Data {
+    struct MultipartFile {
+        let field: String
+        let filename: String
+        let mimeType: String
+        let data: Data
+    }
+
+    static func multipartBody(fields: [String: String], file: MultipartFile, boundary: String) -> Data {
         var body = Data()
         for (name, value) in fields.sorted(by: { $0.key < $1.key }) {
             body.append(contentsOf: Array("--\(boundary)\r\n".utf8))
@@ -191,10 +188,10 @@ final class GroqEngine: TranscriptionEngine {
         }
         body.append(contentsOf: Array("--\(boundary)\r\n".utf8))
         body.append(contentsOf: Array(
-            "Content-Disposition: form-data; name=\"\(fileField)\"; filename=\"\(filename)\"\r\n".utf8
+            "Content-Disposition: form-data; name=\"\(file.field)\"; filename=\"\(file.filename)\"\r\n".utf8
         ))
-        body.append(contentsOf: Array("Content-Type: \(mimeType)\r\n\r\n".utf8))
-        body.append(fileData)
+        body.append(contentsOf: Array("Content-Type: \(file.mimeType)\r\n\r\n".utf8))
+        body.append(file.data)
         body.append(contentsOf: Array("\r\n--\(boundary)--\r\n".utf8))
         return body
     }

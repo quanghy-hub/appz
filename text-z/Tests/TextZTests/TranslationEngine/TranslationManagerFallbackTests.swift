@@ -1,5 +1,5 @@
-import AppzTranslation
 import AppzKitTestSupport
+import AppzTranslation
 import Foundation
 import XCTest
 
@@ -286,7 +286,9 @@ final class TranslationManagerFallbackTests: XCTestCase {
         }
         XCTAssertFalse(TranslationFallbackPolicy.disabled.allowsFallback(after: TranslationEngineError.make(kind: .network)))
     }
+}
 
+extension TranslationManagerFallbackTests {
     // MARK: Offline engine participation
 
     func testOfflineEngineIsUsedForSupportedPairsWhenEnabled() async throws {

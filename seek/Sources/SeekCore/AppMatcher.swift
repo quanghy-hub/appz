@@ -14,7 +14,13 @@ public enum AppMatcher {
         let lastUsed: Date
     }
 
-    public static func rank(query: String, entries: [AppEntry], usage: [String: Int], lastUsed: [String: Date] = [:], limit: Int = SearchLimits.defaultRankLimit) -> [AppEntry] {
+    public static func rank(
+        query: String,
+        entries: [AppEntry],
+        usage: [String: Int],
+        lastUsed: [String: Date] = [:],
+        limit: Int = SearchLimits.defaultRankLimit
+    ) -> [AppEntry] {
         let needle = normalize(query.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !needle.isEmpty, limit > 0 else { return [] }
 

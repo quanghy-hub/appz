@@ -4,7 +4,7 @@ import Foundation
 struct TranslationManagerSettings {
     var activeEngineName: String
     /// Stable identifier migrated from `activeEngineName` on load; preferred for routing.
-    var activeEngineIdentifier: TranslationEngineIdentifier? = nil
+    var activeEngineIdentifier: TranslationEngineIdentifier?
     var sourceLanguage: Language
     var targetLanguage: Language
     var youdaoAppId: String

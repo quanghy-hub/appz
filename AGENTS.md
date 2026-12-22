@@ -6,12 +6,12 @@ Monorepo for macOS utility apps sharing a unified foundation and UI design syste
 - `shared/AppzKit`: Core Swift Package (Foundation, Permissions, UI, HotKey).
 - `monitor`: Menu bar network traffic & system stats monitor, per-process audio mixer.
 - `tapmouse`: macOS trackpad & mouse gesture enhancer with virtual mapping engine.
-- `translat-z`: Floating panel utility for real-time OCR and screen translation.
+- `text-z`: Floating panel utility for real-time OCR, screen translation, and dictation.
 - `seek`: Minimal Spotlight-style app launcher (global hotkey → search bar for installed apps).
 
 ## Directory Roles
 - `shared/`: Reusable packages and shared configs (`AppzKit/`, `Config/`, `scripts/`).
-- `monitor/`, `tapmouse/`, `translat-z/`, `seek/`: Standalone macOS apps generated via XcodeGen (`project.yml`).
+- `monitor/`, `tapmouse/`, `text-z/`, `seek/`: Standalone macOS apps generated via XcodeGen (`project.yml`).
 
 ## Essential Commands
 - `make build-all`: Build all apps via XcodeGen & xcodebuild.

@@ -23,10 +23,10 @@ struct TextInputClassifierTests {
         )
     }
 
-    // Intentional change (audit fix 12): role matches now require a settable
-    // value or selected-text range, and AXTextField with an unreadable
-    // subrole fails closed. AXTextArea/AXComboBox with an unreadable subrole
-    // stay allowed provided they are settable (web inputs).
+    /// Intentional change (audit fix 12): role matches now require a settable
+    /// value or selected-text range, and AXTextField with an unreadable
+    /// subrole fails closed. AXTextArea/AXComboBox with an unreadable subrole
+    /// stay allowed provided they are settable (web inputs).
     @Test("Known text roles require a settable flag; AXTextField fails closed on unreadable subrole")
     func knownTextRolesAreTextInputs() {
         #expect(

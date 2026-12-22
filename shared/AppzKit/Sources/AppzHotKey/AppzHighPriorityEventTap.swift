@@ -80,9 +80,9 @@ public final class AppzHighPriorityEventTap: Sendable {
     private func deliver(type: NSEvent.EventType, keyCode: UInt16, flags: NSEvent.ModifierFlags, event: NSEvent) -> Bool {
         switch handler {
         case let .fixed(onEvent):
-            return onEvent(type, keyCode, flags, Self.keyCharacters(of: event))
+            onEvent(type, keyCode, flags, Self.keyCharacters(of: event))
         case let .charactersProvider(onEvent):
-            return onEvent(type, keyCode, flags) { Self.keyCharacters(of: event) }
+            onEvent(type, keyCode, flags) { Self.keyCharacters(of: event) }
         }
     }
 

@@ -53,7 +53,8 @@ final class TextFieldPillController {
         pasteNewestAction = pasteNewest
 
         if UserDefaults.standard.object(forKey: "pillPinnedOriginX") != nil,
-           UserDefaults.standard.object(forKey: "pillPinnedOriginY") != nil {
+           UserDefaults.standard.object(forKey: "pillPinnedOriginY") != nil
+        {
             pinnedOrigin = CGPoint(
                 x: UserDefaults.standard.double(forKey: "pillPinnedOriginX"),
                 y: UserDefaults.standard.double(forKey: "pillPinnedOriginY")
@@ -143,7 +144,13 @@ final class TextFieldPillController {
 
     // MARK: - Focus callbacks
 
-    private func handleFocusChange(isTextInput: Bool, caretRect: CGRect?, token: TextFieldFocusObserver.FocusToken?, rangeLocation: Int?, clickQualified: Bool) {
+    private func handleFocusChange(
+        isTextInput: Bool,
+        caretRect: CGRect?,
+        token: TextFieldFocusObserver.FocusToken?,
+        rangeLocation: Int?,
+        clickQualified: Bool
+    ) {
         guard isRunning else { return }
         guard isTextInput, let caretRect else {
             currentCaretRect = nil
@@ -229,7 +236,7 @@ final class TextFieldPillController {
 
     private func handleMouseDown(ticket: TextFieldFocusObserver.ClickTicket) {
         guard isRunning else { return }
-        if panel.isVisible && panel.frame.contains(ticket.point) { return }
+        if panel.isVisible, panel.frame.contains(ticket.point) { return }
         // Immutable ticket: supersedes any pending refresh from a prior click.
         currentClickTicket = ticket
         lastClickUptime = DispatchTime(uptimeNanoseconds: ticket.uptimeNanoseconds)
@@ -260,10 +267,12 @@ final class TextFieldPillController {
     private func hidePanel() {
         panel.hide()
     }
+}
 
+private extension TextFieldPillController {
     // MARK: - Escape dismissal
 
-    private func installEscapeMonitors() {
+    func installEscapeMonitors() {
         guard localKeyMonitor == nil, globalKeyMonitor == nil else { return }
         // Local covers events while TextZ itself is key (e.g. right after a
         // pill click); global covers keystrokes in the target app, which is
@@ -288,7 +297,7 @@ final class TextFieldPillController {
         }
     }
 
-    private func removeEscapeMonitors() {
+    func removeEscapeMonitors() {
         if let localKeyMonitor {
             NSEvent.removeMonitor(localKeyMonitor)
             self.localKeyMonitor = nil
@@ -299,7 +308,7 @@ final class TextFieldPillController {
         }
     }
 
-    private func dismissForCurrentCaret() {
+    func dismissForCurrentCaret() {
         guard isRunning else { return }
         if panel.isVisible {
             // Esc#1: dismiss only when the pill was actually shown for the
@@ -313,7 +322,8 @@ final class TextFieldPillController {
             hidePanel()
             return
         } else if let escDismissedToken, escDismissedToken == currentToken,
-                  shownToken == escDismissedToken, pinnedOrigin != nil {
+                  shownToken == escDismissedToken, pinnedOrigin != nil
+        {
             // Esc#2: forget the pin ONLY when Esc#1 dismissed this same
             // element (and it was shown for it). Esc pressed for other
             // purposes (closing menus) never reaches here because

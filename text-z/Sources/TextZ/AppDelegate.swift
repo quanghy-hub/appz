@@ -11,6 +11,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var statusItem: AppzStatusItem?
     var cancellables: Set<AnyCancellable> = []
     var clipzPasteTargetProcessIdentifier: pid_t?
+    var hasCleanedUpOnTerminate = false
 
     // Settings & management
     var manager = TranslationManager()
@@ -276,7 +277,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             .store(in: &cancellables)
     }
+}
 
+extension AppDelegate {
     func setupPanelNotifications() {
         notificationCenter.addObserver(
             self,
@@ -314,7 +317,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func handleMenuClipboardHistory() {
         showClipboardHistoryPanel()
     }
+}
 
+extension AppDelegate {
     private func pasteNewestClipboardItem() {
         guard let store: ClipboardHistoryStore = clipboardHistoryStore,
               let item = store.items.max(by: { ($0.lastUsedAt ?? $0.createdAt) < ($1.lastUsedAt ?? $1.createdAt) }),
@@ -392,8 +397,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
         terminateHandler()
     }
-
-    var hasCleanedUpOnTerminate = false
 
     func applicationWillTerminate(_: Notification) {
         guard !hasCleanedUpOnTerminate else { return }

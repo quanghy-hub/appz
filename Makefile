@@ -14,8 +14,8 @@ SHELL := /bin/bash
 
 .DEFAULT_GOAL := help
 
-APPS := monitor tapmouse translat-z seek
-HEADLESS_APPS := monitor translat-z seek
+APPS := monitor tapmouse text-z seek
+HEADLESS_APPS := monitor text-z seek
 INTEGRATION_APPS := tapmouse
 COVERAGE_MODULES ?=
 

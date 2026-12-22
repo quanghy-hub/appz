@@ -28,7 +28,7 @@ final class AppleSpeechEngine: TranscriptionEngine {
     private var finalWaiters: [CheckedContinuation<Void, Never>] = []
 
     /// Ngôn ngữ ưu tiên đầu tiên của máy; không đọc được thì giữ `vi_VN` như trước.
-    static let defaultLocale: Locale = Locale.preferredLanguages.first.map(Locale.init(identifier:))
+    static let defaultLocale: Locale = .preferredLanguages.first.map(Locale.init(identifier:))
         ?? Locale(identifier: "vi_VN")
 
     init(locale: Locale = AppleSpeechEngine.defaultLocale) {
@@ -42,8 +42,7 @@ final class AppleSpeechEngine: TranscriptionEngine {
         // Chưa xác định quyền thì xin quyền ngay và chờ kết quả thay vì báo lỗi tức thì.
         var authStatus = SFSpeechRecognizer.authorizationStatus()
         if authStatus == .notDetermined {
-            authStatus = await withCheckedContinuation {
-                (cont: CheckedContinuation<SFSpeechRecognizerAuthorizationStatus, Never>) in
+            authStatus = await withCheckedContinuation { (cont: CheckedContinuation<SFSpeechRecognizerAuthorizationStatus, Never>) in
                 SFSpeechRecognizer.requestAuthorization { cont.resume(returning: $0) }
             }
         }

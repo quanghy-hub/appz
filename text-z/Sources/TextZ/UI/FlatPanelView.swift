@@ -262,7 +262,9 @@ struct FlatPanelView: View {
             }
         }
     }
+}
 
+extension FlatPanelView {
     private func syncDisplayedLanguages() {
         displayedSourceLanguage = manager.sourceLanguage
         displayedTargetLanguage = manager.targetLanguage

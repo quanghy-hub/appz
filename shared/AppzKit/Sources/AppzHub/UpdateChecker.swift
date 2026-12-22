@@ -49,8 +49,8 @@ public protocol ReleaseFetching: Sendable {
     func releases(owner: String, repo: String, page: Int) async throws -> [GitHubRelease]
 }
 
-extension ReleaseFetching {
-    public func releases(owner: String, repo: String, page: Int) async throws -> [GitHubRelease] {
+public extension ReleaseFetching {
+    func releases(owner: String, repo: String, page: Int) async throws -> [GitHubRelease] {
         guard page == 1 else { return [] }
         return try await releases(owner: owner, repo: repo)
     }

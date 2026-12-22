@@ -21,7 +21,8 @@ final class TranslationSettingsStore {
             .flatMap { TranslationEngineIdentifier(rawValue: $0) }
         let storedEngineName = defaults.string(forKey: Key.activeEngineName)
         if activeEngineIdentifier == nil, let storedEngineName,
-           let migrated = TranslationEngineIdentifier(legacyDisplayName: storedEngineName) {
+           let migrated = TranslationEngineIdentifier(legacyDisplayName: storedEngineName)
+        {
             activeEngineIdentifier = migrated
             defaults.set(migrated.rawValue, forKey: Key.activeEngineIdentifier)
         }
