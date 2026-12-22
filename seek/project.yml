@@ -24,6 +24,8 @@ targets:
         buildPhase: resources
     info:
       path: Sources/Seek/Info.plist
+      properties:
+        LSUIElement: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.best.seek
