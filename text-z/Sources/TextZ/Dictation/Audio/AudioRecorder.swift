@@ -101,12 +101,13 @@ final class AudioRecorder: @unchecked Sendable {
         running = false
         lock.unlock()
         guard wasRunning else { return }
+        // Gỡ tap và dừng engine trước khi drain để audio thread không tạo lại converter hay phát mẫu sau tail.
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
         let tail = drainConverter()
         if !tail.isEmpty {
             onSamples?(tail)
         }
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
     }
 
     private func convert(_ buffer: AVAudioPCMBuffer) -> [Float]? {

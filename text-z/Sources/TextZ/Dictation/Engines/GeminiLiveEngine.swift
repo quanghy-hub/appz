@@ -221,6 +221,8 @@ final class GeminiLiveEngine: TranscriptionEngine {
                 if failure == nil {
                     failure = DictationError.http(status: 0, message: error.localizedDescription)
                 }
+                resumeSetupWaiters()
+                resumeTurnWaiters()
                 return
             }
         }

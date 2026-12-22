@@ -20,7 +20,6 @@ final class DictationPreferences: ObservableObject {
         static let legacyHotkey = "hotkey"
     }
 
-    /// Mặc định Control+Option+Space: tổ hợp hiếm dùng, không chiếm phím gõ thường.
     /// ⌃⌥Z: tránh ⌃Space/⌃⌥Space vì macOS dùng để đổi input source.
     static let defaultHotkey = AppzShortcut(modifiers: [.control, .option], keyCode: 6, keyLabel: "Z")
 

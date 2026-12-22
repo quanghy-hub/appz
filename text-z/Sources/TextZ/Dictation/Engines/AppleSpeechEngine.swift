@@ -43,7 +43,14 @@ final class AppleSpeechEngine: TranscriptionEngine {
         var authStatus = SFSpeechRecognizer.authorizationStatus()
         if authStatus == .notDetermined {
             authStatus = await withCheckedContinuation { (cont: CheckedContinuation<SFSpeechRecognizerAuthorizationStatus, Never>) in
-                SFSpeechRecognizer.requestAuthorization { cont.resume(returning: $0) }
+                // Tránh treo vô hạn khi macOS không bật dialog quyền trên app LSUIElement.
+                let wait = OnceResumeBox<SFSpeechRecognizerAuthorizationStatus>(cont)
+                SFSpeechRecognizer.requestAuthorization { status in
+                    wait.resume(with: status)
+                }
+                DispatchQueue.global().asyncAfter(deadline: .now() + 3) {
+                    wait.resume(with: .notDetermined)
+                }
             }
         }
         guard authStatus == .authorized else {

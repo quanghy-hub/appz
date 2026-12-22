@@ -31,6 +31,9 @@ final class DictationModule {
 
     /// Created lazily by `start()` only when dictation is enabled.
     private var monitor: AppzShortcutMonitor?
+    /// Tracks whether the current key press began a hold-to-talk session so
+    /// switching `triggerMode` mid-hold still releases cleanly.
+    private var activeHold = false
     private var cancellables = Set<AnyCancellable>()
 
     init(
@@ -84,6 +87,7 @@ final class DictationModule {
         guard let monitor else { return }
         // Cancel the active recording before tearing down the event tap so
         // the microphone is released immediately (mirrors Dictation-Z).
+        activeHold = false
         controller.cancel()
         monitor.stop()
     }
@@ -99,15 +103,21 @@ final class DictationModule {
         }
         monitor.onPress = { [weak self] in
             guard let self, preferences.triggerMode == .hold else { return }
+            activeHold = true
             controller.begin()
         }
         // Only the start branch is ever suppressed in Dictation-Z; the stop
         // branch always goes through so a recording never hangs.
         monitor.onRelease = { [weak self] in
-            guard let self, preferences.triggerMode == .hold else { return }
+            guard let self, activeHold || preferences.triggerMode == .hold else { return }
+            activeHold = false
             controller.end()
         }
-        monitor.onCancel = { [weak self] in self?.controller.cancel() }
+        monitor.onCancel = { [weak self] in
+            guard let self else { return }
+            activeHold = false
+            controller.cancel()
+        }
         monitor.isBusy = { [weak self] in
             guard let self else { return false }
             return controller.state != .idle
@@ -115,7 +125,8 @@ final class DictationModule {
         // Holding the shortcut and pressing another key (⌥+Delete) is a chord,
         // not hold-to-talk: cancel the just-started recording.
         monitor.onChord = { [weak self] in
-            guard let self, preferences.triggerMode == .hold else { return }
+            guard let self, activeHold || preferences.triggerMode == .hold else { return }
+            activeHold = false
             controller.cancel()
         }
     }

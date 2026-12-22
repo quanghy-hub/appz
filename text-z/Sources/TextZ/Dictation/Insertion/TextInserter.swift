@@ -250,27 +250,10 @@ enum TextInserter {
                 DebugLog.write("[insert] unverifiable postCommandV failed to create events")
             }
         }
-        // Khôi phục clipboard ở nền sau khi app đích kịp tiêu thụ lệnh dán. Task thừa hưởng
-        // MainActor; clipboard manager ghi đè trong lúc chờ thì `owns` mất dấu và bỏ khôi phục
-        // như trước. Giữ handle để huỷ khôi phục khi đọc lại AX chứng minh field không nhận text.
-        let restoreTask = Task {
-            guard await sleepUnlessCancelled(restoreDelay), !Task.isCancelled else { return }
-            // owns + restore trong một bước nguyên tử ở AppzPasteboard.
-            switch AppzPasteboard.restoreIfOwned(savedItems, to: pasteboard, changeCount: marker, marker: transcriptMarker) {
-            case .restored:
-                break
-            case .notOwned:
-                DebugLog.write("insert: clipboard replaced after paste, skip restore")
-            case .failed:
-                DebugLog.write("insert: clipboard restore failed after paste")
-            }
-        }
-
         // Đọc lại field sau khi dán (14 x 50ms): khớp kỳ vọng hoặc chứa text tại vị trí cũ
         // thì coi như đã dán; vẫn giữ nguyên hay lệch khác đều poll tiếp vì app có thể
         // chuẩn hoá text bất đồng bộ. Không chuẩn bị được kỳ vọng thì unverifiable.
         if let initialValue, let initialRange, let expectedValue, let expectedRange, let targetPID {
-            restoreTask.cancel()
             let label = targetApp?.bundleIdentifier ?? "?"
             var currentMarker = marker
             var deliveredCount = 0
@@ -311,7 +294,6 @@ enum TextInserter {
                     }
                 }
                 if index > 0 {
-                    restoreTask.cancel()
                     // Chỉ ghi lại khi clipboard vẫn là bản transcript của lần gửi trước:
                     // user copy xen vào giữa ladder thì không ghi đè, huỷ ladder.
                     switch AppzPasteboard.writeTextIfUnchanged(
@@ -533,7 +515,6 @@ enum TextInserter {
                 verifyStatus = "neverDelivered"
             }
             DebugLog.write("[insert] verify=\(verifyStatus) attempts=\(deliveredCount) target=\(label)")
-            restoreTask.cancel()
             if clipboardChangedExternally {
                 // Clipboard của user đã thay transcript: không đụng vào, không hẹn
                 // cleanup cho nội dung không còn là của mình.
@@ -543,11 +524,11 @@ enum TextInserter {
             _ = keepOnClipboard(abortedReason.map { "aborted during ladder: \($0)" } ?? "unconfirmed paste", on: pasteboard, changeCount: currentMarker)
             return .unconfirmed
         } else {
-            restoreTask.cancel()
             let rescueTargetLabel = targetApp?.bundleIdentifier ?? "?"
             // Text rỗng/toàn khoảng trắng không bao giờ được tính là đã dán:
             // `contains("")` luôn đúng nên phải chặn từ đầu.
             let meaningfulText = !adjustedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let normalizedAdjusted = normalizedForVerify(adjustedText)
             var containsAfterFirstPaste = false
             var readableAbsentOnFirstPaste = false
             if let targetPID {
@@ -556,7 +537,11 @@ enum TextInserter {
                     if await !sleepUnlessCancelled(.milliseconds(50)) { break }
                     guard let snapshot = readFocusedSnapshot(targetPID: targetPID) else { continue }
                     sawReadableSnapshot = true
-                    if meaningfulText, (snapshot.value as String).contains(adjustedText) {
+                    let snapshotString = snapshot.value as String
+                    if meaningfulText,
+                       snapshotString.contains(adjustedText)
+                       || normalizedForVerify(snapshotString).contains(normalizedAdjusted)
+                    {
                         containsAfterFirstPaste = true
                         break
                     }
@@ -589,7 +574,11 @@ enum TextInserter {
                 for _ in 0 ..< 16 {
                     if await !sleepUnlessCancelled(.milliseconds(50)) { break }
                     guard let snapshot = readFocusedSnapshot(targetPID: targetPID) else { continue }
-                    if meaningfulText, (snapshot.value as String).contains(adjustedText) {
+                    let snapshotString = snapshot.value as String
+                    if meaningfulText,
+                       snapshotString.contains(adjustedText)
+                       || normalizedForVerify(snapshotString).contains(normalizedAdjusted)
+                    {
                         containsAfterRepost = true
                         break
                     }

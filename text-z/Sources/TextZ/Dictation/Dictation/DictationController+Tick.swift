@@ -70,9 +70,11 @@ extension DictationController {
                 return
             }
             let outcome = await textInserter.insert(cleaned)
-            // insert() trả ngay sau khi post ⌘V: giữ panel suspended thêm 700ms để
-            // app đích kịp tiêu thụ sự kiện trước khi makeKey() giành lại focus.
-            try? await Task.sleep(for: .milliseconds(700))
+            // Giữ panel suspended thêm 700ms khi có lệnh ⌘V thật để app đích kịp tiêu thụ
+            // trước khi makeKey() giành lại focus; bỏ qua chờ thừa khi không hề dán.
+            if outcome == .pasted || outcome == .unconfirmed {
+                try? await Task.sleep(for: .milliseconds(700))
+            }
             let current = isCurrentTick(token)
             let supersededByNewerTick = tickTask != nil && !current
             // Tick cũ (đã bị end/cancel/pause vô hiệu hoá) không được giành focus bằng makeKey.

@@ -75,7 +75,7 @@ extension TextInserter {
 
     /// Chuẩn hoá cho phép so khớp sau khi app đích biến đổi text bất đồng bộ:
     /// dấu câu thông minh (smart quotes/dashes/ellipsis) về dạng thẳng/thường.
-    private static func normalizedForVerify(_ text: String) -> String {
+    static func normalizedForVerify(_ text: String) -> String {
         var result = text
         let replacements: [(String, String)] = [
             ("\u{2018}", "'"), ("\u{2019}", "'"),
