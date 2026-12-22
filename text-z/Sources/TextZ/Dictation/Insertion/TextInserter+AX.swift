@@ -5,29 +5,41 @@ import Carbon.HIToolbox
 import Foundation
 
 extension TextInserter {
-    struct FocusSnapshot {
+    /// Wrapper để truyền `AXUIElement` (CF handle bất biến, thread-safe) qua boundary async.
+    struct SendableAXElement: @unchecked Sendable {
+        let element: AXUIElement
+    }
+
+    struct FocusSnapshot: @unchecked Sendable {
         let element: AXUIElement
         let value: NSString
         let range: CFRange
     }
 
-    // swiftlint:disable function_parameter_count
+    struct VerifyContext {
+        let snapshotValue: NSString
+        let snapshotRange: CFRange
+        let baselineValue: NSString
+        let baselineRange: CFRange
+        let expectedValue: NSString
+        let expectedRange: CFRange
+        let insertedText: String
+    }
+
     /// Phân loại snapshot đọc lại so với baseline chụp ngay trước delivery.
     /// Mọi success đều đòi hỏi text có nghĩa (sau trim không rỗng) và field
     /// thật sự thay đổi so với baseline — text đã có sẵn từ trước trong field
     /// không được tính là dán thành công. Value giữ nguyên nhưng caret/range
     /// trôi là `stillInitial` (thử lại được); value thay đổi theo hướng xung
     /// đột (không khớp kỳ vọng theo bất kỳ cách nào) mới là `mismatch`.
-    static func classifyVerify(
-        snapshotValue: NSString,
-        snapshotRange: CFRange,
-        baselineValue: NSString,
-        baselineRange: CFRange,
-        expectedValue: NSString,
-        expectedRange: CFRange,
-        insertedText: String
-    ) -> VerifyKind {
-        // swiftlint:enable function_parameter_count
+    static func classifyVerify(_ context: VerifyContext) -> VerifyKind {
+        let snapshotValue = context.snapshotValue
+        let snapshotRange = context.snapshotRange
+        let baselineValue = context.baselineValue
+        let baselineRange = context.baselineRange
+        let expectedValue = context.expectedValue
+        let expectedRange = context.expectedRange
+        let insertedText = context.insertedText
         let valueChanged = snapshotValue != baselineValue
         let rangeChanged = snapshotRange.location != baselineRange.location
             || snapshotRange.length != baselineRange.length
@@ -88,6 +100,37 @@ extension TextInserter {
             result = result.replacingOccurrences(of: from, with: to)
         }
         return result
+    }
+
+    /// Kiểm tra nhánh unverifiable có chứa text vừa dán hay không (chấp nhận cả chuẩn hoá dấu câu).
+    /// Text rỗng/toàn khoảng trắng luôn trả `false`.
+    static func unverifiableMatches(_ adjustedText: String, in snapshotString: String) -> Bool {
+        guard !adjustedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return false
+        }
+        if snapshotString.contains(adjustedText) {
+            return true
+        }
+        let normalizedTarget = normalizedForVerify(adjustedText)
+        return normalizedForVerify(snapshotString).contains(normalizedTarget)
+    }
+
+    static func readFocusedSnapshotAsync(targetPID: pid_t) async -> FocusSnapshot? {
+        await Task.detached(priority: .userInitiated) {
+            readFocusedSnapshot(targetPID: targetPID)
+        }.value
+    }
+
+    static func hasFocusedElementAsync(targetPID: pid_t) async -> Bool {
+        await Task.detached(priority: .userInitiated) {
+            hasFocusedElement(targetPID: targetPID)
+        }.value
+    }
+
+    static func findEditPasteMenuItemAsync(pid: pid_t) async -> SendableAXElement? {
+        await Task.detached(priority: .userInitiated) {
+            findEditPasteMenuItem(pid: pid).map(SendableAXElement.init)
+        }.value
     }
 
     /// So khớp chuẩn hoá với kỳ vọng: chấp nhận cả biến thể app đã cắt khoảng

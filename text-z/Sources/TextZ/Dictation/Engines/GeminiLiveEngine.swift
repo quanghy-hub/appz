@@ -211,21 +211,26 @@ final class GeminiLiveEngine: TranscriptionEngine {
                 guard token == generation else { return }
                 handle(message, generation: token)
             } catch {
-                // Lượt đã bị thay thế: lỗi transport của socket cũ không liên quan lượt mới.
                 guard token == generation else { return }
-                DebugLog.write("gemini receive error: \(error.localizedDescription)")
-                // Lượt đã chốt thì lỗi transport không còn ý nghĩa.
-                if Task.isCancelled || turnComplete {
-                    return
-                }
-                if failure == nil {
-                    failure = DictationError.http(status: 0, message: error.localizedDescription)
-                }
-                resumeSetupWaiters()
-                resumeTurnWaiters()
+                handleReceiveError(error, generation: token)
                 return
             }
         }
+    }
+
+    func handleReceiveError(_ error: Error, generation token: Int) {
+        // Lượt đã bị thay thế: lỗi transport của socket cũ không liên quan lượt mới.
+        guard token == generation else { return }
+        DebugLog.write("gemini receive error: \(error.localizedDescription)")
+        // Lượt đã chốt thì lỗi transport không còn ý nghĩa.
+        if Task.isCancelled || turnComplete {
+            return
+        }
+        if failure == nil {
+            failure = DictationError.http(status: 0, message: error.localizedDescription)
+        }
+        resumeSetupWaiters()
+        resumeTurnWaiters()
     }
 
     private func handle(_ message: URLSessionWebSocketTask.Message, generation token: Int) {

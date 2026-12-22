@@ -27,9 +27,16 @@ final class AppleSpeechEngine: TranscriptionEngine {
     /// Waiter đang chờ kết quả cuối; được đánh thức khi final/lỗi/huỷ (không polling).
     private var finalWaiters: [CheckedContinuation<Void, Never>] = []
 
-    /// Ngôn ngữ ưu tiên đầu tiên của máy; không đọc được thì giữ `vi_VN` như trước.
-    static let defaultLocale: Locale = .preferredLanguages.first.map(Locale.init(identifier:))
-        ?? Locale(identifier: "vi_VN")
+    /// Ưu tiên locale tiếng Việt nếu nằm trong danh sách ngôn ngữ ưa thích của máy
+    /// (nhiều máy dev để UI English nhưng vẫn nhập liệu tiếng Việt); fallback `vi_VN`.
+    static let defaultLocale: Locale = resolveDefaultLocale(preferredLanguages: Locale.preferredLanguages)
+
+    static func resolveDefaultLocale(preferredLanguages: [String]) -> Locale {
+        if let vietnamese = preferredLanguages.first(where: { $0.lowercased().hasPrefix("vi") }) {
+            return Locale(identifier: vietnamese)
+        }
+        return preferredLanguages.first.map(Locale.init(identifier:)) ?? Locale(identifier: "vi_VN")
+    }
 
     init(locale: Locale = AppleSpeechEngine.defaultLocale) {
         recognizer = SFSpeechRecognizer(locale: locale)

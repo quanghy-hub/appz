@@ -236,6 +236,10 @@ extension DictationController {
         tickToken &+= 1
         tickTask?.cancel()
         tickTask = nil
+        if tickPasteInFlight {
+            tickPasteInFlight = false
+            overlay.invalidateTickBaseline()
+        }
     }
 
     /// Tick còn hiệu lực khi token chưa bị vô hiệu hoá và task chưa bị huỷ.

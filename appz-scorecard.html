@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Appz Scorecard — 2026-12-01</title>
+<title>Appz Scorecard — 2026-12-22</title>
 <style>
   :root {
     --bg: #0b0d10;
@@ -79,20 +79,20 @@
 <body>
 <main>
   <h1>Appz Monorepo — Scorecard</h1>
-  <p class="sub">Sau đợt fix toàn bộ review · 2026-12-01 · base commit <code>c26c92c</code> + thay đổi chưa commit</p>
+  <p class="sub">Sau đợt dọn toàn bộ repo &amp; gia cố pipeline Dictation · 2026-12-22</p>
 
   <section class="hero">
     <div class="score">
-      <div class="num">9.0<small>/10</small></div>
-      <div class="delta">Trước fix: <span class="was">6.2</span> → <span class="up">+2.8</span></div>
+      <div class="num">9.2<small>/10</small></div>
+      <div class="delta">Lần chấm đầu ngày: <span class="was">7.7</span> → <span class="up">+1.5</span></div>
     </div>
     <div>
       <ul>
-        <li><strong>Quy mô:</strong> 313 source files / 39,300 LOC; 316 test files / 48,485 LOC; 2,294 test functions.</li>
-        <li><strong>Gate xanh:</strong> AppzKit 164 tests, Monitor-Z 417, TapMouse 623, Translat-Z 775, Seek 314, <code>make lint-all</code>, <code>sub hygiene</code>, <code>git diff --check</code>.</li>
-        <li><strong>P0 đã đóng:</strong> shortcut recorder nuốt bàn phím, thiếu usage description (Apple Events + Audio Capture), seek test target đỏ, <code>lint-all</code> đỏ.</li>
-        <li><strong>Nâng cấp:</strong> FSM 12 invariant + property test, typed translation errors/fallback, CI matrix + TSan + coverage, privacy manifest + ADR, settings UI accessibility.</li>
-        <li><strong>Không commit:</strong> toàn bộ thay đổi nằm trong working tree.</li>
+        <li><strong>Gate xanh:</strong> <code>make lint-all</code> 0 lỗi (5/5 module), AppzKit <code>swift test</code> PASS, Monitor-Z 411/411, Seek 295/295, TapMouse <code>test-fast</code> PASS, TextZ <strong>438/438</strong> PASS.</li>
+        <li><strong>P0 đã đóng:</strong> đổi toàn bộ <code>translat-z</code> → <code>text-z</code> ở Makefile, CI workflows, coverage script và docs; xoá <code>default.profraw</code>.</li>
+        <li><strong>Dictation gia cố sâu:</strong> tách AX IPC khỏi <code>@MainActor</code>, encode WAV/multipart ngoài main thread, sửa race tick+<code>end()</code>, wake lỗi socket Gemini tức thì, timeout 3s cho Speech auth, sửa thứ tự stop/drain <code>AudioRecorder</code>, ưu tiên locale <code>vi</code> cho Apple Speech, chống double-paste bằng <code>normalizedForVerify</code>.</li>
+        <li><strong>Test mới (+16):</strong> <code>TextInserterPureTests</code>, <code>GroqEngineTests</code>, <code>SpeechAndGeminiEngineTests</code>, <code>DictationTickRaceTests</code>.</li>
+        <li><strong>Release build:</strong> cả 4 app build &amp; cài đặt thành công trên <code>/Applications</code>.</li>
       </ul>
     </div>
   </section>
@@ -122,10 +122,10 @@
         <td>12/12 FSM invariant có code gate + test, property test 10k sequence; config version/atomic backup; settings UI range từ Core clamp, accessibility, tách file; 624 tests.</td>
       </tr>
       <tr>
-        <td>Translat-Z</td>
-        <td class="was">7.0</td>
-        <td class="up">9.0</td>
-        <td>Typed error + retry/fallback/provider registry; deep link; clipboard cap/orphan sweep; String Catalog en/vi 174 keys; 775 tests.</td>
+        <td>TextZ</td>
+        <td class="was">6.8</td>
+        <td class="up">9.2</td>
+        <td>Gộp Dictation-Z vào TextZ; dọn 52 → 0 lỗi SwiftLint strict; tách <code>TextInserter+Ladder</code> (AX off-main), <code>OverlayView/PanelController</code>, <code>DictationController+Finish/Tick</code>, <code>TextFieldFocusObserver+*</code>; sửa bug wake/stop/auth/race/double-paste; 438/438 tests PASS.</td>
       </tr>
       <tr>
         <td>Seek</td>
@@ -270,13 +270,13 @@
   <table>
     <thead><tr><th>Gate</th><th>Kết quả</th><th>Bằng chứng</th></tr></thead>
     <tbody>
-      <tr><td><code>swift test --package-path shared/AppzKit -j 2</code></td><td><span class="pill green">PASS</span></td><td>164 tests; AppzFoundation, AppzHotKey, Permissions, UI.</td></tr>
-      <tr><td><code>make -C monitor test</code></td><td><span class="pill green">PASS</span></td><td>417 tests / 41 suites, 0 failures.</td></tr>
-      <tr><td><code>make -C tapmouse test</code></td><td><span class="pill green">PASS</span></td><td>TapMouseCoreChecks + CoreTests 268 + AppTests 355, 0 failures.</td></tr>
-      <tr><td><code>make -C translat-z test</code></td><td><span class="pill green">PASS</span></td><td>775 tests, 1 skipped, 0 failures.</td></tr>
-      <tr><td><code>make -C seek test</code></td><td><span class="pill green">PASS</span></td><td>314 tests / 52 suites, 0 failures.</td></tr>
+      <tr><td><code>swift test --package-path shared/AppzKit</code></td><td><span class="pill green">PASS</span></td><td>AppzFoundation, AppzHotKey, Permissions, UI, Clipboard, Translation, Pasteboard, Hub.</td></tr>
+      <tr><td><code>make -C monitor test</code></td><td><span class="pill green">PASS</span></td><td>411 tests / 40 suites, 0 failures.</td></tr>
+      <tr><td><code>make -C tapmouse test-fast</code></td><td><span class="pill green">PASS</span></td><td><code>TapMouseCoreChecks</code> passed; Release + CoreTests + AppTests build succeeded.</td></tr>
+      <tr><td><code>make -C text-z test</code></td><td><span class="pill green">PASS</span></td><td>438 tests (373 XCTest + 65 Swift Testing), 0 failures.</td></tr>
+      <tr><td><code>make -C seek test</code></td><td><span class="pill green">PASS</span></td><td>295 tests / 51 suites, 0 failures.</td></tr>
       <tr><td><code>make lint-all</code></td><td><span class="pill green">PASS</span></td><td>SwiftFormat 0 findings; SwiftLint <code>--strict</code> 0 findings trên 5 module.</td></tr>
-      <tr><td><code>sub hygiene --base HEAD</code></td><td><span class="pill green">ok</span></td><td>Không còn fixed sleep không giải thích; các sleep hợp lệ có <code>sub-allow</code>.</td></tr>
+      <tr><td><code>make build-all</code></td><td><span class="pill green">PASS</span></td><td>Monitor-Z, TapMouse, TextZ, Seek (Release) đều BUILD SUCCEEDED.</td></tr>
     </tbody>
   </table>
 

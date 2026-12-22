@@ -50,11 +50,28 @@ final class GroqEngine: TranscriptionEngine {
             isActive = false
             throw DictationError.emptyAudio
         }
-        let audio = AudioPCM.wav(from: samples)
+        let capturedSamples = samples
+        let capturedPrompt = prompt()
+        let capturedModel = model
+        let capturedLanguage = language
+        let capturedKey = apiKey
         samples.removeAll(keepingCapacity: false)
         isActive = false
 
-        let request = try makeRequest(audio: audio)
+        // Encode WAV + multipart ngoài MainActor để câu dài (tới 5 phút) không làm khựng UI.
+        let request = try await Task.detached(priority: .userInitiated) {
+            try Task.checkCancellation()
+            let audio = AudioPCM.wav(from: capturedSamples)
+            try Task.checkCancellation()
+            return try Self.buildRequest(
+                audio: audio,
+                apiKey: capturedKey,
+                model: capturedModel,
+                language: capturedLanguage,
+                prompt: capturedPrompt
+            )
+        }.value
+        try Task.checkCancellation()
         let upload = Task { try await self.transcribe(request) }
         self.upload = upload
         defer {
@@ -81,7 +98,7 @@ final class GroqEngine: TranscriptionEngine {
 
     // MARK: - Request
 
-    private static let endpoint = "https://api.groq.com/openai/v1/audio/transcriptions"
+    private nonisolated static let endpoint = "https://api.groq.com/openai/v1/audio/transcriptions"
 
     /// Prompt gợi ý từ chuyên ngành: tối đa 20 từ, cắt còn 900 ký tự tại biên từ (dấu phẩy ngăn thuật ngữ).
     private func prompt() -> String? {
@@ -98,8 +115,14 @@ final class GroqEngine: TranscriptionEngine {
         return joined.isEmpty ? nil : joined
     }
 
-    private func makeRequest(audio: Data) throws -> URLRequest {
-        guard let url = URL(string: Self.endpoint) else {
+    private nonisolated static func buildRequest(
+        audio: Data,
+        apiKey: String,
+        model: String,
+        language: String?,
+        prompt: String?
+    ) throws -> URLRequest {
+        guard let url = URL(string: endpoint) else {
             throw DictationError.http(status: 0, message: "Endpoint Groq không hợp lệ")
         }
         var request = URLRequest(url: url)
@@ -113,7 +136,7 @@ final class GroqEngine: TranscriptionEngine {
         if let language, !language.isEmpty {
             fields["language"] = language
         }
-        if let prompt = prompt() {
+        if let prompt {
             fields["prompt"] = prompt
         }
         // Boundary mới cho từng request để không bao giờ trùng với dữ liệu của lần gửi khác.
@@ -168,31 +191,29 @@ final class GroqEngine: TranscriptionEngine {
     // MARK: - Multipart
 
     /// Boundary multipart mới cho từng request (uuid ngẫu nhiên, không tái dùng giữa các lần gửi).
-    static func newBoundary() -> String {
+    nonisolated static func newBoundary() -> String {
         "textz-\(UUID().uuidString)"
     }
 
-    struct MultipartFile {
+    struct MultipartFile: Sendable {
         let field: String
         let filename: String
         let mimeType: String
         let data: Data
     }
 
-    static func multipartBody(fields: [String: String], file: MultipartFile, boundary: String) -> Data {
+    nonisolated static func multipartBody(fields: [String: String], file: MultipartFile, boundary: String) -> Data {
         var body = Data()
         for (name, value) in fields.sorted(by: { $0.key < $1.key }) {
-            body.append(contentsOf: Array("--\(boundary)\r\n".utf8))
-            body.append(contentsOf: Array("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n".utf8))
-            body.append(contentsOf: Array("\(value)\r\n".utf8))
+            body.append(contentsOf: "--\(boundary)\r\n".utf8)
+            body.append(contentsOf: "Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n".utf8)
+            body.append(contentsOf: "\(value)\r\n".utf8)
         }
-        body.append(contentsOf: Array("--\(boundary)\r\n".utf8))
-        body.append(contentsOf: Array(
-            "Content-Disposition: form-data; name=\"\(file.field)\"; filename=\"\(file.filename)\"\r\n".utf8
-        ))
-        body.append(contentsOf: Array("Content-Type: \(file.mimeType)\r\n\r\n".utf8))
+        body.append(contentsOf: "--\(boundary)\r\n".utf8)
+        body.append(contentsOf: "Content-Disposition: form-data; name=\"\(file.field)\"; filename=\"\(file.filename)\"\r\n".utf8)
+        body.append(contentsOf: "Content-Type: \(file.mimeType)\r\n\r\n".utf8)
         body.append(file.data)
-        body.append(contentsOf: Array("\r\n--\(boundary)--\r\n".utf8))
+        body.append(contentsOf: "\r\n--\(boundary)--\r\n".utf8)
         return body
     }
 }

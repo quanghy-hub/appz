@@ -39,6 +39,9 @@ final class DictationController {
     /// chặn dán muộn/cướp focus; `tickToken` tăng mỗi lần vô hiệu hoá.
     var tickTask: Task<Void, Never>?
     var tickToken = 0
+    /// True khi tick paste đang bay (chưa có outcome từ `textInserter.insert`):
+    /// nếu `end()`/`cancel()` huỷ tick trước lúc đó, phải vô hiệu hoá `tickBaseline` để không mất chữ.
+    var tickPasteInFlight = false
     /// Việc dọn engine của cancel() đồng bộ: được await ở lượt mở session kế tiếp.
     var sessionCleanupTask: Task<Void, Never>?
     /// Engine + thời lượng thật chụp tại lúc pause (trước khi session bị huỷ) cho endWhilePaused.

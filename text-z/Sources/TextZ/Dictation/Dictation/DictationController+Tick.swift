@@ -26,37 +26,11 @@ extension DictationController {
         tickToken &+= 1
         let token = tickToken
         let tickSession = session
+        tickPasteInFlight = true
         tickTask?.cancel()
         tickTask = Task { [weak self] in
             guard let self else { return }
-            // Chờ app đích frontmost và có focused window thật (panel đã orderOut):
-            // Cmd+V (fire-and-forget) chỉ có ý nghĩa khi WindowServer đã trả focus
-            // về một cửa sổ đích cụ thể, không chỉ frontmost app.
-            var polls = 0
-            var ready = false
-            var focusedWindow = false
-            let ownPid = ProcessInfo.processInfo.processIdentifier
-            for _ in 0 ..< 100 {
-                guard isCurrentTick(token) else {
-                    abortStaleTick(token: token, fromSession: tickSession, snapshot: snapshot)
-                    return
-                }
-                polls += 1
-                if let frontmost = NSWorkspace.shared.frontmostApplication,
-                   frontmost.processIdentifier != ownPid
-                {
-                    focusedWindow = hasFocusedWindow(pid: frontmost.processIdentifier)
-                    if focusedWindow {
-                        ready = true
-                        break
-                    }
-                } else {
-                    focusedWindow = false
-                }
-                try? await Task.sleep(for: .milliseconds(10))
-            }
-            let frontmostID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"
-            DebugLog.write("[dictation] tick: frontmost=\(frontmostID) focusedWindow=\(focusedWindow) polls=\(polls)")
+            let ready = await waitForTargetWindow(token: token, tickSession: tickSession, snapshot: snapshot)
             guard isCurrentTick(token) else {
                 abortStaleTick(token: token, fromSession: tickSession, snapshot: snapshot)
                 return
@@ -70,6 +44,9 @@ extension DictationController {
                 return
             }
             let outcome = await textInserter.insert(cleaned)
+            if isCurrentTick(token) {
+                tickPasteInFlight = false
+            }
             // Giữ panel suspended thêm 700ms khi có lệnh ⌘V thật để app đích kịp tiêu thụ
             // trước khi makeKey() giành lại focus; bỏ qua chờ thừa khi không hề dán.
             if outcome == .pasted || outcome == .unconfirmed {
@@ -97,5 +74,34 @@ extension DictationController {
                 resumeRecording()
             }
         }
+    }
+
+    private func waitForTargetWindow(token: Int, tickSession: DictationSession?, snapshot: String) async -> Bool {
+        var polls = 0
+        var ready = false
+        var focusedWindow = false
+        let ownPid = ProcessInfo.processInfo.processIdentifier
+        for _ in 0 ..< 100 {
+            guard isCurrentTick(token) else {
+                abortStaleTick(token: token, fromSession: tickSession, snapshot: snapshot)
+                return false
+            }
+            polls += 1
+            if let frontmost = NSWorkspace.shared.frontmostApplication,
+               frontmost.processIdentifier != ownPid
+            {
+                focusedWindow = hasFocusedWindow(pid: frontmost.processIdentifier)
+                if focusedWindow {
+                    ready = true
+                    break
+                }
+            } else {
+                focusedWindow = false
+            }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        let frontmostID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"
+        DebugLog.write("[dictation] tick: frontmost=\(frontmostID) focusedWindow=\(focusedWindow) polls=\(polls)")
+        return ready
     }
 }
