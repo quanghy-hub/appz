@@ -2054,13 +2054,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "If not granted, macOS will ask again on first recording."
+            "value": "Microphone is asked on first recording. Speech Recognition is only needed for offline Apple Speech fallback."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chưa cấp thì macOS sẽ hỏi lại ở lần thu đầu tiên."
+            "value": "macOS hỏi quyền Microphone ở lần thu đầu tiên. Speech Recognition chỉ cần khi dùng Apple Speech offline."
           }
         }
       }
@@ -2998,13 +2998,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Allow Translat-Z to read the selected text automatically."
+            "value": "Allow TextZ to read the selected text automatically."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cho phép Translat-Z tự động đọc nội dung văn bản đang được chọn."
+            "value": "Cho phép TextZ tự động đọc nội dung văn bản đang được chọn."
           }
         }
       }
@@ -3062,13 +3062,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Allow Translat-Z to capture a screen region for OCR text recognition."
+            "value": "Allow TextZ to capture a screen region for OCR text recognition."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cho phép Translat-Z chụp một vùng màn hình để nhận diện chữ bằng OCR."
+            "value": "Cho phép TextZ chụp một vùng màn hình để nhận diện chữ bằng OCR."
           }
         }
       }
@@ -3782,13 +3782,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatically start Translat-Z when logging in"
+            "value": "Automatically start TextZ when logging in"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tự động mở Translat-Z khi đăng nhập"
+            "value": "Tự động mở TextZ khi đăng nhập"
           }
         }
       }
@@ -4230,13 +4230,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Translat-Z Settings"
+            "value": "TextZ Settings"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cài đặt Translat-Z"
+            "value": "Cài đặt TextZ"
           }
         }
       }
