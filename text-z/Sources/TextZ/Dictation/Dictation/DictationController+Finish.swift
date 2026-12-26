@@ -109,19 +109,28 @@ extension DictationController {
             overlay.showError(L10n.string("dictation.controller.emptyResult"))
             return
         }
+        // Thả key focus khỏi HUD trước khi chèn (tương tự đường tick): nếu user vừa kéo
+        // hoặc bấm control trên HUD, panel còn giữ key sẽ làm AX đọc trúng TextZ thay vì app đích.
+        overlay.suspendForPaste()
         let outcome = await textInserter.insert(cleaned)
         guard isProcessing(token, session: session) else { return }
         let latency = latencyMilliseconds
+        lastResultEngine = result.engine.displayName
         DebugLog.write("insert outcome=\(outcome) latencyMs=\(latency ?? -1)")
         switch outcome {
         case .pasted:
-            overlay.showResult(
-                cleaned,
-                engine: result.engine.displayName,
-                pasted: true,
-                latencyMilliseconds: latency,
-                needsAccessibility: false
-            )
+            // Dán thành công thì đóng HUD luôn; chỉ giữ lại khi bị cắt do trần 5 phút để báo notice.
+            if result.isTruncated {
+                overlay.showResult(
+                    cleaned,
+                    engine: result.engine.displayName,
+                    pasted: true,
+                    latencyMilliseconds: latency,
+                    needsAccessibility: false
+                )
+            } else {
+                overlay.hide()
+            }
         case .copiedOnly:
             overlay.showResult(
                 cleaned,

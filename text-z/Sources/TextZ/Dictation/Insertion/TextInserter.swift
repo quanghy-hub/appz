@@ -96,7 +96,7 @@ enum TextInserter {
         let savedItems = snapshot.items
         let snapshotChangeCount = snapshot.changeCount
 
-        let firstSnapshot = await resolveInitialSnapshot(targetPID: targetPID)
+        let firstSnapshot = await resolveInitialSnapshot(targetApp: targetApp, targetPID: targetPID)
         let (adjustedText, prevLabel) = adjustForContext(text, snapshot: firstSnapshot)
         DebugLog.write("[insert] contextJoin prev=\(prevLabel) adjusted=\(adjustedText != text)")
 
@@ -155,9 +155,7 @@ enum TextInserter {
         if let reason = pasteBlockReason(targetPID: targetPID) {
             return keepOnClipboard("aborted before unverifiable paste: \(reason)", on: pasteboard, changeCount: marker)
         }
-        if !AppzPasteboard.postCommandV() {
-            DebugLog.write("[insert] unverifiable postCommandV failed to create events")
-        }
+        postUnverifiableCommandV(targetPID: targetPID)
         return await runUnverifiablePaste(UnverifiablePasteConfig(
             targetPID: targetPID,
             targetLabel: targetLabel,
@@ -169,16 +167,49 @@ enum TextInserter {
     }
 
     @MainActor
-    private static func resolveInitialSnapshot(targetPID: pid_t?) async -> FocusSnapshot? {
+    private static func postUnverifiableCommandV(targetPID: pid_t?) {
+        let posted: Bool = if let targetPID {
+            postCommandVToPid(targetPID) || AppzPasteboard.postCommandV()
+        } else {
+            AppzPasteboard.postCommandV()
+        }
+        if !posted {
+            DebugLog.write("[insert] unverifiable paste failed to create events")
+        }
+    }
+
+    @MainActor
+    private static func yieldFocusToTargetIfSelfFocused(_ targetApp: NSRunningApplication?) async {
+        guard let targetApp else { return }
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        guard targetApp.processIdentifier != ownPID else { return }
+        let selfFocused = await Task.detached(priority: .userInitiated) {
+            let systemWide = AXUIElementCreateSystemWide()
+            guard let focused = focusedElement(from: systemWide) else { return false }
+            var focusedPID: pid_t = 0
+            return AXUIElementGetPid(focused, &focusedPID) == .success && focusedPID == ownPID
+        }.value
+        guard selfFocused else { return }
+        targetApp.activate()
+        DebugLog.write("[insert] yielded focus from self to target pid=\(targetApp.processIdentifier)")
+        _ = await sleepUnlessCancelled(.milliseconds(80))
+    }
+
+    @MainActor
+    private static func resolveInitialSnapshot(targetApp: NSRunningApplication?, targetPID: pid_t?) async -> FocusSnapshot? {
         guard let targetPID else { return nil }
+        await yieldFocusToTargetIfSelfFocused(targetApp)
         if let first = await readFocusedSnapshotAsync(targetPID: targetPID) {
             return first
         }
         guard targetPID != ProcessInfo.processInfo.processIdentifier else { return nil }
         var wakeHitTestDone = false
         wakeTargetAX(pid: targetPID, hitTestDone: &wakeHitTestDone)
-        await stageEnhancedUI(pid: targetPID)
-        let wakeDeadline = Date().addingTimeInterval(3)
+        let enhancedUIJustStaged = await stageEnhancedUI(pid: targetPID)
+        // Chỉ chờ dài (3s) khi vừa bật thành công AXEnhancedUserInterface; nếu app từ chối
+        // staging thì giữ ngân sách ngắn (~800ms) để không treo 3–4s làm user lệch focus.
+        let wakeBudget: TimeInterval = enhancedUIJustStaged ? 3.0 : 0.8
+        let wakeDeadline = Date().addingTimeInterval(wakeBudget)
         var polls = 0
         var unreadableFocusedReads = 0
         while Date() < wakeDeadline {
@@ -196,12 +227,26 @@ enum TextInserter {
             guard Date() < wakeDeadline else { break }
             if await !sleepUnlessCancelled(.milliseconds(50)) { break }
         }
-        DebugLog.write("[insert] snapshotReady polls=\(polls) ready=false")
+        let diag = await diagnoseFocusedElementAsync(targetPID: targetPID)
+        DebugLog.write("[insert] snapshotReady polls=\(polls) ready=false \(diag)")
         return nil
     }
 
     private static func adjustForContext(_ text: String, snapshot: FocusSnapshot?) -> (String, String) {
         guard let snapshot else { return (text, "none") }
+        if snapshot.valueIsStale {
+            if snapshot.range.location == 0 {
+                return (contextJoinAdjusted(text, value: "" as NSString, range: CFRange(location: 0, length: 0)), "START")
+            }
+            if snapshot.range.location > 0,
+               let prevSlice = stringForRange(CFRange(location: snapshot.range.location - 1, length: 1), in: snapshot.element),
+               let prev = prevSlice.last
+            {
+                let adjusted = contextJoinAdjusted(text, value: String(prev) as NSString, range: CFRange(location: 1, length: 0))
+                return (adjusted, escapedPrevLabel(prev))
+            }
+            return (text, "stale")
+        }
         let adjusted = contextJoinAdjusted(text, value: snapshot.value, range: snapshot.range)
         let prevLabel: String = if snapshot.range.location == 0 {
             "START"

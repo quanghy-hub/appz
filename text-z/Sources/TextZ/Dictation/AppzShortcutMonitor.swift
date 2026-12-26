@@ -3,7 +3,8 @@ import ApplicationServices
 import AppzHotKey
 import Foundation
 
-/// Theo dõi một tổ hợp phím toàn cục: nhấn-thả (toggle) hoặc giữ (hold); Esc huỷ. Không nuốt sự kiện.
+/// Theo dõi một tổ hợp phím toàn cục: nhấn-thả (toggle) hoặc giữ (hold); Esc huỷ.
+/// Nuốt đúng tổ hợp phím tắt đã khớp (để app đích như Muse/Gemini/Telegram không nhận ký tự điều khiển như `\x1a` từ ⌃⌥Z); các phím khác và Esc vẫn đi tiếp.
 ///
 /// Dùng chung cho các app có hotkey kiểu "bấm để nói" (push-to-talk).
 /// Event tap bên dưới là `AppzHighPriorityEventTap` (hid → session → local monitor).
@@ -83,11 +84,10 @@ public final class AppzShortcutMonitor {
     }
 
     private func install() {
-        // Giữ sự kiện đi tiếp (return false): app khác vẫn nhận phím như bình thường.
+        // Nuốt đúng tổ hợp phím tắt đã khớp (return true); các phím khác và Esc vẫn đi tiếp.
         // Callback chạy trên main run loop: gọi thẳng handler để giữ đúng thứ tự keyDown/keyUp.
         let tap = AppzHighPriorityEventTap(onEventWithCharactersProvider: { [weak self] type, code, flags, _ in
-            MainActor.assumeIsolated { self?.handle(type: type, keyCode: code, flags: flags) }
-            return false
+            MainActor.assumeIsolated { self?.handle(type: type, keyCode: code, flags: flags) ?? false }
         })
         tap.start()
         self.tap = tap
@@ -110,28 +110,32 @@ public final class AppzShortcutMonitor {
         shortcut?.displayString ?? "-"
     }
 
-    private func handle(type: NSEvent.EventType, keyCode: UInt16, flags: NSEvent.ModifierFlags) {
+    /// Trả `true` để nuốt sự kiện (chỉ với đúng tổ hợp phím tắt đã khớp và keyUp tương ứng).
+    @discardableResult
+    func handle(type: NSEvent.EventType, keyCode: UInt16, flags: NSEvent.ModifierFlags) -> Bool {
         if type == .keyDown, keyCode == escapeKeyCode {
             handleEscape()
-            return
+            return false
         }
         if type == .keyUp, keyCode == escapeKeyCode {
             escapeDown = false
-            return
+            return false
         }
-        guard let shortcut else { return }
+        guard let shortcut else { return false }
 
         switch type {
         case .keyDown where keyCode == shortcut.keyCode && Self.modifiers(from: flags) == Set(shortcut.modifiers):
             handleShortcutDown()
+            return true
         case .keyDown:
             // Phím khác bấm khi tổ hợp đang giữ (⌥⌘+Delete, ⌘+mũi tên…) không phải là giữ để nói.
             handleOtherKeyDown()
+            return false
         case .keyUp where keyCode == shortcut.keyCode:
             // Chỉ so keyCode: người dùng có thể nhả phím bổ trợ trước phím chính.
-            handleShortcutUp()
+            return handleShortcutUp()
         default:
-            break
+            return false
         }
     }
 
@@ -147,8 +151,8 @@ public final class AppzShortcutMonitor {
         onPress?()
     }
 
-    private func handleShortcutUp() {
-        guard isDown else { return }
+    private func handleShortcutUp() -> Bool {
+        guard isDown else { return false }
         isDown = false
         log("hotkey \(shortcutLabel) down=false")
         if chorded {
@@ -156,7 +160,7 @@ public final class AppzShortcutMonitor {
             log("hotkey \(shortcutLabel) up after chord: ignored")
             downAt = nil
             chorded = false
-            return
+            return true
         }
 
         let duration = Date().timeIntervalSince(downAt ?? Date())
@@ -167,6 +171,7 @@ public final class AppzShortcutMonitor {
         if wasTap {
             onTap?()
         }
+        return true
     }
 
     /// Phím khác bấm khi tổ hợp đang giữ. Lần nhả sau đó bị bỏ qua (xem `handleShortcutUp`).

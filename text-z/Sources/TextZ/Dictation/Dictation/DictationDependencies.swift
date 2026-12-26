@@ -46,6 +46,8 @@ protocol OverlayControlling: AnyObject {
     func setMicLevel(_ level: Float)
     /// Nút pause/resume, commit và cancel của HUD gọi về controller.
     func setControlActions(pause: @escaping () -> Void, commit: @escaping () -> Void, cancel: @escaping () -> Void)
+    /// Nút Paste ở trạng thái result gọi dán lại vào app đích; mặc định bỏ qua ở fake.
+    func setPasteAction(_ paste: @escaping () -> Void)
     func showListening(engine: String?)
     func update(text: String)
     func showProcessing()
@@ -83,6 +85,7 @@ extension OverlayControlling {
     func setPaused(_: Bool) {}
     func setMicLevel(_: Float) {}
     func setControlActions(pause _: @escaping () -> Void, commit _: @escaping () -> Void, cancel _: @escaping () -> Void) {}
+    func setPasteAction(_: @escaping () -> Void) {}
 }
 
 extension OverlayController: OverlayControlling {}

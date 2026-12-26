@@ -45,7 +45,7 @@ struct OverlayView: View {
         .padding(.vertical, AppzSettingsMetrics.rowSpacing + 4)
         .frame(
             width: model.width,
-            height: bindsPanelHeight && (model.state == .listening || model.state == .result) ? model.panelHeight : nil,
+            height: bindsPanelHeight && model.state == .listening ? model.panelHeight : nil,
             alignment: .topLeading
         )
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: DictationMetrics.overlayCornerRadius, style: .continuous))
@@ -173,6 +173,11 @@ struct OverlayView: View {
                 Button(model.copied ? L10n.string("dictation.overlay.copiedButton") : L10n.string("dictation.overlay.copyButton")) { model.copyToPasteboard() }
                     .controlSize(.small)
                     .accessibilityLabel(L10n.string("dictation.overlay.copyAccessibilityLabel"))
+            }
+            if model.state == .result, !model.text.isEmpty {
+                Button(L10n.string("dictation.overlay.pasteButton")) { model.onPaste?() }
+                    .controlSize(.small)
+                    .accessibilityLabel(L10n.string("dictation.overlay.pasteAccessibilityLabel"))
             }
             Button(L10n.string("dictation.overlay.closeButton")) { model.onDismiss?() }
                 .controlSize(.small)

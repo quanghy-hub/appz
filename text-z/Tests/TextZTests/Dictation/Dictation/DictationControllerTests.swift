@@ -35,6 +35,12 @@ private final class FakeOverlay: OverlayControlling {
     private(set) var results: [Result] = []
     private(set) var errors: [String] = []
     private(set) var hiddenCount = 0
+    private(set) var suspendForPasteCount = 0
+    var currentText = ""
+
+    func suspendForPaste() {
+        suspendForPasteCount += 1
+    }
 
     func showListening(engine: String?) {
         listeningEngines.append(engine)
@@ -155,7 +161,7 @@ struct DictationControllerTests {
         [Float](repeating: 0.2, count: AudioPCM.sampleRate)
     }
 
-    @Test("Thu xong thì chèn transcript qua text inserter và hiện kết quả")
+    @Test("Thu xong và dán thành công thì chèn transcript qua text inserter và tự ẩn overlay")
     func insertsTranscriptAfterRecording() async {
         let apple = ControllerFakeEngine(kind: .apple)
         let recorder = FakeRecorder()
@@ -180,8 +186,38 @@ struct DictationControllerTests {
         #expect(controller.state == .idle)
         // TranscriptPolisher chuẩn hoá hoa đầu câu + dấu chấm cuối câu như hành vi thật.
         #expect(inserter.inserted == ["Hello world."])
+        #expect(overlay.suspendForPasteCount == 1)
+        #expect(overlay.results.isEmpty)
+        #expect(overlay.hiddenCount == 1)
+        #expect(overlay.errors.isEmpty)
+    }
+
+    @Test("Dán không thành công (copiedOnly/unconfirmed) thì giữ lại overlay để copy tay")
+    func keepsOverlayWhenPasteNotConfirmed() async {
+        let apple = ControllerFakeEngine(kind: .apple)
+        let recorder = FakeRecorder()
+        let overlay = FakeOverlay()
+        let inserter = FakeTextInserter()
+        inserter.outcome = .unconfirmed
+        let controller = makeController(
+            preferences: makePreferences(order: [.apple]),
+            engines: [.apple: apple],
+            recorder: recorder,
+            overlay: overlay,
+            inserter: inserter
+        )
+
+        controller.begin()
+        await waitUntil { !overlay.listeningEngines.isEmpty }
+        recorder.emit(loudSecond())
+        await waitUntil { !apple.appended.isEmpty }
+        controller.end()
+        await waitUntil { controller.state == .idle }
+
+        #expect(controller.state == .idle)
+        #expect(overlay.hiddenCount == 0)
         #expect(overlay.results.first?.engine == EngineKind.apple.displayName)
-        #expect(overlay.results.first?.pasted == true)
+        #expect(overlay.results.first?.pasted == false)
         #expect(overlay.errors.isEmpty)
     }
 
@@ -211,7 +247,9 @@ struct DictationControllerTests {
         #expect(controller.state == .idle)
         #expect(groq.appended.count == AudioPCM.sampleRate)
         #expect(inserter.inserted == ["Hello world."])
-        #expect(overlay.results.first?.engine == EngineKind.groq.displayName)
+        #expect(overlay.suspendForPasteCount == 1)
+        #expect(overlay.results.isEmpty)
+        #expect(overlay.hiddenCount == 1)
         #expect(overlay.errors.isEmpty)
     }
 
@@ -291,5 +329,27 @@ struct DictationControllerTests {
         #expect(recorder.stopCount >= 1)
         #expect(overlay.hiddenCount == 1)
         #expect(inserter.inserted.isEmpty)
+    }
+
+    @Test("Nút Paste trên popup kết quả dán lại và tự ẩn khi thành công")
+    func retryPasteHidesOverlayOnSuccess() async {
+        let recorder = FakeRecorder()
+        let overlay = FakeOverlay()
+        let inserter = FakeTextInserter()
+        overlay.currentText = "Không có phần deploy luôn."
+        let controller = makeController(
+            preferences: makePreferences(order: [.apple]),
+            engines: [.apple: ControllerFakeEngine(kind: .apple)],
+            recorder: recorder,
+            overlay: overlay,
+            inserter: inserter
+        )
+
+        controller.retryPaste()
+        await waitUntil { overlay.hiddenCount == 1 }
+
+        #expect(overlay.suspendForPasteCount == 1)
+        #expect(inserter.inserted == ["Không có phần deploy luôn."])
+        #expect(overlay.hiddenCount == 1)
     }
 }

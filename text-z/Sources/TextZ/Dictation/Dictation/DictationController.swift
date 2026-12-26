@@ -59,6 +59,8 @@ final class DictationController {
     /// Engine ứng cử của lượt hiện tại (để resume/chốt-khi-paused dùng lại không cần preferences).
     var currentCandidates: [EngineKind] = []
     var activeEngineKind: EngineKind?
+    /// Tên engine của kết quả gần nhất (để nút Paste dán lại vẫn giữ đúng tiêu đề nếu thất bại).
+    var lastResultEngine = ""
     /// Đang tạm dừng giữa lượt: session đã huỷ, chờ resume mở session mới (segment-restart).
     @Published var isPaused = false
     @Published var state: State = .idle
@@ -92,6 +94,34 @@ final class DictationController {
             commit: { [weak self] in self?.commitCurrentText() },
             cancel: { [weak self] in self?.cancel() }
         )
+        overlay.setPasteAction { [weak self] in self?.retryPaste() }
+    }
+
+    /// Nút Paste trên popup kết quả: ẩn popup để trả focus cho app đích rồi dán lại buffer hiện tại.
+    func retryPaste() {
+        guard state == .idle else { return }
+        let text = overlay.currentText
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let engineName = lastResultEngine
+        overlay.suspendForPaste()
+        Task { @MainActor [weak self] in
+            // Chờ nhịp ngắn để app đích kịp nhận lại key focus sau cú click nút Paste.
+            try? await Task.sleep(for: .milliseconds(80))
+            guard let self, state == .idle else { return }
+            let outcome = await textInserter.insert(text)
+            guard state == .idle else { return }
+            DebugLog.write("retry paste outcome=\(outcome)")
+            switch outcome {
+            case .pasted:
+                overlay.hide()
+            case .copiedOnly, .unconfirmed:
+                overlay.showResult(text, engine: engineName, pasted: false, latencyMilliseconds: nil, needsAccessibility: false)
+            case .copiedOnlyNeedsAccessibility:
+                overlay.showResult(text, engine: engineName, pasted: false, latencyMilliseconds: nil, needsAccessibility: true)
+            case let .blocked(reason):
+                overlay.showError(reason)
+            }
+        }
     }
 
     func toggle() {

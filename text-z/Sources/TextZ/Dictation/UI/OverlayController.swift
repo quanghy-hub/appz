@@ -87,8 +87,9 @@ final class OverlayModel: ObservableObject {
     /// Thời gian đã tích lũy trước đoạn đang chạy (timer đóng băng khi paused).
     private var accumulatedDuration: TimeInterval = 0
     private var timerSegmentStart: Date?
-    /// Nút Đóng gọi `hide()` (kết quả/lỗi); các nút nghe gọi lệnh của controller.
+    /// Nút Đóng gọi `hide()` (kết quả/lỗi); các nút nghe/dán lại gọi lệnh của controller.
     var onDismiss: (() -> Void)?
+    var onPaste: (() -> Void)?
     var onPause: (() -> Void)?
     var onCommit: (() -> Void)?
     var onCancel: (() -> Void)?

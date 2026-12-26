@@ -14,6 +14,24 @@ extension TextInserter {
         let element: AXUIElement
         let value: NSString
         let range: CFRange
+        /// Số ký tự tổng (UTF-16) đọc qua `AXNumberOfCharacters` nếu có.
+        let charCount: Int?
+        /// True khi `AXValue` của app đích bị cũ/ngắn hơn `range` (Chromium/Electron Lexical).
+        let valueIsStale: Bool
+
+        init(
+            element: AXUIElement,
+            value: NSString,
+            range: CFRange,
+            charCount: Int? = nil,
+            valueIsStale: Bool = false
+        ) {
+            self.element = element
+            self.value = value
+            self.range = range
+            self.charCount = charCount
+            self.valueIsStale = valueIsStale
+        }
     }
 
     struct VerifyContext {
@@ -213,18 +231,30 @@ extension TextInserter {
     // MARK: - Context join
 
     /// Giá trị kỳ vọng sau khi dán: thay vùng đang chọn bằng đoạn sẽ dán, caret ngay sau đó.
+    /// Khi `snapshotRange` vượt quá `snapshotValue.length` (do `AXValue` cũ của Electron),
+    /// chỉ tính `range` kỳ vọng để tránh ném `NSRangeException`.
     static func expectedAfterInsert(
         snapshotValue: NSString,
         snapshotRange: CFRange,
         inserting insertedText: String
     ) -> (value: NSString, range: CFRange) {
+        let insertedLength = (insertedText as NSString).length
+        guard snapshotRange.location >= 0,
+              snapshotRange.length >= 0,
+              snapshotRange.location + snapshotRange.length <= snapshotValue.length
+        else {
+            return (
+                value: snapshotValue,
+                range: CFRange(location: snapshotRange.location + insertedLength, length: 0)
+            )
+        }
         let replaced = snapshotValue.replacingCharacters(
             in: NSRange(location: snapshotRange.location, length: snapshotRange.length),
             with: insertedText
         )
         return (
             value: replaced as NSString,
-            range: CFRange(location: snapshotRange.location + (insertedText as NSString).length, length: 0)
+            range: CFRange(location: snapshotRange.location + insertedLength, length: 0)
         )
     }
 
@@ -356,10 +386,12 @@ extension TextInserter {
     /// dựng cây accessibility bất đồng bộ (~150-400ms) khi đã từ chối `AXManualAccessibility`.
     /// Chỉ đánh dấu (pid, startTime) khi đặt thành công: thất bại thì lần insert
     /// sau thử lại thay vì mất cơ hội staging cho cả vòng đời app.
+    /// Trả `true` khi vừa đặt thành công ở lượt này.
     @MainActor
-    static func stageEnhancedUI(pid: pid_t) async {
+    @discardableResult
+    static func stageEnhancedUI(pid: pid_t) async -> Bool {
         let key = stagingKey(for: pid)
-        guard !enhancedUIKeys.contains(key) else { return }
+        guard !enhancedUIKeys.contains(key) else { return false }
         let app = AXUIElementCreateApplication(pid)
         _ = AXUIElementSetMessagingTimeout(app, 0.25)
         let err = AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
@@ -367,12 +399,14 @@ extension TextInserter {
         if err == .success {
             enhancedUIKeys.insert(key)
             _ = await sleepUnlessCancelled(.milliseconds(400))
+            return true
         }
+        return false
     }
 
     /// Element đang focus đọc từ một container (system-wide, app element, hay
     /// `AXWebArea`), kèm timeout ngắn cho cả container lẫn element trả về.
-    private static func focusedElement(from container: AXUIElement) -> AXUIElement? {
+    static func focusedElement(from container: AXUIElement) -> AXUIElement? {
         _ = AXUIElementSetMessagingTimeout(container, 0.25)
         var focusedRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(
@@ -394,8 +428,9 @@ extension TextInserter {
     }
 
     /// Validation từng element: đúng pid đích, có `AXValue` dạng String và
-    /// `AXSelectedTextRange` hợp lệ trong value. Thiếu bất kỳ điều kiện nào
-    /// đều coi như chưa sẵn sàng xác minh (nil).
+    /// `AXSelectedTextRange` hợp lệ. Nếu `AXValue` bị cũ/ngắn hơn `range`
+    /// (Chromium/Electron), thử đọc text sống qua `AXStringForRange`, hoặc đánh
+    /// dấu `valueIsStale` khi có `AXNumberOfCharacters` khớp để xác minh chặt chẽ.
     static func snapshot(
         from element: AXUIElement,
         targetPID: pid_t
@@ -416,9 +451,21 @@ extension TextInserter {
               AXValueGetType(axValue) == .cfRange else { return nil }
         var range = CFRange()
         guard AXValueGetValue(axValue, .cfRange, &range),
-              range.location >= 0, range.length >= 0,
-              range.location + range.length <= value.length else { return nil }
-        return FocusSnapshot(element: element, value: value, range: range)
+              range.location >= 0, range.length >= 0 else { return nil }
+        let charCount = numberOfCharacters(of: element)
+        if range.location + range.length <= value.length {
+            return FocusSnapshot(element: element, value: value, range: range, charCount: charCount)
+        }
+        if let liveFull = readLiveFullText(of: element, covering: range) {
+            return FocusSnapshot(element: element, value: liveFull, range: range, charCount: liveFull.length)
+        }
+        return FocusSnapshot(
+            element: element,
+            value: value,
+            range: range,
+            charCount: charCount,
+            valueIsStale: true
+        )
     }
 
     /// Đọc element đang focus của app đích: thử lần lượt element qua system-wide,

@@ -144,4 +144,70 @@ struct TextInserterPureTests {
             insertedText: "   "
         )) == .stillInitial)
     }
+
+    // MARK: - Stale AXValue verification & bounds safety
+
+    @Test("expectedAfterInsert does not trap when range exceeds stale AXValue length")
+    func expectedAfterInsertHandlesStaleRange() {
+        let result = TextInserter.expectedAfterInsert(
+            snapshotValue: "12345" as NSString,
+            snapshotRange: CFRange(location: 29, length: 0),
+            inserting: "hello"
+        )
+        #expect((result.value as String) == "12345")
+        #expect(result.range.location == 34)
+        #expect(result.range.length == 0)
+    }
+
+    @Test("verifyRangeAdvance confirms exact slice or exact range+charCount delta strictly")
+    func verifyRangeAdvanceCases() {
+        // Exact slice match via AXStringForRange confirms even without charCount.
+        #expect(TextInserter.verifyRangeAdvance(
+            baselineRange: CFRange(location: 29, length: 0),
+            baselineCharCount: nil,
+            afterRange: CFRange(location: 73, length: 0),
+            afterCharCount: nil,
+            insertedText: "hello world",
+            sliceText: "hello world"
+        ) == .confirmed)
+
+        // Both range and charCount advance by exact UTF-16 length (including replacing selection).
+        #expect(TextInserter.verifyRangeAdvance(
+            baselineRange: CFRange(location: 29, length: 0),
+            baselineCharCount: 29,
+            afterRange: CFRange(location: 39, length: 0),
+            afterCharCount: 39,
+            insertedText: "Thank you.",
+            sliceText: nil
+        ) == .confirmed)
+
+        #expect(TextInserter.verifyRangeAdvance(
+            baselineRange: CFRange(location: 10, length: 4),
+            baselineCharCount: 20,
+            afterRange: CFRange(location: 15, length: 0),
+            afterCharCount: 21,
+            insertedText: "Swift",
+            sliceText: nil
+        ) == .confirmed)
+
+        // Arrow key moves caret without changing charCount -> NOT confirmed.
+        #expect(TextInserter.verifyRangeAdvance(
+            baselineRange: CFRange(location: 29, length: 0),
+            baselineCharCount: 29,
+            afterRange: CFRange(location: 39, length: 0),
+            afterCharCount: 29,
+            insertedText: "Thank you.",
+            sliceText: nil
+        ) == .mismatch)
+
+        // Neither range nor charCount changed -> stillInitial.
+        #expect(TextInserter.verifyRangeAdvance(
+            baselineRange: CFRange(location: 29, length: 0),
+            baselineCharCount: 29,
+            afterRange: CFRange(location: 29, length: 0),
+            afterCharCount: 29,
+            insertedText: "Thank you.",
+            sliceText: nil
+        ) == .stillInitial)
+    }
 }

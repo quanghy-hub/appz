@@ -152,6 +152,10 @@ final class OverlayController {
         model.onCancel = cancel
     }
 
+    func setPasteAction(_ paste: @escaping () -> Void) {
+        model.onPaste = paste
+    }
+
     func showListening(engine: String?) {
         model.resetForSession()
         model.show(state: .listening, title: engine ?? L10n.string("dictation.overlay.accessibility.listening"), text: "", tint: .red)
@@ -217,15 +221,25 @@ final class OverlayController {
 
     func hide() {
         model.hide()
+        panel.makeFirstResponder(nil)
+        if panel.isKeyWindow { panel.resignKey() }
         panel.orderOut(nil)
     }
 
-    /// Tick dán ⌘V: panel vừa thành key window khi click ✓ nên phải resign key + orderOut
-    /// trước khi chèn, nếu không ⌘V sẽ rơi vào ô sửa chữ của HUD thay vì app đích.
+    /// Dán ⌘V: panel có thể đang giữ key window (sau khi user kéo/click nút/sửa chữ trên HUD)
+    /// nên phải xoá firstResponder, resign key + orderOut và trả activation cho app đích.
     func suspendForPaste() {
-        DebugLog.write("[dictation] tick: suspend panel for paste")
-        panel.resignKey()
+        DebugLog.write("[dictation] suspend panel for paste")
+        let hadKeyWindow = panel.isKeyWindow || NSApp.keyWindow != nil
+        panel.makeFirstResponder(nil)
+        if panel.isKeyWindow { panel.resignKey() }
         panel.orderOut(nil)
+        if hadKeyWindow,
+           let target = NSWorkspace.shared.frontmostApplication,
+           target.processIdentifier != ProcessInfo.processInfo.processIdentifier
+        {
+            target.activate()
+        }
     }
 
     /// Khôi phục panel sau khi dán ⌘V xong để nghe tiếp / paused resume như thường.
@@ -251,6 +265,12 @@ extension OverlayController {
         let cappedTextHeight = min(max(textHeight, Self.initialTextAreaHeight), maxTextHeight)
         if abs(model.transcriptHeight - cappedTextHeight) > 0.5 {
             model.transcriptHeight = cappedTextHeight
+        }
+        // Ở trạng thái kết quả, chiều cao do `refreshLayout()` đo theo `fittingSize`
+        // (bao gồm dòng caption độ trễ, thông báo cắt 5 phút và hàng nút Copy/Paste/Close).
+        if model.state == .result {
+            if panel.isVisible { refreshLayout() }
+            return
         }
         let desired = min(max(cappedTextHeight + chromeHeight, initialPanelHeight), Self.maximumPanelHeight)
         guard abs(model.panelHeight - desired) > 0.5 else { return }
@@ -337,22 +357,34 @@ extension OverlayController {
             }
         }
         hostingView.layoutSubtreeIfNeeded()
-        let fitting = hostingView.fittingSize
+        var fitting = hostingView.fittingSize
+        let maxAllowedHeight = min(Self.maximumPanelHeight, maximumHeight(in: visible))
         let height: CGFloat
         switch model.state {
-        case .listening, .result:
+        case .listening:
             // Chiều cao do `panelHeight` (theo chiều cao chữ) quyết định; fitting chỉ để tham chiếu.
             height = model.panelHeight
+        case .result:
+            // Kết quả có thêm caption độ trễ, notice và hàng nút Copy/Paste/Close nên đo theo
+            // `fittingSize`; nếu quá trần thì thu gọn `transcriptHeight` để nút đáy không bao giờ bị lẹm.
+            if fitting.height > maxAllowedHeight {
+                let overflow = fitting.height - maxAllowedHeight
+                let shrunk = max(Self.initialTextAreaHeight, model.transcriptHeight - overflow)
+                if abs(model.transcriptHeight - shrunk) > 0.5 {
+                    model.transcriptHeight = shrunk
+                    hostingView.layoutSubtreeIfNeeded()
+                    fitting = hostingView.fittingSize
+                }
+            }
+            height = fitting.height
+            model.panelHeight = min(max(fitting.height, AppzPanelMetrics.overlayMinimumHeight), maxAllowedHeight)
         case .processing, .error, .hidden:
             // Không có ô chữ: cao theo nội dung tự nhiên, đồng bộ ngược vào `panelHeight`
             // để lần hiện ô chữ kế tiếp bắt đầu từ chiều cao vừa rồi.
             height = fitting.height
             model.panelHeight = min(max(fitting.height, AppzPanelMetrics.overlayMinimumHeight), Self.maximumPanelHeight)
         }
-        let clampedHeight = min(
-            max(height, AppzPanelMetrics.overlayMinimumHeight),
-            min(Self.maximumPanelHeight, maximumHeight(in: visible))
-        )
+        let clampedHeight = min(max(height, AppzPanelMetrics.overlayMinimumHeight), maxAllowedHeight)
         let size = NSSize(width: width, height: clampedHeight)
         panel.setContentSize(size)
         if panel.isVisible {

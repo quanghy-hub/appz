@@ -22,6 +22,8 @@ extension TextInserter {
         var element: AXUIElement?
         var expectedValue: NSString
         var expectedRange: CFRange
+        var charCount: Int?
+        var valueIsStale: Bool
     }
 
     struct DeliveryTokens {
@@ -193,7 +195,9 @@ extension TextInserter {
                 range: attemptInitial.range,
                 element: attemptInitial.element,
                 expectedValue: expected.value,
-                expectedRange: expected.range
+                expectedRange: expected.range,
+                charCount: attemptInitial.charCount,
+                valueIsStale: attemptInitial.valueIsStale
             )
         }
         if delivery == .menu {
@@ -204,7 +208,9 @@ extension TextInserter {
             range: config.initialSnapshot.range,
             element: config.initialSnapshot.element,
             expectedValue: config.initialExpected.value,
-            expectedRange: config.initialExpected.range
+            expectedRange: config.initialExpected.range,
+            charCount: config.initialSnapshot.charCount,
+            valueIsStale: config.initialSnapshot.valueIsStale
         )
     }
 
@@ -214,9 +220,18 @@ extension TextInserter {
         baselineElement: AXUIElement?
     ) async -> String? {
         let baseline = baselineElement.map(SendableAXElement.init)
-        return await Task.detached(priority: .userInitiated) {
-            preDeliveryBlockReason(targetPID: targetPID, baselineElement: baseline?.element)
-        }.value
+        for attempt in 0 ..< 4 {
+            let reason = await Task.detached(priority: .userInitiated) {
+                preDeliveryBlockReason(targetPID: targetPID, baselineElement: baseline?.element)
+            }.value
+            guard reason == "focused element unreadable before delivery", attempt < 3 else {
+                return reason
+            }
+            if await !sleepUnlessCancelled(.milliseconds(25)) {
+                return reason
+            }
+        }
+        return "focused element unreadable before delivery"
     }
 
     @MainActor
@@ -241,8 +256,27 @@ extension TextInserter {
             range: preDelivery.range,
             element: baselineElement,
             expectedValue: expected.value,
-            expectedRange: expected.range
+            expectedRange: expected.range,
+            charCount: preDelivery.charCount,
+            valueIsStale: preDelivery.valueIsStale
         )
+    }
+
+    @discardableResult
+    static func postCommandVToPid(_ pid: pid_t, context: String = "pidPostCmdV") -> Bool {
+        let eventSource = CGEventSource(stateID: .combinedSessionState)
+        guard let keyDown = CGEvent(keyboardEventSource: eventSource, virtualKey: 9, keyDown: true),
+              let keyUp = CGEvent(keyboardEventSource: eventSource, virtualKey: 9, keyDown: false)
+        else {
+            DebugLog.write("[insert] \(context) failed to create events")
+            return false
+        }
+        keyDown.flags = .maskCommand
+        keyUp.flags = .maskCommand
+        keyDown.postToPid(pid)
+        keyUp.postToPid(pid)
+        DebugLog.write("[insert] \(context) pid=\(pid)")
+        return true
     }
 
     @MainActor
@@ -274,26 +308,16 @@ extension TextInserter {
                     range: prePress.range,
                     element: baselineElement,
                     expectedValue: expected.value,
-                    expectedRange: expected.range
+                    expectedRange: expected.range,
+                    charCount: prePress.charCount,
+                    valueIsStale: prePress.valueIsStale
                 )
             }
             let err = AXUIElementPerformAction(item.element, kAXPressAction as CFString)
             DebugLog.write("[insert] menuPaste press err=\(err.rawValue)")
             return (err == .success, nil)
         case .pidPost:
-            let eventSource = CGEventSource(stateID: .combinedSessionState)
-            guard let keyDown = CGEvent(keyboardEventSource: eventSource, virtualKey: 9, keyDown: true),
-                  let keyUp = CGEvent(keyboardEventSource: eventSource, virtualKey: 9, keyDown: false)
-            else {
-                DebugLog.write("[insert] pidPostCmdV failed to create events")
-                return (false, nil)
-            }
-            keyDown.flags = .maskCommand
-            keyUp.flags = .maskCommand
-            keyDown.postToPid(config.targetPID)
-            keyUp.postToPid(config.targetPID)
-            DebugLog.write("[insert] pidPostCmdV pid=\(config.targetPID)")
-            return (true, nil)
+            return (postCommandVToPid(config.targetPID), nil)
         case .hid:
             let delivered = AppzPasteboard.postCommandV()
             if !delivered {
@@ -301,6 +325,39 @@ extension TextInserter {
             }
             return (delivered, nil)
         }
+    }
+
+    private static func evaluateVerify(
+        snapshot: FocusSnapshot,
+        baseline: DeliveryBaseline,
+        insertedText: String
+    ) -> VerifyKind {
+        // Khi `AXValue` của app đích bị cũ/cắt ngắn (Chromium/Electron Lexical),
+        // xác minh qua `AXStringForRange` hoặc đồng thời `range + AXNumberOfCharacters`.
+        if baseline.valueIsStale || snapshot.valueIsStale {
+            let insertedLen = (insertedText as NSString).length
+            let slice = stringForRange(
+                CFRange(location: baseline.range.location, length: insertedLen),
+                in: snapshot.element
+            )
+            return verifyRangeAdvance(
+                baselineRange: baseline.range,
+                baselineCharCount: baseline.charCount,
+                afterRange: snapshot.range,
+                afterCharCount: snapshot.charCount,
+                insertedText: insertedText,
+                sliceText: slice
+            )
+        }
+        return classifyVerify(VerifyContext(
+            snapshotValue: snapshot.value,
+            snapshotRange: snapshot.range,
+            baselineValue: baseline.value,
+            baselineRange: baseline.range,
+            expectedValue: baseline.expectedValue,
+            expectedRange: baseline.expectedRange,
+            insertedText: insertedText
+        ))
     }
 
     @MainActor
@@ -311,29 +368,36 @@ extension TextInserter {
     ) async -> (matched: Bool, classified: String) {
         var status: String?
         var lastKind: VerifyKind?
+        var lastMismatchSnapshot: FocusSnapshot?
         for _ in 0 ..< 14 {
             if await !sleepUnlessCancelled(.milliseconds(50)) { break }
             guard let snapshot = await readFocusedSnapshotAsync(targetPID: config.targetPID) else { continue }
             if let baselineElement = baseline.element, !sameElement(snapshot.element, baselineElement) { continue }
-            let kind = classifyVerify(VerifyContext(
-                snapshotValue: snapshot.value,
-                snapshotRange: snapshot.range,
-                baselineValue: baseline.value,
-                baselineRange: baseline.range,
-                expectedValue: baseline.expectedValue,
-                expectedRange: baseline.expectedRange,
-                insertedText: config.adjustedText
-            ))
+            let kind = evaluateVerify(snapshot: snapshot, baseline: baseline, insertedText: config.adjustedText)
             lastKind = kind
             switch kind {
             case .confirmed, .contains, .containsAnywhere, .containsNormalized:
                 status = statusToken(for: kind, delivery: delivery)
-            case .stillInitial, .mismatch:
+            case .mismatch:
+                lastMismatchSnapshot = snapshot
+            case .stillInitial:
                 break
             }
             if status != nil { break }
         }
-        let classified = status ?? lastKind.map { statusToken(for: $0, delivery: delivery) } ?? "mismatch"
+        let classified = status ?? lastKind.map { statusToken(for: $0, delivery: delivery) } ?? "unreadable"
+        if status == nil, classified == "mismatch", let snap = lastMismatchSnapshot {
+            DebugLog.write(
+                "[insert] mismatchDiag stale=\(baseline.valueIsStale)/\(snap.valueIsStale) "
+                    + "baseLen=\(baseline.value.length) actualLen=\(snap.value.length) "
+                    + "expLen=\(baseline.expectedValue.length) "
+                    + "baseC=\(baseline.charCount ?? -1) actualC=\(snap.charCount ?? -1) "
+                    + "baseR=\(baseline.range.location):\(baseline.range.length) "
+                    + "actualR=\(snap.range.location):\(snap.range.length) "
+                    + "expR=\(baseline.expectedRange.location):\(baseline.expectedRange.length) "
+                    + "insLen=\((config.adjustedText as NSString).length)"
+            )
+        }
         return (status != nil, classified)
     }
 
@@ -364,15 +428,7 @@ extension TextInserter {
                 lastStableRange = nil
                 continue
             }
-            let kind = classifyVerify(VerifyContext(
-                snapshotValue: snapshot.value,
-                snapshotRange: snapshot.range,
-                baselineValue: baseline.value,
-                baselineRange: baseline.range,
-                expectedValue: baseline.expectedValue,
-                expectedRange: baseline.expectedRange,
-                insertedText: config.adjustedText
-            ))
+            let kind = evaluateVerify(snapshot: snapshot, baseline: baseline, insertedText: config.adjustedText)
             switch kind {
             case .confirmed, .contains, .containsAnywhere, .containsNormalized:
                 return .pasted(statusToken(for: kind, delivery: delivery))
