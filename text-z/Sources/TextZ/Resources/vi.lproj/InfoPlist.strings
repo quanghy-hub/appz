@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "TextZ cần micro để nghe giọng nói của bạn.";
+"NSSpeechRecognitionUsageDescription" = "TextZ dùng nhận dạng giọng nói để chuyển lời nói thành văn bản.";

@@ -152,6 +152,10 @@ final class AppDelegateTests: XCTestCase {
         // 5. Valid textz URL
         try appDelegate.application(NSApp, open: [XCTUnwrap(URL(string: "textz://?text=TranslateMe"))])
         XCTAssertEqual(receivedText, "TranslateMe")
+
+        // 6. Case-insensitive scheme
+        try appDelegate.application(NSApp, open: [XCTUnwrap(URL(string: "TEXTZ://?text=UpperScheme"))])
+        XCTAssertEqual(receivedText, "UpperScheme")
     }
 
     func testHandleGetURLEvent() {

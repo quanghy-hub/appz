@@ -109,6 +109,12 @@ extension TextInserter {
         let folded: String
     }
 
+    /// Kiểm tra `AXMenuItemCmdModifiers` đúng nghĩa Command-only theo `HIServices/AXAttributeConstants.h`:
+    /// `kAXMenuItemModifierNone (0)` = chỉ ⌘; bit 0/1/2/3 lần lượt là Shift/Option/Control/NoCommand.
+    static func isCmdOnlyMenuModifier(_ raw: UInt64) -> Bool {
+        raw == 0
+    }
+
     // swiftlint:disable function_body_length
     /// Menu item Paste của menu Edit trong app đích, tìm theo `AXMenuItemCmdChar`:
     /// chỉ xét trong menu Edit, item đầu có CmdChar "V"/"v" (String, so sánh
@@ -133,25 +139,20 @@ extension TextInserter {
         }
         func hasCmdOnlyModifiers(_ item: AXUIElement) -> Bool {
             var modifiersRef: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(item, "AXMenuItemCmdModifiers" as CFString, &modifiersRef) == .success,
+            guard AXUIElementCopyAttributeValue(item, kAXMenuItemCmdModifiersAttribute as CFString, &modifiersRef) == .success,
                   let modifiersRef,
                   let modifiers = modifiersRef as? NSNumber
             else {
                 return false
             }
-            let raw = modifiers.uint64Value
-            let command = CGEventFlags.maskCommand.rawValue
-            let forbidden = CGEventFlags.maskShift.rawValue
-                | CGEventFlags.maskAlternate.rawValue
-                | CGEventFlags.maskControl.rawValue
-            return raw & command != 0 && raw & forbidden == 0
+            return isCmdOnlyMenuModifier(modifiers.uint64Value)
         }
         func isEditMenu(_ menu: AXUIElement) -> Bool {
             guard let menuTitle = title(of: menu) else { return false }
             let folded = menuTitle.lowercased().folding(options: .diacriticInsensitive, locale: nil)
-            return folded == "edit"
-                || folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-                .contains(where: { $0 == "edit" })
+            if folded == "edit" || folded == "sua" { return true }
+            return folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+                .contains(where: { $0 == "edit" || $0 == "sua" })
         }
         func title(of item: AXUIElement) -> String? {
             var titleRef: CFTypeRef?
@@ -248,10 +249,17 @@ extension TextInserter {
                         let folded = candidateTitle.lowercased().folding(options: .diacriticInsensitive, locale: nil)
                         enabledTitled.append(MenuCandidate(item: candidate, title: candidateTitle, folded: folded))
                     }
-                    let fallback = enabledTitled.first(where: { $0.folded.contains("paste") })
+                    // Ưu tiên khớp chính xác "paste" / "dan" (bỏ qua "Paste and Match Style" /
+                    // "Dán và khớp định dạng") trước fallback lỏng.
+                    let isStyledVariant: (String) -> Bool = { folded in
+                        folded.contains("match style") || folded.contains("without formatting")
+                            || folded.contains("dinh dang") || folded.contains("kieu")
+                    }
+                    let fallback = enabledTitled.first(where: { $0.folded == "paste" || $0.folded == "dan" })
+                        ?? enabledTitled.first(where: { $0.folded.contains("paste") && !isStyledVariant($0.folded) })
                         ?? enabledTitled.first(where: { entry in
-                            entry.folded == "dan"
-                                || entry.folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+                            !isStyledVariant(entry.folded)
+                                && entry.folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
                                 .contains(where: { $0.hasPrefix("dan") })
                         })
                     if let fallback {

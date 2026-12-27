@@ -4,166 +4,202 @@ import SwiftUI
 
 struct OverlayView: View {
     @ObservedObject var model: OverlayModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Chỉ root chính mới buộc chiều cao theo `panelHeight`; view đo ở controller (probe)
     /// tắt đi để lấy chiều cao tự nhiên khi đang nghe làm mốc chrome.
     var bindsPanelHeight = true
 
+    private var usesCapsuleShape: Bool {
+        model.isCompactCapsule || model.state == .processing
+    }
+
     var body: some View {
-        HStack(alignment: .top, spacing: AppzSettingsMetrics.rowSpacing + 2) {
-            Circle()
-                .fill(model.tint)
-                .frame(width: DictationMetrics.overlayDotSize, height: DictationMetrics.overlayDotSize)
-                .padding(.top, DictationMetrics.overlayDotTopPadding)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing / 2) {
-                Text(model.title)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                content
-                // Hàng điều khiển chỉ ở đang nghe: waveform thật theo mức micro + pause/commit/cancel + đồng hồ.
-                if model.state == .listening {
-                    listeningControls
-                }
-                if !model.caption.isEmpty {
-                    Text(model.caption)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.tertiary)
-                }
-                if model.state == .result, model.isTruncatedNotice {
-                    Text(L10n.string("dictation.overlay.audioTruncatedNotice"))
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.tertiary)
-                        .accessibilityLabel(L10n.string("dictation.overlay.audioTruncatedNotice"))
-                }
-                // Nút copy/đóng chỉ ở kết quả/lỗi; đang nghe chỉ có ô sửa chữ để panel không phình chiều cao.
-                if model.state == .result || model.state == .error {
-                    actions
-                }
+        Group {
+            if model.state == .listening {
+                // Giữ cùng một cây view + thanh điều khiển khi morph từ capsule rỗng sang thẻ mở rộng
+                // để sóng âm, chấm pulse và các nút không bị dựng lại hay nháy.
+                listeningView
+            } else if model.state == .processing {
+                processingCapsule
+            } else if model.state == .error {
+                errorCard
+            } else {
+                resultCard
             }
         }
-        .padding(.horizontal, AppzSettingsMetrics.detailPadding - 6)
-        .padding(.vertical, AppzSettingsMetrics.rowSpacing + 4)
-        .frame(
-            width: model.width,
-            height: bindsPanelHeight && model.state == .listening ? model.panelHeight : nil,
-            alignment: .topLeading
-        )
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: DictationMetrics.overlayCornerRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DictationMetrics.overlayCornerRadius, style: .continuous).strokeBorder(.white.opacity(0.08)))
+        .background(OverlayGlassBackground(isCapsule: usesCapsuleShape))
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: usesCapsuleShape)
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: model.state)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(model.state.accessibilityDescription)
     }
 
-    @ViewBuilder
-    private var content: some View {
-        switch model.state {
-        case .listening, .result:
-            // Đang nghe và kết quả: ô nhập một dòng để user sửa chữ nhận sai ngay;
-            // partials mới chỉ nối thêm vào cuối buffer đã sửa (xem OverlayModel.updateText).
-            ZStack(alignment: .topLeading) {
-                if model.text.isEmpty, !model.state.placeholder.isEmpty {
-                    Text(model.state.placeholder)
-                        .font(.system(size: 15))
-                        .foregroundStyle(.secondary)
-                        .allowsHitTesting(false)
-                }
+    /// Giao diện nghe thống nhất: lúc chưa có chữ chỉ hiện thanh capsule gọn (`48pt`);
+    /// khi chữ bắt đầu về thì trượt mở `EditableTranscriptField` ngay phía trên cùng thanh đó.
+    private var listeningView: some View {
+        let expanded = !model.isCompactCapsule
+        return VStack(alignment: .leading, spacing: expanded ? AppzSettingsMetrics.rowSpacing : 0) {
+            if expanded {
                 EditableTranscriptField(
                     text: model.text,
-                    partialRange: model.state == .listening ? model.partialRange : nil,
+                    partialRange: model.partialRange,
                     onEdit: { model.markEdited($0) },
                     onHeightChange: { model.reportTranscriptHeight($0) }
                 )
+                .frame(height: model.transcriptHeight)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(height: model.transcriptHeight)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityLabel(L10n.string("dictation.overlay.transcriptAccessibilityLabel"))
-        case .processing, .error, .hidden:
-            if model.text.isEmpty {
-                Text(model.state.placeholder)
-                    .font(.system(size: 15))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                Text(model.text)
-                    .font(.system(size: 15))
-                    .lineLimit(6)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-    }
+                .accessibilityLabel(L10n.string("dictation.overlay.transcriptAccessibilityLabel"))
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
 
-    /// Hàng dưới ô chữ khi đang nghe: sóng âm theo mức micro thật (RMS từ controller),
-    /// nút tạm dừng/chốt/huỷ và nhãn engine + đồng hồ (đóng băng khi paused).
-    @ViewBuilder private var listeningControls: some View {
-        if model.state == .listening, !model.isPaused {
-            TimelineView(.periodic(from: .now, by: 0.1)) { context in
-                listeningControlsContent(at: context.date)
+                Rectangle()
+                    .fill(Color.primary.opacity(0.08))
+                    .frame(height: 0.75)
+                    .transition(.opacity)
             }
-        } else {
-            listeningControlsContent(at: Date())
-        }
-    }
 
-    private func listeningControlsContent(at date: Date) -> some View {
-        HStack(spacing: AppzSettingsMetrics.rowSpacing) {
-            waveform(at: date)
-            controlButton(
-                systemName: model.isPaused ? "play.fill" : "pause.fill",
-                label: model.isPaused ? L10n.string("dictation.overlay.resumeButton") : L10n.string("dictation.overlay.pauseButton")
-            ) { model.onPause?() }
-            controlButton(systemName: "checkmark", label: L10n.string("dictation.overlay.insertButton")) { model.onCommit?() }
-            controlButton(systemName: "xmark", label: L10n.string("dictation.overlay.cancelButton")) { model.onCancel?() }
-            Spacer(minLength: 0)
-            VStack(alignment: .trailing, spacing: 1) {
-                if !model.engineName.isEmpty {
-                    Text(model.engineName)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.secondary)
-                }
-                HStack(spacing: 4) {
-                    Text(OverlayModel.timerLabel(model.elapsed(at: date)))
-                        .font(.system(size: 10, weight: .medium).monospacedDigit())
-                        .foregroundStyle(model.isPaused ? .tertiary : .secondary)
-                    if model.isPaused {
-                        Text(L10n.string("dictation.overlay.pausedLabel"))
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.tertiary)
+            // Giảm chuyển động: nhịp 1s và đóng băng pha pulse/sóng (timer vẫn chạy theo giờ thật).
+            TimelineView(.periodic(from: .now, by: (model.isPaused || reduceMotion) ? 1.0 : 0.06)) { context in
+                let visualDate = reduceMotion ? Date(timeIntervalSinceReferenceDate: 0) : context.date
+                HStack(spacing: 8) {
+                    OverlayPulseDot(color: model.tint, isAnimating: !model.isPaused && !reduceMotion, date: visualDate)
+                    OverlayWaveform(level: model.micLevel, isPaused: model.isPaused || reduceMotion, date: visualDate)
+                    if expanded {
+                        controlButtons
+                        Spacer(minLength: 8)
+                    } else {
+                        Spacer(minLength: 4)
+                    }
+                    if !model.shortEngineName.isEmpty {
+                        OverlayEngineBadge(text: model.shortEngineName)
+                    }
+                    HStack(spacing: 4) {
+                        Text(OverlayModel.timerLabel(model.elapsed(at: context.date)))
+                            .font(.system(size: 11, weight: .medium).monospacedDigit())
+                            .foregroundStyle(model.isPaused ? .tertiary : .secondary)
+                            .fixedSize()
+                        if expanded, model.isPaused {
+                            Text(L10n.string("dictation.overlay.pausedLabel"))
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    if !expanded {
+                        controlButtons
                     }
                 }
             }
         }
-        .padding(.top, AppzSettingsMetrics.rowSpacing / 4)
+        .padding(
+            .horizontal,
+            expanded ? DictationMetrics.overlayCardHorizontalPadding : DictationMetrics.overlayCapsuleHorizontalPadding
+        )
+        .padding(.vertical, expanded ? DictationMetrics.overlayCardVerticalPadding : 0)
+        .frame(
+            width: model.width,
+            height: expanded ? (bindsPanelHeight ? model.panelHeight : nil) : DictationMetrics.overlayCompactHeight,
+            alignment: expanded ? .topLeading : .center
+        )
+        .clipped()
     }
 
-    /// 5 vạch sóng: cao theo mức micro thật, nhấp nhô theo thời gian; paused thì phẳng và mờ.
-    private func waveform(at date: Date) -> some View {
-        let level = model.isPaused ? 0 : model.micLevel
-        let phase = date.timeIntervalSinceReferenceDate
-        return HStack(alignment: .center, spacing: 2) {
-            ForEach(0 ..< 5, id: \.self) { index in
-                let wave = 0.5 + 0.5 * sin(phase * 7 + Double(index) * 1.4)
-                let height = 4 + CGFloat(level) * 10 * CGFloat(wave) + CGFloat(wave) * 1.5
-                Capsule()
-                    .fill(Color.secondary)
-                    .frame(width: 3, height: max(3, height))
+    /// Capsule gọn khi đang chốt/xử lý câu nói.
+    private var processingCapsule: some View {
+        HStack(spacing: 10) {
+            OverlayProcessingDots(tint: model.tint)
+            Text(model.title.isEmpty ? model.state.placeholder : model.title)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(.primary.opacity(0.9))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, DictationMetrics.overlayCardHorizontalPadding)
+        .frame(width: model.width, height: DictationMetrics.overlayCompactHeight)
+    }
+
+    /// Thẻ kết quả (chỉ hiện khi chưa tự dán được / copy-only / bị cắt 5 phút).
+    private var resultCard: some View {
+        VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing * 0.75) {
+            HStack(spacing: 6) {
+                Image(systemName: "doc.on.clipboard.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(model.tint)
+                    .accessibilityHidden(true)
+                Text(model.title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                if !model.caption.isEmpty {
+                    Text(model.caption)
+                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.tertiary)
+                }
             }
+
+            EditableTranscriptField(
+                text: model.text,
+                partialRange: nil,
+                onEdit: { model.markEdited($0) },
+                onHeightChange: { model.reportTranscriptHeight($0) }
+            )
+            .frame(height: model.transcriptHeight)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel(L10n.string("dictation.overlay.transcriptAccessibilityLabel"))
+
+            if model.isTruncatedNotice {
+                Text(L10n.string("dictation.overlay.audioTruncatedNotice"))
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.orange)
+                    .accessibilityLabel(L10n.string("dictation.overlay.audioTruncatedNotice"))
+            }
+
+            actions
         }
-        .opacity(model.isPaused ? 0.35 : 0.8)
-        .accessibilityHidden(true)
+        .padding(.horizontal, DictationMetrics.overlayCardHorizontalPadding)
+        .padding(.vertical, DictationMetrics.overlayCardVerticalPadding)
+        .frame(width: model.width, alignment: .topLeading)
     }
 
-    /// Nút điều khiển của hàng đang nghe: hit target 28pt (>= 24pt) và có nhãn VoiceOver.
-    private func controlButton(systemName: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .frame(width: 28, height: 28)
+    /// Thẻ lỗi dễ đọc kèm nút Copy (nếu có chữ) và Đóng.
+    private var errorCard: some View {
+        VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing * 0.75) {
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.red)
+                    .accessibilityHidden(true)
+                Text(model.title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            Text(model.text.isEmpty ? model.state.placeholder : model.text)
+                .font(.system(size: 13.5))
+                .foregroundStyle(.primary.opacity(0.92))
+                .lineLimit(6)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            actions
         }
-        .buttonStyle(.plain)
-        .frame(width: 28, height: 28)
-        .accessibilityLabel(label)
+        .padding(.horizontal, DictationMetrics.overlayCardHorizontalPadding)
+        .padding(.vertical, DictationMetrics.overlayCardVerticalPadding)
+        .frame(width: model.width, alignment: .topLeading)
+    }
+
+    private var controlButtons: some View {
+        HStack(spacing: 4) {
+            OverlayCircleButton(
+                systemName: model.isPaused ? "play.fill" : "pause.fill",
+                label: model.isPaused ? L10n.string("dictation.overlay.resumeButton") : L10n.string("dictation.overlay.pauseButton")
+            ) { model.onPause?() }
+            OverlayCircleButton(
+                systemName: "checkmark",
+                label: L10n.string("dictation.overlay.insertButton"),
+                prominentFill: Color.accentColor
+            ) { model.onCommit?() }
+            OverlayCircleButton(
+                systemName: "xmark",
+                label: L10n.string("dictation.overlay.cancelButton")
+            ) { model.onCancel?() }
+        }
     }
 
     private var actions: some View {
@@ -171,15 +207,18 @@ struct OverlayView: View {
             if !model.text.isEmpty {
                 Button(model.copied ? L10n.string("dictation.overlay.copiedButton") : L10n.string("dictation.overlay.copyButton")) { model.copyToPasteboard() }
                     .controlSize(.small)
+                    .buttonStyle(.bordered)
                     .accessibilityLabel(L10n.string("dictation.overlay.copyAccessibilityLabel"))
             }
             if model.state == .result, !model.text.isEmpty {
                 Button(L10n.string("dictation.overlay.pasteButton")) { model.onPaste?() }
                     .controlSize(.small)
+                    .buttonStyle(.borderedProminent)
                     .accessibilityLabel(L10n.string("dictation.overlay.pasteAccessibilityLabel"))
             }
             Button(L10n.string("dictation.overlay.closeButton")) { model.onDismiss?() }
                 .controlSize(.small)
+                .buttonStyle(.bordered)
                 .accessibilityLabel(L10n.string("dictation.overlay.closeAccessibilityLabel"))
             Spacer()
         }
@@ -256,7 +295,7 @@ private struct EditableTranscriptField: NSViewRepresentable {
         let textChanged = textView.string != text
         let stylingOnlyChanged = text == context.coordinator.appliedText && partialRange != context.coordinator.appliedRange
         guard textChanged || stylingOnlyChanged else {
-            context.coordinator.reportHeight(for: textView)
+            context.coordinator.reportHeight(for: textView, deferUpdate: true)
             return
         }
         let selected = textView.selectedRange()
@@ -274,13 +313,14 @@ private struct EditableTranscriptField: NSViewRepresentable {
             let location = min(selected.location, length)
             textView.setSelectedRange(NSRange(location: location, length: min(selected.length, length - location)))
         }
-        context.coordinator.reportHeight(for: textView)
+        context.coordinator.reportHeight(for: textView, deferUpdate: true)
     }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(onEdit: onEdit, onHeightChange: onHeightChange)
     }
 
+    @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var onEdit: (String) -> Void
         var onHeightChange: ((CGFloat) -> Void)?
@@ -305,11 +345,17 @@ private struct EditableTranscriptField: NSViewRepresentable {
 
         /// Đo chiều cao nội dung: `usedRect` của layout manager cộng inset trên+dưới,
         /// tối thiểu một dòng để ô chữ trống không xẹp.
-        func reportHeight(for textView: NSTextView) {
+        func reportHeight(for textView: NSTextView, deferUpdate: Bool = false) {
             let height = Self.measuredHeight(textView)
             guard height > 0, abs(height - (lastReportedHeight ?? -.greatestFiniteMagnitude)) > 0.5 else { return }
             lastReportedHeight = height
-            onHeightChange?(height)
+            if deferUpdate {
+                Task { @MainActor [weak self] in
+                    self?.onHeightChange?(height)
+                }
+            } else {
+                onHeightChange?(height)
+            }
         }
 
         static func measuredHeight(_ textView: NSTextView) -> CGFloat {
@@ -333,9 +379,10 @@ final class DraggableOverlayHostingView<Content: View>: NSHostingView<Content> {
     override var mouseDownCanMoveWindow: Bool { true }
 }
 
-/// Panel nổi nhưng nhận keyboard khi user click vào ô sửa chữ (`canBecomeKey`),
-/// vẫn là nonactivating panel của AppzFloatingPanel nên không cướp focus app người dùng.
+/// Panel nổi chỉ nhận keyboard khi user thực sự click vào ô sửa chữ (`allowsKeyFocus`),
+/// nhờ đó kéo nền hay bấm nút điều khiển không bao giờ cướp focus khỏi app đích.
 @MainActor
 final class KeyableFloatingPanel: AppzFloatingPanel {
-    override var canBecomeKey: Bool { true }
+    var allowsKeyFocus = false
+    override var canBecomeKey: Bool { allowsKeyFocus }
 }

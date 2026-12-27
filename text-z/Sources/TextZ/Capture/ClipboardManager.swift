@@ -46,7 +46,7 @@ public class ClipboardManager: ObservableObject {
 
     private let pasteboard: NSPasteboard
     private var lastChangeCount: Int
-    private var timer: Timer?
+    private nonisolated(unsafe) var timer: Timer?
     public private(set) var isMonitoring = false
 
     private var pauseCount = 0
@@ -69,6 +69,10 @@ public class ClipboardManager: ObservableObject {
     public init(pasteboard: NSPasteboard = .appGeneral) {
         self.pasteboard = pasteboard
         lastChangeCount = pasteboard.changeCount
+    }
+
+    deinit {
+        timer?.invalidate()
     }
 
     public func startMonitoring() {
@@ -203,7 +207,9 @@ public class ClipboardManager: ObservableObject {
                 let queued = pendingQueue.removeFirst()
                 guard queued.cycle == cycle else { continue }
                 let content = await Task.detached(priority: .utility) { queued.raw.makeContent() }.value
-                guard isMonitoring, pauseCount == 0, cycle == monitoringCycle else {
+                // Items decoded for a stopped/replaced cycle must be discarded, never resurrected.
+                guard cycle == monitoringCycle else { break }
+                guard isMonitoring, pauseCount == 0 else {
                     if let content {
                         decodedPending.append(content)
                     }

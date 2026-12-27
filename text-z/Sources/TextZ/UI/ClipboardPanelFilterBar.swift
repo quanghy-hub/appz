@@ -2,6 +2,9 @@ import SwiftUI
 
 enum ClipboardPanelFilter: String, CaseIterable {
     case text = "Text"
+    case url = "URL"
+    case code = "Code"
+    case hex = "Hex"
     case images = "Images"
     case file = "File"
     case folder = "Folder"
@@ -10,6 +13,9 @@ enum ClipboardPanelFilter: String, CaseIterable {
     var title: String {
         switch self {
         case .text: L10n.string("clipz.filter.text")
+        case .url: L10n.string("clipz.filter.url")
+        case .code: L10n.string("clipz.filter.code")
+        case .hex: L10n.string("clipz.filter.hex")
         case .images: L10n.string("clipz.filter.images")
         case .file: L10n.string("clipz.filter.file")
         case .folder: L10n.string("clipz.filter.folder")
@@ -48,6 +54,8 @@ struct ClipboardPanelFilterBar: View {
         }
         .buttonStyle(.plain)
         .help(L10n.format("clipz.filter.help %@", filter.title))
+        .accessibilityLabel(filter.title)
+        .accessibilityAddTraits(isSelected ? AccessibilityTraits.isSelected : AccessibilityTraits())
     }
 
     private var pasteSelectionButton: some View {
@@ -69,5 +77,7 @@ struct ClipboardPanelFilterBar: View {
         .buttonStyle(.plain)
         .disabled(selectedCount == 0)
         .help(selectedCount == 0 ? L10n.string("clipz.filter.selectRows") : L10n.string("clipz.filter.pasteSelected"))
+        .accessibilityLabel(L10n.string("clipz.filter.pasteSelected"))
+        .accessibilityValue("\(selectedCount)")
     }
 }

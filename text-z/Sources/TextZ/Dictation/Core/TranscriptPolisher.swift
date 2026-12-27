@@ -72,22 +72,35 @@ public enum TranscriptPolisher {
 
     public static func applyReplacements(_ replacements: [String: String], to text: String) -> String {
         guard !replacements.isEmpty else { return text }
-        var result = text.precomposedStringWithCanonicalMapping
+        let source = text.precomposedStringWithCanonicalMapping
         // Key do user nhập có thể ở dạng NFD; chuẩn hoá cả key lẫn value về NFC trước khi so khớp.
-        var normalized: [String: String] = [:]
+        var byLowercasedKey: [String: String] = [:]
         for (heard, written) in replacements {
-            normalized[heard.precomposedStringWithCanonicalMapping] = written.precomposedStringWithCanonicalMapping
+            let key = heard.precomposedStringWithCanonicalMapping
+            guard !key.isEmpty else { continue }
+            byLowercasedKey[key.lowercased()] = written.precomposedStringWithCanonicalMapping
         }
-        // Cụm dài thay trước để "côm mít" không bị "côm" cắt ngang.
-        for heard in normalized.keys.sorted(by: { $0.count > $1.count }) {
-            guard let written = normalized[heard], !heard.isEmpty else { continue }
-            let pattern = "(?<![\\p{L}\\p{N}])\(NSRegularExpression.escapedPattern(for: heard))(?![\\p{L}\\p{N}])"
-            result = result.replacingOccurrences(
-                of: pattern,
-                with: NSRegularExpression.escapedTemplate(for: written),
-                options: [.regularExpression, .caseInsensitive]
-            )
+        guard !byLowercasedKey.isEmpty else { return source }
+        // Một lượt quét duy nhất trên chuỗi gốc (cụm dài khớp trước để "côm mít" không bị
+        // "côm" cắt ngang): giá trị vừa thay không bị quét lại nên không có thay thế bắc cầu.
+        let alternation = byLowercasedKey.keys.sorted { $0.count > $1.count }
+            .map(NSRegularExpression.escapedPattern(for:))
+            .joined(separator: "|")
+        let pattern = "(?<![\\p{L}\\p{N}])(?:\(alternation))(?![\\p{L}\\p{N}])"
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+            return source
         }
+        var result = ""
+        var cursor = source.startIndex
+        for match in regex.matches(in: source, range: NSRange(source.startIndex..., in: source)) {
+            guard let matchRange = Range(match.range, in: source),
+                  let written = byLowercasedKey[String(source[matchRange]).lowercased()]
+            else { continue }
+            result += source[cursor ..< matchRange.lowerBound]
+            result += written
+            cursor = matchRange.upperBound
+        }
+        result += source[cursor...]
         return result
     }
 
@@ -170,6 +183,8 @@ public enum TranscriptPolisher {
     }
 
     /// Token đầu đã có chữ hoa/mixed-case theo khai báo của user nên phải giữ nguyên.
+    /// Chỉ bảo vệ khi dạng khai báo chứa chữ hoa: khai báo toàn chữ thường ("meeting",
+    /// "update") không được chặn viết hoa đầu câu.
     private static func isProtected(
         _ token: String,
         vocabulary: [String],
@@ -177,11 +192,14 @@ public enum TranscriptPolisher {
     ) -> Bool {
         let needle = token.lowercased()
         guard !needle.isEmpty else { return false }
-        if vocabulary.contains(where: { $0.lowercased() == needle }) {
+        if vocabulary.contains(where: { term in
+            term.lowercased() == needle && containsUppercase(in: term)
+        }) {
             return true
         }
         return replacements.contains { heard, written in
-            heard.lowercased() == needle || firstToken(of: written).lowercased() == needle
+            (heard.lowercased() == needle && containsUppercase(in: heard))
+                || (firstToken(of: written).lowercased() == needle && containsUppercase(in: written))
         }
     }
 }

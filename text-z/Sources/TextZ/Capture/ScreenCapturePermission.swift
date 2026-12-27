@@ -35,7 +35,7 @@ public enum ScreenCapturePermission {
     }
 
     public static func checkAccess(
-        userDefaults: UserDefaults = .standard,
+        userDefaults: UserDefaults = RuntimeEnvironment.defaultUserDefaults,
         preflight: () -> Bool = CGPreflightScreenCaptureAccess,
         request: () -> Bool = CGRequestScreenCaptureAccess
     ) -> Decision {

@@ -23,15 +23,30 @@ extension DictationController {
         }
     }
 
-    /// Chạy đua startup với trần: bên nào xong trước thắng, startup treo không treo lượt chốt.
+    /// Chạy đua startup với trần: bên nào xong trước thắng, startup treo không treo lượt chốt;
+    /// huỷ task thua và đáp ứng huỷ của task gọi để không rò rỉ sleeper 11s.
     func awaitStartup(_ startup: Task<Void, Never>?) async {
         guard let startup else { return }
         let box = OnceResumeBox()
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            box.store(continuation)
-            Task { await startup.value; box.resume() }
-            Task { try? await Task.sleep(for: Self.startupAwaitTimeout); box.resume() }
+        let waitTask = Task {
+            await startup.value
+            box.resume()
         }
+        let sleepTask = Task {
+            try? await Task.sleep(for: Self.startupAwaitTimeout)
+            box.resume()
+        }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                box.store(continuation)
+            }
+        } onCancel: {
+            sleepTask.cancel()
+            waitTask.cancel()
+            box.resume()
+        }
+        sleepTask.cancel()
+        waitTask.cancel()
     }
 
     func finish(session: DictationSession, token: Int) async {
@@ -43,7 +58,7 @@ extension DictationController {
         do {
             // Engine không mở được thì báo lỗi khởi động thật, đừng để session.finish()
             // biến nó thành "không nghe thấy giọng nói".
-            if let startupError, startupError.token == token {
+            if let startupError, startupError.sessionID == ObjectIdentifier(session) {
                 throw startupError.error
             }
             let result = try await finishWithDeadline(session: session)
@@ -98,7 +113,11 @@ extension DictationController {
         let cleaned = TranscriptPolisher.clean(
             sourceText,
             vocabulary: DictationAppContext.vocabulary(base: preferences.vocabulary, bundleID: currentTargetBundleID),
-            replacements: preferences.replacements,
+            replacements: ReplacementRules.merged(
+                base: preferences.replacements,
+                appReplacements: preferences.appReplacements,
+                bundleID: currentTargetBundleID
+            ),
             appendTerminalPeriod: DictationAppContext.shouldAppendTerminalPeriod(bundleID: currentTargetBundleID)
         )
         guard isProcessing(token, session: session) else { return }
@@ -115,8 +134,18 @@ extension DictationController {
         overlay.suspendForPaste()
         let outcome = await textInserter.insert(cleaned)
         guard isProcessing(token, session: session) else { return }
-        let latency = latencyMilliseconds
         lastResultEngine = result.engine.displayName
+        handleDeliverOutcome(outcome, result: result, cleaned: cleaned)
+    }
+
+    /// Hiển thị kết quả chèn ở đường cuối: dán xong đóng HUD, các outcome còn lại giữ transcript
+    /// trên clipboard/HUD, và mọi outcome không bị chặn đều vào ring-buffer khôi phục.
+    private func handleDeliverOutcome(
+        _ outcome: TextInserter.Outcome,
+        result: DictationResult,
+        cleaned: String
+    ) {
+        let latency = latencyMilliseconds
         DebugLog.write("insert outcome=\(outcome) latencyMs=\(latency ?? -1)")
         switch outcome {
         case .pasted:
@@ -161,6 +190,13 @@ extension DictationController {
             )
         case let .blocked(reason):
             overlay.showError(reason)
+        }
+        // Câu đã tới được đích (dán/copy/chưa xác nhận) thì vào ring-buffer để khôi phục khi cần.
+        switch outcome {
+        case .blocked:
+            break
+        default:
+            preferences.recordRecentTranscript(cleaned)
         }
         if result.isTruncated {
             switch outcome {
@@ -210,6 +246,9 @@ extension DictationController {
         DebugLog.write("cancel state=\(state)")
         generation &+= 1
         invalidateTickTask()
+        retryPasteToken &+= 1
+        retryPasteTask?.cancel()
+        retryPasteTask = nil
         let active = session
         startupTask?.cancel()
         engineTask?.cancel()
@@ -301,8 +340,15 @@ extension DictationController {
         pendingSamples.removeAll(keepingCapacity: false)
         recorder.stop()
         overlay.setMicLevel(0)
-        // Await đồng bộ việc huỷ session (tăng generation của session) thay vì fire-and-forget.
-        await activeSession.cancel()
+        // Vô hiệu hoá session đồng bộ và nối cleanup vào sessionCleanupTask để pause nhanh
+        // và resume luôn đợi transport cũ dọn xong trước khi mở session mới.
+        if let engineToCancel = activeSession.invalidate() {
+            let previousCleanup = sessionCleanupTask
+            sessionCleanupTask = Task {
+                await previousCleanup?.value
+                await engineToCancel.cancel()
+            }
+        }
     }
 
     /// Resume: bỏ mốc commit trong model rồi mở session/micro mới; partial mới nối sau prefix.
@@ -318,6 +364,7 @@ extension DictationController {
     /// App đích có cửa sổ đang focused thật hay chưa: chỉ khi có thì ⌘V mới tới đúng chỗ.
     func hasFocusedWindow(pid: pid_t) -> Bool {
         let app = AXUIElementCreateApplication(pid)
+        _ = AXUIElementSetMessagingTimeout(app, 0.25)
         var value: CFTypeRef?
         let result = AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value)
         return result == .success && value != nil

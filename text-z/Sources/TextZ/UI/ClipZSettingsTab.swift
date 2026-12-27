@@ -4,6 +4,9 @@ import SwiftUI
 struct ClipZSettingsTab: View {
     @ObservedObject var appSettings: AppSettings
     @ObservedObject var screenRecordingSettings: ScreenRecordingSettings
+    @State private var pillBlockedText = ""
+    @State private var pillBlockedDidLoad = false
+    @State private var pillBlockedNotice: SettingsNotice?
 
     init(
         appSettings: AppSettings,
@@ -11,6 +14,15 @@ struct ClipZSettingsTab: View {
     ) {
         self.appSettings = appSettings
         self.screenRecordingSettings = screenRecordingSettings
+    }
+
+    private func savePillBlockedBundleIDs() {
+        let ids = pillBlockedText
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        appSettings.textFieldPillBlockedBundleIDs = ids
+        pillBlockedNotice = SettingsNotice(L10n.format("settings.clipz.textFieldPillBlocked.savedFormat", ids.count))
     }
 
     var body: some View {
@@ -24,6 +36,7 @@ struct ClipZSettingsTab: View {
                     Toggle("", isOn: $appSettings.enableClipboardHistory)
                         .labelsHidden()
                         .toggleStyle(.switch)
+                        .accessibilityLabel(L10n.string("settings.clipz.enable.title"))
                 }
 
                 if appSettings.enableClipboardHistory {
@@ -82,16 +95,16 @@ struct ClipZSettingsTab: View {
                             allowsClearing: true
                         )
                     #endif
-
-                    AppzSettingsDivider()
-
-                    ShortcutSettingRow(
-                        title: L10n.string("settings.clipz.googleSelectedShortcut.title"),
-                        icon: "magnifyingglass",
-                        text: $appSettings.searchSelectionShortcutText,
-                        allowsClearing: true
-                    )
                 }
+
+                AppzSettingsDivider()
+
+                ShortcutSettingRow(
+                    title: L10n.string("settings.clipz.googleSelectedShortcut.title"),
+                    icon: "magnifyingglass",
+                    text: $appSettings.searchSelectionShortcutText,
+                    allowsClearing: true
+                )
 
                 AppzSettingsDivider()
 
@@ -102,6 +115,7 @@ struct ClipZSettingsTab: View {
                     Toggle("", isOn: $appSettings.enableTextFieldPill)
                         .labelsHidden()
                         .toggleStyle(.switch)
+                        .accessibilityLabel(L10n.string("settings.clipz.textFieldPill.title"))
                 }
 
                 AppzSettingsDivider()
@@ -113,6 +127,36 @@ struct ClipZSettingsTab: View {
                     Toggle("", isOn: $appSettings.ignoreConcealedClipboardItems)
                         .labelsHidden()
                         .toggleStyle(.switch)
+                        .accessibilityLabel(L10n.string("settings.clipz.ignoreConcealed.title"))
+                }
+            }
+
+            // Card 1b: Text-field pill blocked apps
+            AppzSettingsCard(title: L10n.string("settings.clipz.textFieldPillBlocked.title"), icon: "eye.slash") {
+                VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
+                    Text(L10n.string("settings.clipz.textFieldPillBlocked.subtitle"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    TextEditor(text: $pillBlockedText)
+                        .font(.system(.callout, design: .monospaced))
+                        .frame(height: DictationMetrics.vocabularyEditorHeight)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: DictationMetrics.vocabularyBorderCornerRadius)
+                                .strokeBorder(.quaternary)
+                        )
+                        .accessibilityLabel(L10n.string("settings.clipz.textFieldPillBlocked.editorAccessibilityLabel"))
+                        .onAppear {
+                            guard !pillBlockedDidLoad else { return }
+                            pillBlockedText = appSettings.textFieldPillBlockedBundleIDs.joined(separator: "\n")
+                            pillBlockedDidLoad = true
+                        }
+                    HStack {
+                        SettingsNoticeArea(notice: $pillBlockedNotice)
+                        Spacer()
+                        Button(L10n.string("settings.clipz.textFieldPillBlocked.saveButton")) { savePillBlockedBundleIDs() }
+                            .controlSize(.small)
+                            .accessibilityLabel(L10n.string("settings.clipz.textFieldPillBlocked.saveAccessibilityLabel"))
+                    }
                 }
             }
 

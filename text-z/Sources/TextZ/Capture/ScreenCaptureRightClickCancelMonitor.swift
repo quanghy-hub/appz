@@ -17,11 +17,12 @@ final class ScreenCaptureRightClickCancelMonitor {
     private let pollingInterval: TimeInterval
     private let hidButtonState: (CGEventSourceStateID, CGMouseButton) -> Bool
     private let globalEventMonitorInstaller: (NSEvent.EventTypeMask, @escaping (NSEvent) -> Void) -> Any?
-    private let globalEventMonitorRemover: (Any) -> Void
+    private nonisolated(unsafe) let globalEventMonitorRemover: (Any) -> Void
     private let timerScheduler: ((TimeInterval, @escaping () -> Void) -> (() -> Void))?
 
     private(set) var isRunning: Bool = false
-    private var globalMonitorToken: Any?
+    private nonisolated(unsafe) var globalMonitorToken: Any?
+    private nonisolated(unsafe) var timer: Timer?
     private var timerCanceller: (() -> Void)?
 
     init(
@@ -42,6 +43,13 @@ final class ScreenCaptureRightClickCancelMonitor {
         self.globalEventMonitorInstaller = globalEventMonitorInstaller
         self.globalEventMonitorRemover = globalEventMonitorRemover
         self.timerScheduler = timerScheduler
+    }
+
+    deinit {
+        timer?.invalidate()
+        if let globalMonitorToken {
+            globalEventMonitorRemover(globalMonitorToken)
+        }
     }
 
     func start() {
@@ -68,22 +76,27 @@ final class ScreenCaptureRightClickCancelMonitor {
                 }
             }
         } else {
-            let timer = Timer.scheduledTimer(withTimeInterval: pollingInterval, repeats: true) { [weak self] _ in
-                guard let self, isRunning else { return }
-                if hidButtonState(.hidSystemState, .right) {
-                    if Thread.isMainThread {
-                        MainActor.assumeIsolated {
+            let newTimer = Timer(timeInterval: pollingInterval, repeats: true) { [weak self] _ in
+                if Thread.isMainThread {
+                    MainActor.assumeIsolated {
+                        guard let self, self.isRunning else { return }
+                        if self.hidButtonState(.hidSystemState, .right) {
                             self.triggerCancel()
                         }
-                    } else {
-                        Task { @MainActor [weak self] in
-                            self?.triggerCancel()
+                    }
+                } else {
+                    Task { @MainActor [weak self] in
+                        guard let self, isRunning else { return }
+                        if hidButtonState(.hidSystemState, .right) {
+                            triggerCancel()
                         }
                     }
                 }
             }
-            timerCanceller = { [weak timer] in
-                timer?.invalidate()
+            RunLoop.main.add(newTimer, forMode: .common)
+            timer = newTimer
+            timerCanceller = { [weak newTimer] in
+                newTimer?.invalidate()
             }
         }
     }
@@ -94,6 +107,8 @@ final class ScreenCaptureRightClickCancelMonitor {
 
         timerCanceller?()
         timerCanceller = nil
+        timer?.invalidate()
+        timer = nil
 
         if let token = globalMonitorToken {
             globalEventMonitorRemover(token)
@@ -103,7 +118,7 @@ final class ScreenCaptureRightClickCancelMonitor {
 
     private func triggerCancel() {
         guard isRunning else { return }
-        cancelCapture()
         stop()
+        cancelCapture()
     }
 }

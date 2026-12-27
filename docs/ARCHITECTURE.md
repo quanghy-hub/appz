@@ -13,7 +13,7 @@ shared/
     Sources/…         One directory per product, no UI/engine split beyond that
     Tests/…           One Swift Testing target per product
   Config/
-    xcodegen-base.yml Shared XcodeGen spec: Swift 6.0, macOS 14.4 baseline, AppzKit package, AppzApp template
+    xcodegen-base.yml Shared XcodeGen spec: Swift 6.0, macOS 27.0 baseline, AppzKit package, AppzApp template
     Signing.xcconfig  Signing/team/hardened-runtime settings referenced by the AppzApp template
     swiftlint-base.yml Optional shared SwiftLint config
   make/app.mk         Common Makefile targets (format, lint, build, install, run, generate, clean)
@@ -30,7 +30,7 @@ its XcodeGen spec and Makefile; nothing app-specific is pushed into `shared/`.
 
 ## 2. AppzKit modules
 
-`shared/AppzKit/Package.swift` declares seven static library products, all macOS 14.4+ and Swift 6 mode.
+`shared/AppzKit/Package.swift` declares seven static library products, all macOS 27.0+ and Swift 6 mode.
 
 | Product | Owns | Key types |
 | --- | --- | --- |

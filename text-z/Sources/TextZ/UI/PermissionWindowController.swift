@@ -26,6 +26,6 @@ public final class PermissionWindowController: NSWindowController {
     }
 
     public func show() {
-        AppzPermissionWindowController.show(coordinator: PermissionManager.shared.coordinator)
+        internalController.show()
     }
 }

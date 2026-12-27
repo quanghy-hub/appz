@@ -17,8 +17,8 @@ final class GroqEngine: TranscriptionEngine {
     private var isActive = false
     /// Từ chuyên ngành của lượt hiện tại, gửi kèm làm `prompt` cho Whisper.
     private var vocabulary: [String] = []
-    /// Whisper chỉ đọc ~224 token prompt: cắt bớt để không phí và không bị cắt cụt giữa từ.
-    private static let maxPromptTerms = 20
+    /// Whisper chỉ đọc ~224 token prompt: nâng trần từ để không cắt mất từ vựng theo app đích (đã có `maxPromptLength`).
+    private static let maxPromptTerms = 80
     private static let maxPromptLength = 900
 
     init(apiKey: String, model: String = "whisper-large-v3", language: String? = nil, session: URLSession = .shared) {
@@ -59,7 +59,7 @@ final class GroqEngine: TranscriptionEngine {
         isActive = false
 
         // Encode WAV + multipart ngoài MainActor để câu dài (tới 5 phút) không làm khựng UI.
-        let request = try await Task.detached(priority: .userInitiated) {
+        let encodeTask = Task.detached(priority: .userInitiated) {
             try Task.checkCancellation()
             let audio = AudioPCM.wav(from: capturedSamples)
             try Task.checkCancellation()
@@ -70,7 +70,12 @@ final class GroqEngine: TranscriptionEngine {
                 language: capturedLanguage,
                 prompt: capturedPrompt
             )
-        }.value
+        }
+        let request = try await withTaskCancellationHandler {
+            try await encodeTask.value
+        } onCancel: {
+            encodeTask.cancel()
+        }
         try Task.checkCancellation()
         let upload = Task { try await self.transcribe(request) }
         self.upload = upload

@@ -43,7 +43,9 @@ extension ClipboardPanelView {
 
     @MainActor
     func finishScreenTool() {
-        (panel as? ClipboardPanel)?.resumeDismissalAfterScreenCapture()
+        let clipboardPanel = panel as? ClipboardPanel
+        clipboardPanel?.resumeDismissalAfterScreenCapture()
+        clipboardPanel?.startOutsideClickDismissal()
         panel?.makeKeyAndOrderFront(nil)
         state.activeScreenTool = nil
     }

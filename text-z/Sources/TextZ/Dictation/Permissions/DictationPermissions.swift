@@ -15,17 +15,11 @@ extension DictationPermissionMapping {
         @unknown default: .denied
         }
     }
-
-    /// Trạng thái hiện tại, không await — dùng để vẽ UI và kiểm tra trước khi thu.
-    static func speechAccess() -> SpeechAccess {
-        speechAccess(for: SFSpeechRecognizer.authorizationStatus())
-    }
 }
 
 /// Cổng quyền dùng chung qua `PermissionCoordinator` (AppzPermissions) cho Accessibility.
-/// Microphone và Speech Recognition chưa có `MacPermissionType` dùng chung nên vẫn xin/
-/// mở System Settings trực tiếp như trước; phần Accessibility đi qua coordinator để
-/// trạng thái, prompt và vòng theo dõi dùng một mối duy nhất.
+/// Microphone + Speech Recognition nằm ở cửa sổ quyền thống nhất (`PermissionManager`);
+/// các hàm mở System Settings ở đây chỉ dùng cho prompt runtime của dictation.
 @MainActor
 final class DictationPermissions {
     static let shared = DictationPermissions()
@@ -73,6 +67,10 @@ final class DictationPermissions {
 
     func openSpeechSettings() {
         open("x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition", name: "speech")
+    }
+
+    func openScreenRecordingSettings() {
+        open("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture", name: "screenRecording")
     }
 
     /// URL System Settings hỏng thì phải thấy trong log, không im lặng.

@@ -7,7 +7,7 @@ public enum SettingsLogic {
     public static let historyLimitStep: Double = 10
 
     public static func clampHistoryLimit(_ value: Double) -> Double {
-        min(max(value, historyLimitRange.lowerBound), historyLimitRange.upperBound)
+        clamped(value, range: historyLimitRange)
     }
 
     // MARK: - Font Size
@@ -16,7 +16,7 @@ public enum SettingsLogic {
     public static let fontSizeStep: Double = 1
 
     public static func clampFontSize(_ value: Double) -> Double {
-        min(max(value, fontSizeRange.lowerBound), fontSizeRange.upperBound)
+        clamped(value, range: fontSizeRange)
     }
 
     // MARK: - Auto-Hide Seconds
@@ -24,7 +24,12 @@ public enum SettingsLogic {
     public static let autoHideSecondsRange: ClosedRange<Double> = 0 ... 30
 
     public static func clampAutoHideSeconds(_ value: Double) -> Double {
-        min(max(value, autoHideSecondsRange.lowerBound), autoHideSecondsRange.upperBound)
+        clamped(value, range: autoHideSecondsRange)
+    }
+
+    /// `NaN` lọt qua `min/max` rồi trap ở `Int(...)` downstream; trả cận dưới thay vì truyền NaN đi tiếp.
+    private static func clamped(_ value: Double, range: ClosedRange<Double>) -> Double {
+        value.isNaN ? range.lowerBound : min(max(value, range.lowerBound), range.upperBound)
     }
 
     public static func formatAutoHideSeconds(_ value: Double, step: Double = 1) -> String {

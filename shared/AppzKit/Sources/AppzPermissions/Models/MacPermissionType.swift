@@ -5,6 +5,8 @@ public enum MacPermissionType: Hashable, Sendable {
     case accessibility
     case screenCapture
     case inputMonitoring
+    case microphone
+    case speechRecognition
     case automation(bundleIdentifier: String? = nil)
 
     public var defaultSettingsURL: URL {
@@ -15,6 +17,10 @@ public enum MacPermissionType: Hashable, Sendable {
             SystemSettingsURLs.screenCapture
         case .inputMonitoring:
             SystemSettingsURLs.inputMonitoring
+        case .microphone:
+            SystemSettingsURLs.microphone
+        case .speechRecognition:
+            SystemSettingsURLs.speechRecognition
         case .automation:
             SystemSettingsURLs.automation
         }

@@ -419,7 +419,7 @@ extension TextInserter {
         guard AXValueGetValue(axValue, .cfRange, &range),
               range.location >= 0, range.length >= 0 else { return nil }
         let charCount = numberOfCharacters(of: element)
-        if range.location + range.length <= value.length {
+        if range.location <= value.length, range.length <= value.length - range.location {
             return FocusSnapshot(element: element, value: value, range: range, charCount: charCount)
         }
         if let liveFull = readLiveFullText(of: element, covering: range) {

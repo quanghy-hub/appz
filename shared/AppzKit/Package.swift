@@ -6,7 +6,7 @@ import PackageDescription
 let package = Package(
     name: "AppzKit",
     platforms: [
-        .macOS("14.4")
+        .macOS("27.0")
     ],
     products: [
         .library(

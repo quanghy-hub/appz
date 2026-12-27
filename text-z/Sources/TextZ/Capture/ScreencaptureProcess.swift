@@ -21,8 +21,11 @@ public protocol ScreencaptureProcessLaunching: Sendable {
 final class LiveScreencaptureProcess: ScreencaptureProcessHandle, @unchecked Sendable {
     private let process: Process
     private let lock = NSLock()
+    private var hasLaunched = false
+    private var hasExited = false
+    private var pendingTerminate = false
 
-    // Stored closure; forwarded to process.terminationHandler on run().
+    // Stored closure; read dynamically inside process.terminationHandler.
     private var _terminationHandler: (@Sendable (Int32) -> Void)?
     var terminationHandler: (@Sendable (Int32) -> Void)? {
         get {
@@ -36,7 +39,8 @@ final class LiveScreencaptureProcess: ScreencaptureProcessHandle, @unchecked Sen
     }
 
     var isRunning: Bool {
-        process.isRunning
+        lock.lock(); defer { lock.unlock() }
+        return hasLaunched && !hasExited && process.isRunning
     }
 
     init(arguments: [String]) {
@@ -47,17 +51,66 @@ final class LiveScreencaptureProcess: ScreencaptureProcessHandle, @unchecked Sen
 
     func run() throws {
         lock.lock()
-        let handler = _terminationHandler
-        lock.unlock()
-        process.terminationHandler = { p in
-            handler?(p.terminationStatus)
+        if pendingTerminate {
+            hasExited = true
+            let handler = _terminationHandler
+            lock.unlock()
+            handler?(-1)
+            return
         }
-        try process.run()
+        process.terminationHandler = { [weak self] proc in
+            guard let self else { return }
+            lock.lock()
+            hasExited = true
+            let handler = _terminationHandler
+            lock.unlock()
+            handler?(proc.terminationStatus)
+        }
+        do {
+            try process.run()
+            hasLaunched = true
+            let shouldTerminate = pendingTerminate && process.isRunning
+            lock.unlock()
+            if shouldTerminate {
+                process.terminate()
+            }
+        } catch {
+            hasExited = true
+            lock.unlock()
+            throw error
+        }
     }
 
     func terminate() {
-        guard process.isRunning else { return }
-        process.terminate()
+        lock.lock()
+        pendingTerminate = true
+        let canTerminate = hasLaunched && !hasExited && process.isRunning
+        lock.unlock()
+        if canTerminate {
+            process.terminate()
+        }
+    }
+}
+
+/// Thread-safe gate preventing `/usr/sbin/screencapture` launch after task cancellation.
+final class ScreencaptureCancelGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+    private var launched = false
+
+    /// Marks the gate cancelled; returns `true` if the process was already launched and should be terminated.
+    func cancel() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        cancelled = true
+        return launched
+    }
+
+    /// Attempts to enter launch; returns `false` if already cancelled before launch.
+    func beginLaunch() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard !cancelled else { return false }
+        launched = true
+        return true
     }
 }
 

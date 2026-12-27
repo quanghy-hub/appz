@@ -51,6 +51,14 @@ final class SettingsLogicTests: XCTestCase {
         XCTAssertEqual(SettingsLogic.clampAutoHideSeconds(45), 30)
     }
 
+    func testClampsHandleNaN() {
+        // NaN từ slider/`Double` hỏng phải rơi về mốc dưới, không trap ở `Int(...)`.
+        XCTAssertEqual(SettingsLogic.clampHistoryLimit(.nan), 10)
+        XCTAssertEqual(SettingsLogic.clampFontSize(.nan), 11)
+        XCTAssertEqual(SettingsLogic.clampAutoHideSeconds(.nan), 0)
+        XCTAssertEqual(SettingsLogic.formatAutoHideSeconds(.nan), "Off")
+    }
+
     func testAutoHideSecondsParsingAndFormatting() {
         XCTAssertEqual(SettingsLogic.formatAutoHideSeconds(0), "Off")
         XCTAssertEqual(SettingsLogic.formatAutoHideSeconds(5), "5s")

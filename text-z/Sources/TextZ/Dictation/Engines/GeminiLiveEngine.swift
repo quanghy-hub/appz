@@ -10,6 +10,8 @@ final class GeminiLiveEngine: TranscriptionEngine {
 
     private let apiKey: String
     private let model: String
+    /// Mã ngôn ngữ ép cho phiên (vd "vi"/"en"); `nil` = tự nhận diện như cũ.
+    private let languageCode: String?
     private let session: URLSession
     private var socket: URLSessionWebSocketTask?
     private var receiveTask: Task<Void, Never>?
@@ -28,9 +30,10 @@ final class GeminiLiveEngine: TranscriptionEngine {
     /// Số revision của transcript chốt: tăng mỗi final frame để waiter phân biệt final mới.
     private var transcriptRevision = 0
 
-    init(apiKey: String, model: String, session: URLSession = .shared) {
+    init(apiKey: String, model: String, languageCode: String? = nil, session: URLSession = .shared) {
         self.apiKey = apiKey
         self.model = model
+        self.languageCode = languageCode
         self.session = session
     }
 
@@ -262,18 +265,21 @@ final class GeminiLiveEngine: TranscriptionEngine {
 
         let errorObject = GeminiFrameParsing.findValue(forKey: "error", in: object) as? [String: Any]
         if let message = errorObject?["message"] as? String {
-            DebugLog.write("gemini error: \(message)")
+            let statusCode = (errorObject?["code"] as? Int) ?? 0
+            DebugLog.write("gemini error status=\(statusCode): \(message)")
             // Frame lỗi KHÔNG được set setupComplete/turnComplete: nếu set thì wait loop
             // sẽ thoát và begin()/end() báo thành công sai.
             if !turnComplete, failure == nil {
-                failure = DictationError.http(status: 0, message: message)
+                failure = DictationError.http(status: statusCode, message: message)
             }
             resumeSetupWaiters()
             resumeTurnWaiters()
             return
         }
 
-        if let final = GeminiFrameParsing.findTranscriptionText(named: "inputTranscription", in: object) {
+        if let final = GeminiFrameParsing.findTranscriptionText(named: "inputTranscription", in: object),
+           !final.isEmpty
+        {
             // SMART mode trả toàn bộ transcript luỹ kế → thay, không cộng dồn.
             transcript = final
             interim = ""
@@ -283,7 +289,8 @@ final class GeminiLiveEngine: TranscriptionEngine {
         }
         if let partial = GeminiFrameParsing.findTranscriptionText(named: "interimInputTranscription", in: object) {
             interim = partial
-            onPartial?(transcript.isEmpty ? partial : transcript)
+            let combined = transcript.isEmpty ? partial : (partial.isEmpty ? transcript : "\(transcript) \(partial)")
+            onPartial?(combined)
         }
         let didCompleteTurn = GeminiFrameParsing.findValue(forKey: "turnComplete", in: object) as? Bool == true
         if didCompleteTurn {
@@ -339,15 +346,12 @@ private extension GeminiLiveEngine {
         }
     }
 
-    /// Chờ chốt lượt sau activityEnd bằng waiter (không polling): wake khi turnComplete,
-    /// final frame mới, lỗi, huỷ hoặc hết `deadline`. Trả true khi đã chốt (turnComplete/final mới).
+    /// Chờ chốt lượt sau activityEnd bằng waiter (không polling): chờ tới `turnComplete`
+    /// (không cắt ngang ở final frame đầu tiên để tránh rơi chữ cuối), lỗi, huỷ hoặc hết `deadline`.
     private func waitForTurnComplete(deadline: Duration) async -> Bool {
         let startRevision = transcriptRevision
         let start = ContinuousClock.now
         while !turnComplete, failure == nil {
-            if transcriptRevision != startRevision {
-                return true
-            }
             let elapsed = start.duration(to: ContinuousClock.now)
             let remaining = deadline - elapsed
             guard remaining > .zero else { break }
@@ -411,8 +415,8 @@ private extension GeminiLiveEngine {
     /// Tách khỏi thân class để giữ type body dưới 250 dòng.
     func setupMessage(vocabulary: [String]) -> [String: Any] {
         var transcription: [String: Any] = ["mode": "SMART"]
-        // Rỗng = tự nhận diện, cần cho câu trộn Việt–Anh.
-        transcription["languageCodes"] = [String]()
+        // Rỗng = tự nhận diện, cần cho câu trộn Việt–Anh; có mã = ép ngôn ngữ user chọn.
+        transcription["languageCodes"] = languageCode.map { [$0] } ?? [String]()
         if !vocabulary.isEmpty {
             transcription["customVocabulary"] = Array(vocabulary.prefix(100))
         }

@@ -1,3 +1,4 @@
+import AppKit
 import AppzHotKey
 import Combine
 import Foundation
@@ -21,13 +22,24 @@ final class DictationModule {
         textInserter: LiveTextInserter(),
         engineFactory: { [weak self] kind in
             guard let self else { return nil }
-            return DefaultEngineFactory.makeEngine(kind, geminiModel: preferences.geminiModel)
+            return DefaultEngineFactory.makeEngine(
+                kind,
+                geminiModel: preferences.geminiModel,
+                language: preferences.dictationLanguage
+            )
         },
         hasKey: KeychainStore.hasKey,
         microphoneAuthorization: AudioRecorder.microphoneAuthorization,
         requestMicrophonePermission: AudioRecorder.requestMicrophonePermission,
         openMicrophoneSettings: { [weak self] in self?.permissions.openMicrophoneSettings() }
     )
+
+    /// Forwards dictation state changes (e.g. text-field pill recording indicator).
+    func sinkState(_ receive: @escaping (DictationController.State) -> Void) -> AnyCancellable {
+        controller.$state
+            .receive(on: DispatchQueue.main)
+            .sink(receiveValue: receive)
+    }
 
     /// Created lazily by `start()` only when dictation is enabled.
     private var monitor: AppzShortcutMonitor?
@@ -155,6 +167,21 @@ final class DictationModule {
                 Task { @MainActor in
                     guard let self, self.preferences.enabled else { return }
                     self.monitor?.update(shortcut: shortcut)
+                }
+            }
+            .store(in: &cancellables)
+
+        // Khi user cấp quyền Accessibility sau lúc mở app, tự nâng tap `.localMonitorOnly` lên system tap.
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                Task { @MainActor in
+                    guard let self,
+                          self.preferences.enabled,
+                          AppzShortcutMonitor.accessibilityGranted(),
+                          !(self.monitor?.isMonitoring ?? false)
+                    else { return }
+                    self.startMonitor()
                 }
             }
             .store(in: &cancellables)

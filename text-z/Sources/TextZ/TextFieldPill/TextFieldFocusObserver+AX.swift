@@ -47,6 +47,7 @@ extension TextFieldFocusObserver {
         guard status == .success, let hit else {
             return ClickHitResult(element: nil, hitRole: nil, sawWebArea: false)
         }
+        AXFocusResolver.applyTimeout(hit)
         let stopRoles: Set = [
             "AXButton", "AXLink", "AXMenuItem", "AXMenuBarItem",
             "AXCheckBox", "AXRadioButton", "AXPopUpButton"

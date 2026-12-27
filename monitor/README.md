@@ -44,7 +44,7 @@ The app does not read screen pixels, so it does not request a separate Screen Re
 
 ## Prerequisites
 
-- **macOS:** 14.4 or later
+- **macOS:** 27.0 or later
 - **Xcode:** 16.0 or later
 
 ## Building the App

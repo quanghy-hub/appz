@@ -27,6 +27,40 @@ extension ClipboardPanelView {
         }
     }
 
+    /// Dán text thuần của item (bỏ định dạng); item không có text thì dán như thường.
+    func pastePlain(
+        _ item: ClipboardHistoryItem,
+        delayExecution: (@escaping () -> Void) -> Void = { block in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: block)
+        },
+        pasteClipboard: ((pid_t?) -> Void)? = nil
+    ) {
+        guard let text = item.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+            paste(item, delayExecution: delayExecution, pasteClipboard: pasteClipboard)
+            return
+        }
+        guard state.pendingPasteItemID == nil else { return }
+        state.pendingPasteItemID = item.id
+
+        clipboardManager.writeToClipboard(text)
+        panel?.orderOut(nil)
+
+        delayExecution {
+            if let pasteClipboard {
+                pasteClipboard(pasteTargetProcessIdentifier)
+            } else {
+                SelectionManager.pasteClipboard(into: pasteTargetProcessIdentifier)
+            }
+            store.markUsed(item)
+            state.pendingPasteItemID = nil
+        }
+    }
+
+    /// ⌘C: copy item đang focus vào clipboard nhưng giữ panel mở.
+    func copyFocused(_ item: ClipboardHistoryItem) {
+        store.copy(item, using: clipboardManager)
+    }
+
     func toggleSelection(for item: ClipboardHistoryItem) {
         state.toggleSelection(id: item.id)
     }

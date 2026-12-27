@@ -14,7 +14,7 @@ extension Notification.Name {
 struct FlatPanelView: View {
     @ObservedObject var manager: TranslationManager
     @ObservedObject var appSettings: AppSettings
-    var panel: NSPanel?
+    weak var panel: NSPanel?
     var permissionManager: PermissionManager
     var panelNotifier: TranslationPanelNotifier
 
@@ -70,7 +70,7 @@ struct FlatPanelView: View {
 
             translationSections
 
-            if !manager.hasAccessibilityAccess || permissionManager.anyMissing {
+            if !permissionManager.hasAccessibility || permissionManager.anyMissing {
                 AccessibilityPermissionBanner(manager: manager)
             }
         }

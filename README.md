@@ -18,7 +18,7 @@ or menu-bar driven.
 
 ## Requirements
 
-- **macOS 14.4 or later** (all four apps target 14.4; Monitor-Z needs it for the CoreAudio process taps)
+- **macOS 27.0 or later** (all four apps target macOS 27.0)
 - **Xcode 16 or later** (Swift 6 language mode)
 - **XcodeGen** `brew install xcodegen` — `.xcodeproj` files are generated, not meant to be edited
 - **SwiftLint** `brew install swiftlint` and **SwiftFormat** `brew install swiftformat` — used by `make lint-all`

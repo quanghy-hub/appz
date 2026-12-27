@@ -154,13 +154,24 @@ struct APISettingsTab: View {
     private func saveAll() {
         let appId = appIdDraft.commit()
         let appKey = appKeyDraft.commit()
+        var failed = false
         if let appId {
             manager.youdaoAppId = appId
+            if manager.youdaoAppId != appId {
+                appIdDraft = CredentialDraft(committed: manager.youdaoAppId)
+                failed = true
+            }
         }
         if let appKey {
             manager.youdaoAppKey = appKey
+            if manager.youdaoAppKey != appKey {
+                appKeyDraft = CredentialDraft(committed: manager.youdaoAppKey)
+                failed = true
+            }
         }
-        if appId != nil || appKey != nil {
+        if failed {
+            status = .failure("Keychain save failed")
+        } else if appId != nil || appKey != nil {
             status = .saved
         }
     }

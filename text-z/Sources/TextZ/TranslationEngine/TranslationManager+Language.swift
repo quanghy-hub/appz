@@ -3,21 +3,32 @@ import Foundation
 
 public extension TranslationManager {
     internal static func splitLongUnit(_ unit: String, maxLength: Int) -> [String] {
+        guard maxLength > 0 else { return unit.isEmpty ? [] : [unit] }
         var pieces: [String] = []
-        var remainder = unit
-        while remainder.count > maxLength {
-            let limitIndex = remainder.index(remainder.startIndex, offsetBy: maxLength)
+        var remainder = unit[...]
+        while remainder.utf8.count > maxLength {
+            var bytes = 0
+            var limitIndex = remainder.startIndex
+            while limitIndex < remainder.endIndex {
+                let nextIndex = remainder.index(after: limitIndex)
+                let charBytes = remainder[limitIndex ..< nextIndex].utf8.count
+                if bytes + charBytes > maxLength, limitIndex > remainder.startIndex {
+                    break
+                }
+                bytes += charBytes
+                limitIndex = nextIndex
+            }
             let prefix = remainder[..<limitIndex]
             if let boundary = prefix.lastIndex(where: { $0.isWhitespace }), boundary > remainder.startIndex {
                 let cut = remainder.index(after: boundary)
                 pieces.append(String(remainder[..<cut]))
-                remainder = String(remainder[cut...])
+                remainder = remainder[cut...]
             } else {
                 pieces.append(String(prefix))
-                remainder = String(remainder[limitIndex...])
+                remainder = remainder[limitIndex...]
             }
         }
-        if !remainder.isEmpty { pieces.append(remainder) }
+        if !remainder.isEmpty { pieces.append(String(remainder)) }
         return pieces
     }
 

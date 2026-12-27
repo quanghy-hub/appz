@@ -86,10 +86,12 @@ struct TranslationPanelHeaderView: View {
             }
             .foregroundColor(.secondary)
             .padding(.horizontal, 8)
-            .padding(.vertical, 4)
+            .frame(minHeight: 24)
             .background(Color.primary.opacity(0.06))
             .cornerRadius(6)
+            .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
+        .accessibilityLabel(L10n.string("settings.engine.provider.title"))
     }
 }

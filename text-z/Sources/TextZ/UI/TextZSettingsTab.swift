@@ -21,6 +21,7 @@ struct TextZSettingsTab: View {
                     ))
                     .labelsHidden()
                     .toggleStyle(.switch)
+                    .accessibilityLabel(L10n.string("settings.launchAtLogin.title"))
                 }
 
                 if let launchAtLoginError = appSettings.launchAtLoginError {
@@ -46,6 +47,7 @@ struct TextZSettingsTab: View {
                     .labelsHidden()
                     .pickerStyle(.menu)
                     .frame(width: 140)
+                    .accessibilityLabel(L10n.string("settings.engine.provider.title"))
                 }
 
                 AppzSettingsDivider()
@@ -57,6 +59,7 @@ struct TextZSettingsTab: View {
                     Toggle("", isOn: $manager.autoDetectLanguage)
                         .labelsHidden()
                         .toggleStyle(.switch)
+                        .accessibilityLabel(L10n.string("settings.engine.autoDetect.title"))
                 }
 
                 AppzSettingsDivider()
@@ -79,6 +82,7 @@ struct TextZSettingsTab: View {
                     Toggle("", isOn: $manager.offlineTranslationEnabled)
                         .labelsHidden()
                         .toggleStyle(.switch)
+                        .accessibilityLabel(L10n.string("settings.engine.offline.title"))
                 }
             }
 
@@ -138,6 +142,7 @@ struct TextZSettingsTab: View {
             .labelsHidden()
             .pickerStyle(.menu)
             .frame(width: 90)
+            .accessibilityLabel(L10n.string("language.source"))
 
             Image(systemName: "arrow.right")
                 .font(.system(size: 10, weight: .bold))
@@ -151,6 +156,7 @@ struct TextZSettingsTab: View {
             .labelsHidden()
             .pickerStyle(.menu)
             .frame(width: 90)
+            .accessibilityLabel(L10n.string("language.target"))
         }
     }
 }

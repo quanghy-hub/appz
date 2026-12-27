@@ -15,6 +15,7 @@ final class TextFieldPillController {
     private let showClipboardAction: () -> Void
     private let toggleDictationAction: () -> Void
     private let pasteNewestAction: (() -> Void)?
+    private let blockedBundleIDs: () -> [String]
     private let focusObserver = TextFieldFocusObserver()
     private let panel = TextFieldPillPanel()
 
@@ -46,11 +47,13 @@ final class TextFieldPillController {
     init(
         showClipboard: @escaping () -> Void,
         toggleDictation: @escaping () -> Void,
-        pasteNewest: (() -> Void)? = nil
+        pasteNewest: (() -> Void)? = nil,
+        blockedBundleIDs: @escaping () -> [String] = { [] }
     ) {
         showClipboardAction = showClipboard
         toggleDictationAction = toggleDictation
         pasteNewestAction = pasteNewest
+        self.blockedBundleIDs = blockedBundleIDs
 
         if UserDefaults.standard.object(forKey: "pillPinnedOriginX") != nil,
            UserDefaults.standard.object(forKey: "pillPinnedOriginY") != nil
@@ -84,13 +87,6 @@ final class TextFieldPillController {
             DebugLog.write("[pill] pinned origin saved (\(origin.x), \(origin.y))")
         }
 
-        // Panel self-hide (resignKey) must sync controller state: clear the
-        // caret view so panel and controller never disagree, and make the
-        // next show a first-show (click-gated) again. Escape monitors stay
-        // installed session-wide regardless.
-        panel.onResignKey = { [weak self] in
-            self?.handlePanelResignedKey()
-        }
         focusObserver.onFocusedElementChanged = { [weak self] newToken in
             guard let self else { return }
             // Observer fires this ONLY on element identity change, so a
@@ -117,6 +113,21 @@ final class TextFieldPillController {
         focusObserver.onMouseDown = { [weak self] ticket in
             self?.handleMouseDown(ticket: ticket)
         }
+    }
+
+    /// Pure blocklist predicate (testable without a running target app).
+    static func isBundleBlocked(_ bundleID: String?, blocked: [String]) -> Bool {
+        guard let bundleID else { return false }
+        return blocked.contains(bundleID)
+    }
+
+    private func bundleID(for pid: pid_t) -> String? {
+        NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+    }
+
+    /// Shows recording state on the pill's dictate button.
+    func setDictationActive(_ active: Bool) {
+        panel.setDictationActive(active)
     }
 
     func start() {
@@ -159,6 +170,14 @@ final class TextFieldPillController {
             hidePanel()
             return
         }
+        // Blocklisted apps never show the pill (e.g. password managers).
+        if let token, Self.isBundleBlocked(bundleID(for: token.pid), blocked: blockedBundleIDs()) {
+            currentCaretRect = nil
+            currentToken = token
+            currentRangeLocation = rangeLocation
+            hidePanel()
+            return
+        }
         // While visible, follow focus changes only within the same element
         // (caret/range updates); an element change hides the pill unless the
         // new element is click-qualified (first-show gate below).
@@ -175,6 +194,7 @@ final class TextFieldPillController {
             return
         }
         dismissedKey = nil
+        escDismissedToken = nil
         if !panel.isVisible {
             // First show is per-element gated: it requires a live click
             // ticket whose hit-tested element is the currently focused
@@ -224,14 +244,6 @@ final class TextFieldPillController {
         guard let dismissedRect = dismissedKey.caretRect else { return false }
         return abs(caretRect.origin.x - dismissedRect.origin.x) <= 4
             && abs(caretRect.origin.y - dismissedRect.origin.y) <= 4
-    }
-
-    /// Panel resign-key self-hide synced into controller state.
-    private func handlePanelResignedKey() {
-        guard isRunning else { return }
-        currentCaretRect = nil
-        currentRangeLocation = nil
-        shownToken = nil
     }
 
     private func handleMouseDown(ticket: TextFieldFocusObserver.ClickTicket) {

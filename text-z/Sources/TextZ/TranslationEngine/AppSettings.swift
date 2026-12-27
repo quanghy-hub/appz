@@ -19,6 +19,10 @@ public class AppSettings: ObservableObject {
         didSet { settingsStore.save(enableTextFieldPill, for: TranslationSettingsStore.Key.enableTextFieldPill) }
     }
 
+    @Published var textFieldPillBlockedBundleIDs: [String] {
+        didSet { settingsStore.save(textFieldPillBlockedBundleIDs, for: TranslationSettingsStore.Key.textFieldPillBlockedBundleIDs) }
+    }
+
     @Published var ignoreConcealedClipboardItems: Bool {
         didSet { settingsStore.save(ignoreConcealedClipboardItems, for: TranslationSettingsStore.Key.ignoreConcealedClipboardItems) }
     }
@@ -104,6 +108,7 @@ public class AppSettings: ObservableObject {
         self.launchAtLogin = launchAtLogin.isEnabled
         enableClipboardHistory = settings.enableClipboardHistory
         enableTextFieldPill = settings.enableTextFieldPill
+        textFieldPillBlockedBundleIDs = settings.textFieldPillBlockedBundleIDs
         ignoreConcealedClipboardItems = settings.ignoreConcealedClipboardItems
         clipboardHistoryLimit = settings.clipboardHistoryLimit
         clipzShortcutText = settings.clipzShortcutText
@@ -126,11 +131,18 @@ public class AppSettings: ObservableObject {
         guard launchAtLogin != enabled else { return }
         do {
             try launchAtLoginController.setEnabled(enabled)
-            launchAtLogin = enabled
+            launchAtLogin = launchAtLoginController.isEnabled
             launchAtLoginError = nil
         } catch {
             launchAtLogin = launchAtLoginController.isEnabled
             launchAtLoginError = error.localizedDescription
+        }
+    }
+
+    public func refreshLaunchAtLogin() {
+        let current = launchAtLoginController.isEnabled
+        if launchAtLogin != current {
+            launchAtLogin = current
         }
     }
 

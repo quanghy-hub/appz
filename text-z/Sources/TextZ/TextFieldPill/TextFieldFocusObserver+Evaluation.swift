@@ -49,7 +49,7 @@ extension TextFieldFocusObserver {
             return
         }
         let frontmostPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        if let frontmostPid {
+        if let frontmostPid, frontmostPid != ProcessInfo.processInfo.processIdentifier {
             enableManualAccessibility(pid: frontmostPid)
         }
         if let pid = frontmostPid, pid != observedPid {
@@ -282,15 +282,21 @@ extension TextFieldFocusObserver {
         if let markerBounds = webMarkerBounds(of: element), centerOK(markerBounds) {
             candidates.append(convert(markerBounds))
         }
-        // Retina pixel-coordinate variant of candidate 1, held to the same
-        // centerOK validation as every other range candidate.
-        if let rawEmptyRange, centerOK(rawEmptyRange) {
+        // Retina pixel-coordinate variant of candidate 1. Gated in SCALED space: when the
+        // app reports the caret in pixels but the frame in points, the raw rect fails
+        // centerOK while its inverse-scaled form lands inside the frame; when both are in
+        // points the scaled form falls outside and is correctly skipped.
+        if let rawEmptyRange, needsInverseScale,
+           centerOK(CaretPlacement.scaled(rawEmptyRange, by: 1 / scale))
+        {
             candidates.append(convertInverseScaled(rawEmptyRange))
         }
         // Fallback anchor: the element's own frame.
         let elementBounds = rawFrame
         candidates.append(convert(elementBounds))
-        if let elementBounds, centerOK(elementBounds) {
+        if let elementBounds, needsInverseScale,
+           centerOK(CaretPlacement.scaled(elementBounds, by: 1 / scale))
+        {
             candidates.append(convertInverseScaled(elementBounds))
         }
         candidates.append(validMouseAnchorRect())
@@ -332,7 +338,11 @@ extension TextFieldFocusObserver {
             candidates.append(convertRaw(markerBounds))
         }
         candidates.append(convertRaw(elementBounds))
-        if scale != 1, scale > 0, let elementBounds, centerOK(elementBounds) {
+        // Same scaled-space gate as the range path: only keep the inverse-scaled
+        // variant when it (not the raw rect) centers inside the element frame.
+        if scale != 1, scale > 0, let elementBounds,
+           centerOK(CaretPlacement.scaled(elementBounds, by: 1 / scale))
+        {
             candidates.append(convertRaw(CaretPlacement.scaled(elementBounds, by: 1 / scale)))
         }
         candidates.append(validMouseAnchorRect())

@@ -105,11 +105,13 @@ struct ClipboardPanelView: View {
 
     private func handleKeyEvent(_ event: NSEvent) -> Bool {
         let items = filteredItems
-        let isEditingSearch = isSearchFocused || panel?.firstResponder is NSTextView
+        let textView = panel?.firstResponder as? NSTextView
+        let isEditingSearch = isSearchFocused || textView != nil
         guard let command = ClipboardPanelKeyboard.command(
             keyCode: event.keyCode,
             modifiers: event.modifierFlags,
-            isEditingSearch: isEditingSearch
+            isEditingSearch: isEditingSearch,
+            hasMarkedText: textView?.hasMarkedText() ?? false
         ) else {
             return false
         }
@@ -121,6 +123,15 @@ struct ClipboardPanelView: View {
         case .pasteFocused:
             guard let item = state.focusedItem(in: items) else { return false }
             paste(item)
+        case .pasteFocusedPlain:
+            guard let item = state.focusedItem(in: items) else { return false }
+            pastePlain(item)
+        case .copyFocused:
+            guard let item = state.focusedItem(in: items) else { return false }
+            copyFocused(item)
+        case .previewFocused:
+            guard let item = state.focusedItem(in: items) else { return false }
+            preview(item)
         case let .toggleSelection(index):
             state.toggleSelection(at: index, in: items)
         case .focusSearch:

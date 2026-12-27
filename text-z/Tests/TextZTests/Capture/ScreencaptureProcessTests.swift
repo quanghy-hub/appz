@@ -371,6 +371,16 @@ final class ScreencaptureProcessTests: XCTestCase {
         XCTAssertFalse(fake.isRunning)
     }
 
+    func testCancelGatePreventsLaunchAfterCancel() {
+        let gate = ScreencaptureCancelGate()
+        XCTAssertFalse(gate.cancel())
+        XCTAssertFalse(gate.beginLaunch())
+
+        let launchedGate = ScreencaptureCancelGate()
+        XCTAssertTrue(launchedGate.beginLaunch())
+        XCTAssertTrue(launchedGate.cancel())
+    }
+
     // MARK: Helpers
 
     private func makeTempDir() -> URL {

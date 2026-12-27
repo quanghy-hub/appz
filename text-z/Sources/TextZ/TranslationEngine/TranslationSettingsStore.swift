@@ -36,6 +36,7 @@ final class TranslationSettingsStore {
             youdaoAppKey: credentialStore.string(for: .youdaoAppKey) ?? legacyYoudaoAppKey,
             enableClipboardHistory: defaults.object(forKey: Key.enableClipboardHistory) as? Bool ?? true,
             enableTextFieldPill: defaults.object(forKey: Key.enableTextFieldPill) as? Bool ?? true,
+            textFieldPillBlockedBundleIDs: defaults.stringArray(forKey: Key.textFieldPillBlockedBundleIDs) ?? [],
             clipboardHistoryLimit: defaults.object(forKey: Key.clipboardHistoryLimit) as? Double ?? 100,
             clipzShortcutText: defaults.string(forKey: Key.clipzShortcutText) ?? "option+c",
             clipzCaptureShortcutText: defaults.string(forKey: Key.clipzCaptureShortcutText) ?? "option+shift+c",
@@ -97,6 +98,10 @@ final class TranslationSettingsStore {
         defaults.set(value, forKey: key)
     }
 
+    func save(_ value: [String], for key: String) {
+        defaults.set(value, forKey: key)
+    }
+
     /// Persists a Youdao credential. Returns whether the keychain save succeeded;
     /// callers must not push unsaved credentials into the live engine on failure.
     /// Clearing (`""`) also removes any legacy plaintext copy.
@@ -135,6 +140,7 @@ final class TranslationSettingsStore {
         static let youdaoAppKey = "youdaoAppKey"
         static let enableClipboardHistory = "enableClipboardHistory"
         static let enableTextFieldPill = "enableTextFieldPill"
+        static let textFieldPillBlockedBundleIDs = "textFieldPillBlockedBundleIDs"
         static let clipboardHistoryLimit = "clipboardHistoryLimit"
         static let clipzShortcutText = "clipzShortcutText"
         static let clipzCaptureShortcutText = "clipzCaptureShortcutText"

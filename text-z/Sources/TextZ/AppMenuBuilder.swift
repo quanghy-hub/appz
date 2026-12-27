@@ -68,7 +68,7 @@ enum AppMenuBuilder {
         addItem(title: L10n.string("menu.quickTranslate"), action: actions.translate, target: target, to: menu)
         addItem(title: L10n.string("menu.clipz"), action: actions.clipboardHistory, target: target, to: menu)
         if let toggleDictation = actions.toggleDictation {
-            addClosureItem(title: "Dictation", handler: toggleDictation, to: menu)
+            addClosureItem(title: L10n.string("settings.tab.dictation"), handler: toggleDictation, to: menu)
         }
         #if DEBUG
             // Developer tooling: the AI UI debug menu titles intentionally stay untranslated.

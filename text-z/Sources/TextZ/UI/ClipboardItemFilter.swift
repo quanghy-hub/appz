@@ -4,15 +4,18 @@ import Foundation
 struct ClipboardItemFilter: Equatable, Sendable {
     var searchText: String
     var kind: ClipboardHistoryKind?
+    var textSubtype: ClipboardTextSubtype?
     var pinned: Bool?
 
     init(
         searchText: String = "",
         kind: ClipboardHistoryKind? = nil,
+        textSubtype: ClipboardTextSubtype? = nil,
         pinned: Bool? = nil
     ) {
         self.searchText = searchText
         self.kind = kind
+        self.textSubtype = textSubtype
         self.pinned = pinned
     }
 
@@ -24,10 +27,18 @@ struct ClipboardItemFilter: Equatable, Sendable {
         self.searchText = searchText
         kind = filter.flatMap {
             switch $0 {
-            case .text: return .text
+            case .text, .url, .code, .hex: return .text
             case .images: return .image
             case .file: return .file
             case .folder: return .folder
+            }
+        }
+        textSubtype = filter.flatMap {
+            switch $0 {
+            case .url: return ClipboardTextSubtype.url
+            case .code: return ClipboardTextSubtype.code
+            case .hex: return ClipboardTextSubtype.hexColor
+            case .text, .images, .file, .folder: return nil
             }
         }
         self.pinned = pinned
@@ -39,6 +50,10 @@ struct ClipboardItemFilter: Equatable, Sendable {
         }
         if let kind, item.kind != kind {
             return false
+        }
+        if let textSubtype {
+            let candidate = item.text ?? item.preview
+            guard ClipboardTextSubtype.subtype(of: candidate) == textSubtype else { return false }
         }
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !query.isEmpty else { return true }

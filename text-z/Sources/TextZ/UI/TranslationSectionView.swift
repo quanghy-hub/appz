@@ -16,8 +16,11 @@ struct SourceSectionView: View {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 11))
                             .foregroundColor(.secondary.opacity(0.5))
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.string("action.clear"))
                 }
             }
 
@@ -65,8 +68,12 @@ struct TargetSectionView: View {
                                 .font(.system(size: 9, weight: .bold))
                         }
                         .foregroundColor(.accentColor)
+                        .padding(.horizontal, 4)
+                        .frame(minHeight: 24)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(isCopied ? L10n.string("panel.target.copied") : L10n.string("panel.target.copy"))
                 }
             }
 
@@ -88,7 +95,8 @@ struct TargetSectionView: View {
                                         .font(.system(size: 11, weight: .semibold))
                                 }
                                 .buttonStyle(.bordered)
-                                .controlSize(.mini)
+                                .controlSize(.small)
+                                .frame(minHeight: 24)
                                 .accessibilityLabel(L10n.string("action.retry"))
                             }
                         }

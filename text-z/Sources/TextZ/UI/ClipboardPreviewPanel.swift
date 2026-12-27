@@ -80,7 +80,7 @@ final class ClipboardPreviewPanel: AppzPopupPanel {
         closeAction = nil
         previousCloseAction?()
         closeAction = onClose
-        hostingView.rootView = ClipboardPreviewPanelView(content: content, closeAction: { [weak self] in
+        hostingView.rootView = ClipboardPreviewPanelView(content: content, presentationID: UUID(), closeAction: { [weak self] in
             self?.closePreview()
         })
         setFrame(previewFrame(near: screenPoint, ownerFrame: owner.frame), display: true)
@@ -96,7 +96,7 @@ final class ClipboardPreviewPanel: AppzPopupPanel {
         ownerWindow = nil
         closeAction?()
         closeAction = nil
-        hostingView.rootView = ClipboardPreviewPanelView(content: .text(""), closeAction: { [weak self] in
+        hostingView.rootView = ClipboardPreviewPanelView(content: .text(""), presentationID: UUID(), closeAction: { [weak self] in
             self?.orderOut(nil)
         })
         super.orderOut(sender)
@@ -113,20 +113,16 @@ final class ClipboardPreviewPanel: AppzPopupPanel {
 
 struct ClipboardPreviewPanelView: View {
     let content: ClipboardPreviewContent
+    let presentationID: UUID
     let closeAction: () -> Void
 
-    @MacroFreeState private var previewText: String
     @MacroFreeState private var isCopied = false
     @MacroFreeState private var copiedResetTask: Task<Void, Never>?
 
-    init(content: ClipboardPreviewContent, closeAction: @escaping () -> Void) {
+    init(content: ClipboardPreviewContent, presentationID: UUID = UUID(), closeAction: @escaping () -> Void) {
         self.content = content
+        self.presentationID = presentationID
         self.closeAction = closeAction
-        if case let .text(text) = content {
-            _previewText = MacroFreeState(wrappedValue: text)
-        } else {
-            _previewText = MacroFreeState(wrappedValue: "")
-        }
     }
 
     var body: some View {
@@ -167,8 +163,8 @@ struct ClipboardPreviewPanelView: View {
             .padding(.leading, 10)
 
             switch content {
-            case .text:
-                BorderlessPreviewTextView(text: $previewText)
+            case let .text(text):
+                BorderlessPreviewTextView(text: .constant(text))
                     .padding(.horizontal, 8)
                     .padding(.bottom, 8)
             case let .image(image, title):
@@ -190,6 +186,7 @@ struct ClipboardPreviewPanelView: View {
                 .padding(.bottom, 10)
             }
         }
+        .id(presentationID)
         .background(MacVisualEffectView().cornerRadius(UIConstants.Layout.cornerRadius))
         .clipShape(RoundedRectangle(cornerRadius: UIConstants.Layout.cornerRadius))
         .onDisappear {
@@ -200,8 +197,8 @@ struct ClipboardPreviewPanelView: View {
     func copyContent() {
         let success: Bool
         switch content {
-        case .text:
-            success = ClipboardTextWriter.write(previewText)
+        case let .text(text):
+            success = ClipboardTextWriter.write(text)
         case let .image(image, _):
             let pasteboard = NSPasteboard.appGeneral
             pasteboard.clearContents()

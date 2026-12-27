@@ -5,6 +5,14 @@ protocol AudioRecording: AnyObject {
     var onSamples: (@Sendable ([Float]) -> Void)? { get set }
     func start() throws
     func stop()
+    func stopAndDrain() -> [Float]
+}
+
+extension AudioRecording {
+    func stopAndDrain() -> [Float] {
+        stop()
+        return []
+    }
 }
 
 extension AudioRecorder: AudioRecording {}
@@ -109,16 +117,20 @@ struct LiveTextInserter: TextInserting {
 /// theo MainActor như `DictationSession` gọi factory.
 @MainActor
 enum DefaultEngineFactory {
-    static func makeEngine(_ kind: EngineKind, geminiModel: String) -> TranscriptionEngine? {
+    static func makeEngine(
+        _ kind: EngineKind,
+        geminiModel: String,
+        language: DictationLanguageChoice = .auto
+    ) -> TranscriptionEngine? {
         switch kind {
         case .gemini:
             guard let key = KeychainStore.read(KeychainStore.account(for: .gemini)), !key.isEmpty else { return nil }
-            return GeminiLiveEngine(apiKey: key, model: geminiModel)
+            return GeminiLiveEngine(apiKey: key, model: geminiModel, languageCode: language.code)
         case .groq:
             guard let key = KeychainStore.read(KeychainStore.account(for: .groq)), !key.isEmpty else { return nil }
-            return GroqEngine(apiKey: key)
+            return GroqEngine(apiKey: key, language: language.code)
         case .apple:
-            return AppleSpeechEngine()
+            return AppleSpeechEngine(locale: language.appleLocale ?? AppleSpeechEngine.defaultLocale)
         }
     }
 }

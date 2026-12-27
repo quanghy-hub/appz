@@ -31,7 +31,7 @@ TextZ follows modern macOS development practices:
 - **Tests**: Comprehensive unit test coverage across translation engines, routing, phrasebook, and clipboard.
 
 ## Requirements
-- macOS 14.4 or later
+- macOS 27.0 or later
 - Xcode 16 or later
 
 ## Installation & Build

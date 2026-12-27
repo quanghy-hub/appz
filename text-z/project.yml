@@ -12,7 +12,7 @@ targets:
       - AppzApp
     type: application
     platform: macOS
-    deploymentTarget: "14.4"
+    deploymentTarget: "27.0"
     sources:
       - path: Sources/TextZ
         name: TextZ
@@ -27,8 +27,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
         CFBundleDisplayName: TextZ
-        NSMicrophoneUsageDescription: TextZ cần micro để nghe giọng nói của bạn.
-        NSSpeechRecognitionUsageDescription: TextZ dùng nhận dạng giọng nói để chuyển lời nói thành văn bản.
+        NSMicrophoneUsageDescription: TextZ needs microphone access to transcribe your voice.
+        NSSpeechRecognitionUsageDescription: TextZ uses speech recognition to turn your voice into text.
         CFBundleURLTypes:
           - CFBundleURLName: com.best.textz
             CFBundleURLSchemes:
@@ -62,7 +62,7 @@ targets:
   TextZCore:
     type: library.static
     platform: macOS
-    deploymentTarget: "14.4"
+    deploymentTarget: "27.0"
     sources:
       - path: Sources/TextZCore
         name: TextZCore
@@ -73,7 +73,7 @@ targets:
   TextZTests:
     type: bundle.unit-test
     platform: macOS
-    deploymentTarget: "14.4"
+    deploymentTarget: "27.0"
     # Không dùng TEST_HOST: nếu test chạy trong chính TextZ.app thì app thật khởi động
     # (hotkey, theo dõi clipboard, lịch sử Clipz thật) và test có thể ghi đè dữ liệu của người dùng.
     # Nguồn app được biên dịch thẳng vào bundle test (giống TapMouse), trừ điểm vào của app.
@@ -86,6 +86,8 @@ targets:
           - Main.swift
           - Info.plist
           - Assets.xcassets
+          - TextZ.entitlements
+          - Resources/PrivacyInfo.xcprivacy
     dependencies:
       - target: TextZCore
       - package: AppzKit

@@ -9,7 +9,7 @@ targets:
       - AppzApp
     type: application
     platform: macOS
-    deploymentTarget: "14.4"
+    deploymentTarget: "27.0"
     sources:
       - path: Sources/Monitor-Z
         name: Monitor-Z
@@ -50,7 +50,7 @@ targets:
   MonitorCore:
     type: library.static
     platform: macOS
-    deploymentTarget: "14.4"
+    deploymentTarget: "27.0"
     sources:
       - path: Sources/MonitorCore
         name: MonitorCore
@@ -61,7 +61,7 @@ targets:
   Monitor-ZTests:
     type: bundle.unit-test
     platform: macOS
-    deploymentTarget: "14.4"
+    deploymentTarget: "27.0"
     # Unhosted: the app sources are compiled into the bundle, so tests never launch (or touch the data of) the real app.
     sources:
       - path: Tests/Monitor-ZTests

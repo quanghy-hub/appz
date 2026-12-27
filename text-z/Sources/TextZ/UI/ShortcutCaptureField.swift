@@ -6,6 +6,8 @@ import SwiftUI
 struct ShortcutCaptureField: View {
     @Binding var shortcutText: String
     var allowsClearing: Bool = false
+    /// Nhãn VoiceOver riêng cho từng phím tắt (tiêu đề hàng cài đặt); mặc định nhãn chung.
+    var label: String?
 
     var body: some View {
         AppzShortcutRecorderField(
@@ -21,7 +23,7 @@ struct ShortcutCaptureField: View {
             ),
             placeholder: L10n.string("settings.shortcut.placeholder")
         )
-        .accessibilityLabel(L10n.string("accessibility.shortcutRecorder"))
+        .accessibilityLabel(label ?? L10n.string("accessibility.shortcutRecorder"))
         .accessibilityHint(L10n.string("accessibility.shortcutRecorder.help"))
     }
 }

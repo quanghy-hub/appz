@@ -16,7 +16,7 @@ enum ClipboardLinkToastTrigger {
     }
 }
 
-/// Registers the temporary global Return shortcut for the toast lifetime.
+/// Registers the temporary global ⌥Return shortcut for the toast lifetime.
 @MainActor
 protocol LinkToastReturnKeyRegistering: AnyObject {
     func registerReturn(action: @escaping @MainActor () -> Void) -> UInt32?
@@ -24,7 +24,7 @@ protocol LinkToastReturnKeyRegistering: AnyObject {
 }
 
 /// Owns a dedicated Carbon hotkey manager: `AppHotKeyCoordinator` calls `unregisterAll()` whenever
-/// settings change, which must not tear down the toast's Return shortcut mid-lifetime.
+/// settings change, which must not tear down the toast's ⌥Return shortcut mid-lifetime.
 @MainActor
 final class GlobalLinkToastReturnKeyRegistrar: LinkToastReturnKeyRegistering {
     private let manager: AppzGlobalHotKeyManager
@@ -35,7 +35,7 @@ final class GlobalLinkToastReturnKeyRegistrar: LinkToastReturnKeyRegistering {
 
     func registerReturn(action: @escaping @MainActor () -> Void) -> UInt32? {
         manager.register(
-            shortcut: AppzShortcut(modifiers: [], keyCode: UInt16(kVK_Return), keyLabel: "Return"),
+            shortcut: AppzShortcut(modifiers: [.option], keyCode: UInt16(kVK_Return), keyLabel: "Return"),
             action: action
         )
     }
@@ -163,7 +163,7 @@ final class ClipboardLinkToastController {
 
 /// Borderless, non-activating pill. It never becomes key, so showing it cannot steal focus.
 final class ClipboardLinkToastPanel: AppzPopupPanel {
-    static let size = NSSize(width: 56, height: 32)
+    static let size = NSSize(width: 64, height: 32)
 
     private let hostingView: NSHostingView<ClipboardLinkToastView>
     private let clickView: ClipboardLinkToastClickView
@@ -252,13 +252,13 @@ final class ClipboardLinkToastClickView: NSView {
     }
 }
 
-/// Visual pill: link arrow plus a tiny Return hint. The AppKit click view owns accessibility.
+/// Visual pill: link arrow plus a tiny ⌥Return hint. The AppKit click view owns accessibility.
 struct ClipboardLinkToastView: View {
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: "arrow.up.right")
                 .font(.system(size: 12, weight: .semibold))
-            Text("↵")
+            Text("⌥↵")
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(.secondary)
         }

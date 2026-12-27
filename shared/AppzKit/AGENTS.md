@@ -1,6 +1,6 @@
 # AppzKit
 
-Shared Swift Package (macOS 14.4+, Swift 6 language mode, tools 6.4) for TapMouse, Monitor-Z, Translat-Z, Seek, and Dictation-Z.
+Shared Swift Package (macOS 27.0+, Swift 6 language mode, tools 6.4) for TapMouse, Monitor-Z, Translat-Z, Seek, and Dictation-Z.
 
 ## Modules & Roles
 - `Sources/AppzHotKey` / `Tests/AppzHotKeyTests`: High-priority key event tap interceptor, `AppzShortcut` (Codable, display/storage strings, Carbon modifiers), `AppzShortcutMonitor` (press/release/tap/chord/Esc for push-to-talk hotkeys), shortcut recording, Carbon global hotkeys (`AppzShortcut.parseGlobalHotKey` / `isValidGlobalHotKey` for stored hotkey strings).

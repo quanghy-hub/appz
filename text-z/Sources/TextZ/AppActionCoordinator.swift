@@ -150,7 +150,13 @@ final class AppActionCoordinator {
             switch result {
             case .saved, .cancelled:
                 break
-            case .alreadyRecording, .invalidOutputDirectory, .failed:
+            case .alreadyRecording, .invalidOutputDirectory:
+                NSSound.beep()
+            case .permissionDenied:
+                // Thiếu quyền thì mở thẳng cửa sổ quyền thay vì beep mù như trước.
+                PermissionWindowController.shared.show()
+            case let .failed(message):
+                DebugLog.write("[recording] failed: \(message)")
                 NSSound.beep()
             }
         }

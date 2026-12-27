@@ -4,6 +4,7 @@ import AppKit
 public final class PanelOutsideClickDismissalMonitor {
     private var localMonitor: Any?
     private var globalMonitor: Any?
+    private var generation = 0
 
     public init() {}
 
@@ -13,9 +14,10 @@ public final class PanelOutsideClickDismissalMonitor {
         dismiss: @escaping @MainActor () -> Void
     ) {
         stop()
+        let token = generation
 
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak panel] event in
-            guard let panel else { return event }
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self, weak panel] event in
+            guard let self, self.generation == token, let panel else { return event }
             if event.window !== panel, event.window?.parent !== panel {
                 guard shouldDismiss() else { return event }
                 dismiss()
@@ -23,15 +25,16 @@ public final class PanelOutsideClickDismissalMonitor {
             return event
         }
 
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { _ in
+        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             DispatchQueue.main.async {
-                guard shouldDismiss() else { return }
+                guard let self, self.generation == token, shouldDismiss() else { return }
                 dismiss()
             }
         }
     }
 
     public func stop() {
+        generation &+= 1
         if let localMonitor {
             NSEvent.removeMonitor(localMonitor)
             self.localMonitor = nil

@@ -31,9 +31,29 @@
             let outputHeight = outerPadding + renderedImageHeight + dividerHeight + tableLayout.height + outerPadding
             let outputSize = NSSize(width: outputWidth, height: outputHeight)
 
+            // Vẽ vào bitmap rep đúng kích thước pixel mong muốn thay vì lockFocus():
+            // backing store của NSImage trên Retina là 2x nên PNG xuất ra bị gấp đôi và nét 1pt bị mờ.
+            guard let bitmap = NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: Int(outputWidth),
+                pixelsHigh: Int(outputHeight),
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            ), let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
+                return NSImage()
+            }
+            bitmap.size = outputSize
             let outputImage = NSImage(size: outputSize)
-            outputImage.lockFocus()
-            defer { outputImage.unlockFocus() }
+            outputImage.addRepresentation(bitmap)
+
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            defer { NSGraphicsContext.restoreGraphicsState() }
 
             NSColor.white.setFill()
             NSRect(origin: .zero, size: outputSize).fill()

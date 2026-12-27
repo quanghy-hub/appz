@@ -9,6 +9,7 @@ targets:
       - AppzApp
     type: application
     platform: macOS
+    deploymentTarget: "27.0"
     sources:
       - path: Sources/TapMouse
         name: TapMouse
@@ -44,6 +45,7 @@ targets:
   TapMouseCore:
     type: library.static
     platform: macOS
+    deploymentTarget: "27.0"
     sources:
       - path: Sources/TapMouseCore
         name: TapMouseCore
@@ -60,6 +62,7 @@ targets:
   TapMouseCoreChecks:
     type: tool
     platform: macOS
+    deploymentTarget: "27.0"
     sources:
       - path: Tests/TapMouseCoreChecks
         name: TapMouseCoreChecks
@@ -76,6 +79,7 @@ targets:
   TapMouseCoreTests:
     type: bundle.unit-test
     platform: macOS
+    deploymentTarget: "27.0"
     sources:
       - path: Tests/TapMouseCoreTests
         name: TapMouseCoreTests
@@ -95,6 +99,7 @@ targets:
   TapMouseAppTests:
     type: bundle.unit-test
     platform: macOS
+    deploymentTarget: "27.0"
     sources:
       - path: Tests/TapMouseAppTests
         name: TapMouseAppTests

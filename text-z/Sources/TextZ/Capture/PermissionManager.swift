@@ -28,6 +28,24 @@ public final class PermissionManager: ObservableObject {
         isRequired: true
     )
 
+    public static let microphoneItem = PermissionItem(
+        id: "microphone",
+        type: .microphone,
+        title: L10n.string("permission.microphone.title"),
+        description: L10n.string("permission.microphone.description"),
+        iconSystemName: "mic.fill",
+        isRequired: true
+    )
+
+    public static let speechRecognitionItem = PermissionItem(
+        id: "speechRecognition",
+        type: .speechRecognition,
+        title: L10n.string("permission.speech_recognition.title"),
+        description: L10n.string("permission.speech_recognition.description"),
+        iconSystemName: "waveform",
+        isRequired: false
+    )
+
     public var hasScreenCapture: Bool {
         coordinator.isGranted(for: Self.screenCaptureItem)
     }
@@ -53,7 +71,7 @@ public final class PermissionManager: ObservableObject {
         )
         coordinator = PermissionCoordinator(
             appIdentity: appIdentity,
-            items: [Self.screenCaptureItem, Self.accessibilityItem],
+            items: [Self.accessibilityItem, Self.screenCaptureItem, Self.microphoneItem, Self.speechRecognitionItem],
             checker: checker
         )
     }

@@ -10,6 +10,8 @@ public final class ClipboardPanel: AppzPopupPanel {
     private let store: ClipboardHistoryStore
     private let clipboardManager: ClipboardManager
     private let appSettings: AppSettings
+    /// Kept on the panel so swapping `contentView` for a new paste target preserves in-flight state/guards.
+    private let state = ClipboardPanelState()
     private(set) var pasteTargetProcessIdentifier: pid_t?
     private var dismissalSuspensionCount = 0
 
@@ -98,7 +100,7 @@ public final class ClipboardPanel: AppzPopupPanel {
                 appSettings: appSettings,
                 pasteTargetProcessIdentifier: pasteTargetProcessIdentifier,
                 panel: self,
-                state: nil
+                state: state
             )
         )
     }

@@ -28,7 +28,7 @@ public final class ScreenRecordingSettings: ObservableObject {
         }
     }
 
-    public init(defaults: UserDefaults = .standard, fileManager: FileManager = .default) {
+    public init(defaults: UserDefaults = RuntimeEnvironment.defaultUserDefaults, fileManager: FileManager = .default) {
         self.defaults = defaults
         self.fileManager = fileManager
         outputDirectoryPath = defaults.string(forKey: Keys.outputDirectoryPath)

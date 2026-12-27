@@ -68,6 +68,7 @@ final class AppSettingsTests: XCTestCase {
         settings.hoverTranslateShortcutText = "command+9"
         settings.translationPanelAutoHideSeconds = 5.0
         settings.showOnlyTranslation = true
+        settings.textFieldPillBlockedBundleIDs = ["com.apple.Passwords", "com.1password.1password"]
 
         let reloaded = AppSettings(defaults: defaults, credentialStore: credentialStore, launchAtLogin: mockLaunch)
 
@@ -88,6 +89,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(reloaded.hoverTranslateShortcutText, "command+9")
         XCTAssertEqual(reloaded.translationPanelAutoHideSeconds, 5.0)
         XCTAssertTrue(reloaded.showOnlyTranslation)
+        XCTAssertEqual(reloaded.textFieldPillBlockedBundleIDs, ["com.apple.Passwords", "com.1password.1password"])
     }
 
     func testShortcutParsingProperties() {

@@ -53,7 +53,7 @@ enum KeychainStore {
     }
 
     static func hasKey(_ kind: EngineKind) -> Bool {
-        !(read(account(for: kind)) ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+        !(read(account(for: kind)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     static func account(for kind: EngineKind) -> String {

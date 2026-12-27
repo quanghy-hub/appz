@@ -33,6 +33,22 @@
         }
       }
     },
+    "action.clear": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá"
+          }
+        }
+      }
+    },
     "action.error.generic": {
       "localizations": {
         "en": {
@@ -93,6 +109,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tệp đầu ra bị thiếu hoặc rỗng."
+          }
+        }
+      }
+    },
+    "capture.recording.permissionDenied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen Recording permission is required. Grant it in the permissions window."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cần quyền Ghi màn hình. Hãy cấp quyền trong cửa sổ quyền."
           }
         }
       }
@@ -209,6 +241,22 @@
         }
       }
     },
+    "clipz.filter.code": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mã"
+          }
+        }
+      }
+    },
     "clipz.filter.file": {
       "localizations": {
         "en": {
@@ -253,6 +301,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lọc %@"
+          }
+        }
+      }
+    },
+    "clipz.filter.hex": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hex"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mã hex"
           }
         }
       }
@@ -317,6 +381,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Văn bản"
+          }
+        }
+      }
+    },
+    "clipz.filter.url": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL"
           }
         }
       }
@@ -1089,6 +1169,134 @@
         }
       }
     },
+    "dictation.appleOnDevice.supported": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple on-device recognition is available"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhận dạng trực tiếp trên máy của Apple khả dụng"
+          }
+        }
+      }
+    },
+    "dictation.appleOnDevice.unsupported": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple on-device recognition unavailable"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhận dạng trực tiếp trên máy của Apple không khả dụng"
+          }
+        }
+      }
+    },
+    "dictation.conflicts.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No conflicts — all shortcuts registered."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có xung đột — mọi phím tắt đều đăng ký được."
+          }
+        }
+      }
+    },
+    "dictation.conflicts.resetAccessibilityLabel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset dictation defaults"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khôi phục mặc định dictation"
+          }
+        }
+      }
+    },
+    "dictation.conflicts.resetButton": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset dictation defaults"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khôi phục mặc định dictation"
+          }
+        }
+      }
+    },
+    "dictation.conflicts.resetHelp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hotkey, trigger, language, Gemini model and engine order return to defaults. Vocabulary, replacements and API keys stay."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phím tắt, cách kích hoạt, ngôn ngữ, model Gemini và thứ tự engine trở về mặc định. Từ vựng, thay thế và API key được giữ nguyên."
+          }
+        }
+      }
+    },
+    "dictation.conflicts.rowFormat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (%@) conflicts with %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (%@) xung đột với %@"
+          }
+        }
+      }
+    },
+    "dictation.conflicts.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hotkey conflicts"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xung đột phím tắt"
+          }
+        }
+      }
+    },
     "dictation.controller.emptyResult": {
       "localizations": {
         "en": {
@@ -1601,54 +1809,6 @@
         }
       }
     },
-    "dictation.insertion.clipboardTemporaryBlocked": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The clipboard holds temporary files, so pasting safely isn't possible yet. Copy something else first, then try again."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clipboard đang giữ file tạm, chưa thể dán an toàn. Hãy copy nội dung khác rồi thử lại."
-          }
-        }
-      }
-    },
-    "dictation.insertion.clipboardWriteFailedCopy": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't write to the clipboard, so nothing was copied. Please try again."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Không ghi được clipboard nên chưa copy được. Hãy thử lại."
-          }
-        }
-      }
-    },
-    "dictation.insertion.clipboardWriteFailedPaste": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't write to the clipboard, so nothing was pasted. Please try again."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Không ghi được clipboard nên chưa dán được. Hãy thử lại."
-          }
-        }
-      }
-    },
     "dictation.notice.errorPrefixFormat": {
       "localizations": {
         "en": {
@@ -1661,6 +1821,134 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lỗi: %@"
+          }
+        }
+      }
+    },
+    "dictation.language.auto.displayName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-detect"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tự nhận diện"
+          }
+        }
+      }
+    },
+    "dictation.language.english.displayName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiếng Anh"
+          }
+        }
+      }
+    },
+    "dictation.language.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto lets each engine detect the language on its own. Forcing a language can hurt mixed-language speech."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tự nhận diện để mỗi engine tự đoán ngôn ngữ. Ép một ngôn ngữ có thể làm tệ hơn với câu trộn nhiều ngôn ngữ."
+          }
+        }
+      }
+    },
+    "dictation.language.pickerLabel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dictation language"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ngôn ngữ dictation"
+          }
+        }
+      }
+    },
+    "dictation.language.vietnamese.displayName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vietnamese"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiếng Việt"
+          }
+        }
+      }
+    },
+    "dictation.model.placeholder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gemini-3.5-transcribe-live"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gemini-3.5-transcribe-live"
+          }
+        }
+      }
+    },
+    "dictation.model.saveAccessibilityLabel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Gemini model"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu model Gemini"
+          }
+        }
+      }
+    },
+    "dictation.model.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemini model"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model Gemini"
           }
         }
       }
@@ -2081,22 +2369,6 @@
         }
       }
     },
-    "dictation.permission.notGrantedNote": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Microphone is asked on first recording. Speech Recognition is only needed for offline Apple Speech fallback."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "macOS hỏi quyền Microphone ở lần thu đầu tiên. Speech Recognition chỉ cần khi dùng Apple Speech offline."
-          }
-        }
-      }
-    },
     "dictation.permission.openSettingsAccessibilityFormat": {
       "localizations": {
         "en": {
@@ -2129,38 +2401,6 @@
         }
       }
     },
-    "dictation.permission.recheckButton": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check again"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kiểm tra lại"
-          }
-        }
-      }
-    },
-    "dictation.permission.speechDeniedHelp": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Speech Recognition was denied, so the Apple engine cannot run. Re-enable it in System Settings › Privacy & Security › Speech Recognition."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Speech Recognition bị từ chối nên engine Apple không chạy được. Bật lại trong System Settings › Privacy & Security › Speech Recognition."
-          }
-        }
-      }
-    },
     "dictation.permission.statusFormat": {
       "localizations": {
         "en": {
@@ -2189,6 +2429,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quyền"
+          }
+        }
+      }
+    },
+    "dictation.permission.unifiedAccessibilityLabel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the unified permissions window"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở cửa sổ quyền tổng hợp"
+          }
+        }
+      }
+    },
+    "dictation.permission.unifiedButton": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open all permissions…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở tất cả quyền…"
+          }
+        }
+      }
+    },
+    "dictation.permission.unifiedNote": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All permissions are managed together in one place."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mọi quyền được quản lý chung tại một nơi."
           }
         }
       }
@@ -2241,50 +2529,210 @@
         }
       }
     },
-    "dictation.permissionState.denied": {
+    "dictation.recent.clearAccessibilityLabel": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Denied"
+            "value": "Clear recent transcripts"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bị từ chối"
+            "value": "Xoá các câu vừa dictation"
           }
         }
       }
     },
-    "dictation.permissionState.granted": {
+    "dictation.recent.copyAccessibilityFormat": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Granted"
+            "value": "Copy transcript %lld"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Đã cấp"
+            "value": "Sao chép câu %lld"
           }
         }
       }
     },
-    "dictation.permissionState.notDetermined": {
+    "dictation.recent.copyButton": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not granted"
+            "value": "Copy"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chưa cấp"
+            "value": "Sao chép"
+          }
+        }
+      }
+    },
+    "dictation.recent.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No transcripts recorded yet."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa ghi câu nào."
+          }
+        }
+      }
+    },
+    "dictation.recent.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent transcripts"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các câu vừa dictation"
+          }
+        }
+      }
+    },
+    "dictation.replacements.appEditorAccessibilityLabel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per-app replacement rules"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luật thay thế theo app"
+          }
+        }
+      }
+    },
+    "dictation.replacements.appHelp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per-app rules: bundle.id | heard -> written. Per-app rules win over global rules."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luật theo ứng dụng: bundle.id | nghe được -> viết thành. Luật theo app được ưu tiên hơn luật chung."
+          }
+        }
+      }
+    },
+    "dictation.replacements.editorAccessibilityLabel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Global replacement rules"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luật thay thế chung"
+          }
+        }
+      }
+    },
+    "dictation.replacements.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One rule per line: heard -> written. Case-insensitive; replacements do not chain."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mỗi dòng một luật: nghe được -> viết thành. Không phân biệt hoa thường, không thay bắc cầu."
+          }
+        }
+      }
+    },
+    "dictation.replacements.saveAccessibilityLabel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save replacement rules"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu luật thay thế"
+          }
+        }
+      }
+    },
+    "dictation.replacements.saveButton": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save replacements"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu thay thế"
+          }
+        }
+      }
+    },
+    "dictation.replacements.savedFormat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved %lld replacement rules"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã lưu %lld luật thay thế"
+          }
+        }
+      }
+    },
+    "dictation.replacements.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replacements"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thay thế từ"
           }
         }
       }
@@ -2769,6 +3217,22 @@
         }
       }
     },
+    "language.source": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source language"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ngôn ngữ nguồn"
+          }
+        }
+      }
+    },
     "language.swapDirection": {
       "localizations": {
         "en": {
@@ -2781,6 +3245,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Đổi chiều dịch"
+          }
+        }
+      }
+    },
+    "language.target": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target language"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ngôn ngữ đích"
           }
         }
       }
@@ -3089,6 +3569,38 @@
         }
       }
     },
+    "permission.microphone.description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow TextZ to record your voice for dictation."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cho phép TextZ ghi âm giọng nói của bạn để dictation."
+          }
+        }
+      }
+    },
+    "permission.microphone.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Micrô"
+          }
+        }
+      }
+    },
     "permission.screen_capture.description": {
       "localizations": {
         "en": {
@@ -3137,18 +3649,50 @@
         }
       }
     },
-    "permission.subtitle": {
+    "permission.speech_recognition.description": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "To translate selected text and capture the screen for OCR, grant the permissions below."
+            "value": "Only needed for the offline Apple speech fallback."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Để dịch trực tiếp chữ bôi đen và chụp màn hình OCR, vui lòng cấp các quyền dưới đây."
+            "value": "Chỉ cần khi dùng Apple Speech ngoại tuyến làm phương án dự phòng."
+          }
+        }
+      }
+    },
+    "permission.speech_recognition.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speech Recognition"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhận dạng giọng nói"
+          }
+        }
+      }
+    },
+    "permission.subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grant the permissions below to use all TextZ features."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cấp các quyền dưới đây để dùng đầy đủ tính năng của TextZ."
           }
         }
       }
@@ -3565,6 +4109,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "Phím tắt chấp nhận tổ hợp như option+c, option+shift+c, option+shift+w"
+          }
+        }
+      }
+    },
+    "settings.clipz.textFieldPillBlocked.editorAccessibilityLabel": {
+      "extractionState": "automatic",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked bundle IDs, one per line"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bundle ID bị chặn, mỗi dòng một"
+          }
+        }
+      }
+    },
+    "settings.clipz.textFieldPillBlocked.saveAccessibilityLabel": {
+      "extractionState": "automatic",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save blocked bundle IDs"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu bundle ID bị chặn"
+          }
+        }
+      }
+    },
+    "settings.clipz.textFieldPillBlocked.saveButton": {
+      "extractionState": "automatic",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu"
+          }
+        }
+      }
+    },
+    "settings.clipz.textFieldPillBlocked.savedFormat": {
+      "extractionState": "automatic",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved %lld bundle IDs"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã lưu %lld bundle ID"
+          }
+        }
+      }
+    },
+    "settings.clipz.textFieldPillBlocked.subtitle": {
+      "extractionState": "automatic",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One bundle ID per line (e.g. com.apple.Passwords). The pill never shows in these apps."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mỗi bundle ID một dòng (ví dụ com.apple.Passwords). Pill sẽ không hiện trong các ứng dụng này."
+          }
+        }
+      }
+    },
+    "settings.clipz.textFieldPillBlocked.title": {
+      "extractionState": "automatic",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide pill in these apps"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ẩn pill trong các ứng dụng này"
           }
         }
       }

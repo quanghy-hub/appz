@@ -36,12 +36,13 @@ extension TextInserter {
     /// Đọc toàn bộ text sống khi `AXValue` bị cũ/cắt ngắn (`range > value.length`).
     /// Trả `nil` nếu app không hỗ trợ `AXNumberOfCharacters`/`AXStringForRange` hoặc chuỗi trả về quá ngắn.
     static func readLiveFullText(of element: AXUIElement, covering range: CFRange) -> NSString? {
-        guard let total = numberOfCharacters(of: element),
-              total >= range.location + range.length,
+        guard range.location >= 0, range.length >= 0,
+              let total = numberOfCharacters(of: element),
+              total >= range.location, range.length <= total - range.location,
               let full = stringForRange(CFRange(location: 0, length: total), in: element)
         else { return nil }
         let nsFull = full as NSString
-        guard nsFull.length >= range.location + range.length else { return nil }
+        guard nsFull.length >= range.location, range.length <= nsFull.length - range.location else { return nil }
         return nsFull
     }
 

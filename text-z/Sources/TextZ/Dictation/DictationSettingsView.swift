@@ -1,7 +1,6 @@
 import AppKit
 import AppzFoundation
 import AppzHotKey
-import AppzHub
 import AppzUI
 import SwiftUI
 
@@ -9,6 +8,8 @@ struct DictationSettingsView: View {
     @ObservedObject var preferences: DictationPreferences
     /// Coordinator quyền dùng chung (AppzPermissions), giữ sống suốt đời app.
     let permissions: DictationPermissions
+    /// Coordinator phím tắt dùng chung; xung đột nó phát hiện hiển thị trong card riêng.
+    @ObservedObject var hotKeyCoordinator: AppHotKeyCoordinator = .shared
 
     init(preferences: DictationPreferences, permissions: DictationPermissions) {
         _preferences = ObservedObject(wrappedValue: preferences)
@@ -20,15 +21,22 @@ struct DictationSettingsView: View {
     /// Key đang thật sự nằm trong Keychain: dùng để biết field đã đổi hay chưa (Lưu chỉ bật khi có thay đổi).
     @State var storedKeys: [EngineKind: String] = [:]
     @State var vocabularyText = ""
+    // Không `private`: editor luật sửa phiên âm nằm ở SettingsSections.swift.
+    @State var replacementsText = ""
+    @State var appReplacementsText = ""
+    @State var replacementsNotice: SettingsNotice?
+    // Không `private`: dòng model Gemini nằm ở SettingsSections.swift.
+    @State var geminiModelDraft = ""
+    @State var appleOnDeviceSupported = false
     /// Tổ hợp user vừa ghi, kể cả tổ hợp sai: giữ lại để hiện cảnh báo thay vì nuốt mất.
-    @State private var shortcutDraft: AppzShortcut?
+    /// Không `private`: reset mặc định nằm ở SettingsSections.swift.
+    @State var shortcutDraft: AppzShortcut?
     @State private var keyNotice: SettingsNotice?
     @State var vocabularyNotice: SettingsNotice?
     @State private var pendingDeleteKey: EngineKind?
-    // Không `private`: card Khởi động và card Quyền nằm ở SettingsSections.swift.
-    @State var accessibilityGranted = AppzShortcutMonitor.accessibilityGranted()
-    @State var microphoneAccess = AudioRecorder.microphoneAuthorization()
-    @State var speechAccess = DictationPermissionMapping.speechAccess()
+    // Mọi quyền (Accessibility, Screen Recording, Microphone, Speech Recognition)
+    // chỉ nằm ở cửa sổ quyền thống nhất (PermissionWindowController); tab Dictation
+    // chỉ có nút mở cửa sổ đó, không lặp lại trạng thái quyền.
 
     var body: some View {
         embeddedBody
@@ -37,8 +45,12 @@ struct DictationSettingsView: View {
     func loadInitialData() {
         loadKeys()
         vocabularyText = preferences.vocabulary.joined(separator: "\n")
+        replacementsText = ReplacementRules.serializeGlobal(preferences.replacements)
+        appReplacementsText = ReplacementRules.serializePerApp(preferences.appReplacements)
+        geminiModelDraft = preferences.geminiModel
         shortcutDraft = preferences.hotkey
         refreshPermissions()
+        refreshAppleStatus()
     }
 
     /// Bố cục nhúng trong tab Settings của TextZ: tách layout sidebar chỉ hợp với cửa sổ riêng,
@@ -46,14 +58,20 @@ struct DictationSettingsView: View {
     var embeddedBody: some View {
         VStack(alignment: .leading, spacing: AppzSettingsMetrics.sectionSpacing) {
             triggerSection
+            conflictsSection
             engineSection
             keySection
             vocabularySection
+            replacementsSection
+            recentSection
             permissionSection
             aboutSection
-            appInfoSection
         }
         .onAppear { loadInitialData() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            loadKeys()
+            refreshPermissions()
+        }
     }
 
     // MARK: - Phím tắt
@@ -76,6 +94,21 @@ struct DictationSettingsView: View {
                 .accessibilityValue(preferences.triggerMode.displayName)
 
                 Text(preferences.triggerMode.detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Picker(L10n.string("dictation.language.pickerLabel"), selection: $preferences.dictationLanguage) {
+                    ForEach(DictationLanguageChoice.allCases) { choice in
+                        Text(choice.displayName).tag(choice)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityLabel(L10n.string("dictation.language.pickerLabel"))
+                .accessibilityValue(preferences.dictationLanguage.displayName)
+                .onChange(of: preferences.dictationLanguage) { _ in refreshAppleStatus() }
+
+                Text(L10n.string("dictation.language.help"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -119,6 +152,7 @@ struct DictationSettingsView: View {
         AppzSettingsCard(title: L10n.string("dictation.apiKey.title"), icon: "key") {
             VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
                 keyRow(title: "Gemini", text: $geminiKey, kind: .gemini)
+                geminiModelRow()
                 keyRow(title: "Groq", text: $groqKey, kind: .groq)
                 Text(L10n.string("dictation.apiKey.freeTierNote"))
                     .font(.caption)
@@ -244,20 +278,16 @@ struct DictationSettingsView: View {
                 )
                 Text(L10n.string("dictation.about.accessibilityNote"))
                 Text(L10n.string("dictation.about.menuBarNote"))
+                Text(
+                    appleOnDeviceSupported
+                        ? L10n.string("dictation.appleOnDevice.supported")
+                        : L10n.string("dictation.appleOnDevice.unsupported")
+                )
             }
             .font(.caption)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private var appInfoSection: some View {
-        AppzAboutCard(
-            metadata: AppMetadata.current(),
-            owner: "quanghy-hub",
-            repo: "appz",
-            tagPrefix: "textz-"
-        )
     }
 
     /// Tổ hợp đã gán, hoặc nhãn thay thế khi phím tắt đang tắt.

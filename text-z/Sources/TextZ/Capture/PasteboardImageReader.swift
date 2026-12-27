@@ -1,5 +1,6 @@
 import AppKit
 import AppzClipboard
+import ImageIO
 import UniformTypeIdentifiers
 
 enum PasteboardImageReader {
@@ -22,18 +23,41 @@ enum PasteboardImageReader {
         if let tiffData = raw.tiffData, let image = NSImage(data: tiffData) {
             return (image, image.pngData)
         }
+        // JPEG/HEIC/WebP/GIF: decode qua ImageIO để bake luôn EXIF orientation, nếu không
+        // ảnh chụp từ điện thoại sẽ nằm ngang khi hiển thị và OCR đọc sai hướng.
+        if let otherImageData = raw.otherImageData,
+           let image = orientedImage(from: otherImageData) ?? NSImage(data: otherImageData)
+        {
+            return (image, image.pngData)
+        }
         if let fileURLString = raw.fileURLString,
            let fileURL = URL(string: fileURLString),
            fileURL.isFileURL,
            let type = try? fileURL.resourceValues(forKeys: [.contentTypeKey]).contentType,
            type.conforms(to: .image),
-           let image = NSImage(contentsOf: fileURL)
+           let data = try? Data(contentsOf: fileURL),
+           let image = orientedImage(from: data) ?? NSImage(data: data)
         {
             return (image, image.pngData)
         }
-        if let genericImage = raw.genericImage {
-            return (genericImage, genericImage.pngData)
-        }
         return nil
+    }
+
+    /// Giải mã bằng thumbnail transform của ImageIO: áp EXIF orientation vào pixel và
+    /// giữ nguyên độ phân giải gốc (max pixel size = cạnh lớn nhất của ảnh).
+    private static func orientedImage(from data: Data) -> NSImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? NSNumber,
+              let height = properties[kCGImagePropertyPixelHeight] as? NSNumber
+        else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(width.intValue, height.intValue)
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
     }
 }

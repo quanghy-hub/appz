@@ -67,4 +67,18 @@ struct TranscriptPolisherTests {
         #expect(TranscriptPolisher.clean("iOS mới build") == "iOS mới build.")
         #expect(TranscriptPolisher.clean("ios mới build", vocabulary: ["iOS"]) == "iOS mới build.")
     }
+
+    @Test("Thay thế không bắc cầu (A→B, B→C thì A thành B, không thành C)")
+    func replacementsAreNotTransitive() {
+        let text = TranscriptPolisher.clean(
+            "anh côm mít lên",
+            replacements: ["côm mít": "commit", "commit": "push"]
+        )
+        #expect(text == "Anh commit lên.")
+    }
+
+    @Test("Từ thường trong vocab vẫn viết hoa đầu câu")
+    func lowercaseVocabularyCapitalizesAtSentenceStart() {
+        #expect(TranscriptPolisher.clean("meeting lúc 9h", vocabulary: ["meeting"]) == "Meeting lúc 9h.")
+    }
 }

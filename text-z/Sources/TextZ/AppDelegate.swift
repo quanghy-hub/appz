@@ -12,6 +12,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var cancellables: Set<AnyCancellable> = []
     var clipzPasteTargetProcessIdentifier: pid_t?
     var hasCleanedUpOnTerminate = false
+    /// Set in `applicationWillFinishLaunching` and cleared after `setupFloatingPanel` so
+    /// cold-launch `textz://` URLs wait for the panel without breaking unit tests that
+    /// invoke `application(_:open:)` directly on a fresh `AppDelegate`.
+    private var isAwaitingLaunchCompletion = false
+    private var pendingLaunchURLs: [URL] = []
 
     // Settings & management
     var manager = TranslationManager()
@@ -19,7 +24,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var clipboardManager = ClipboardManager()
     var clipboardLinkToastController = ClipboardLinkToastController()
     var clipboardHistoryStore: ClipboardHistoryStore!
-    var hotKeyCoordinator = AppHotKeyCoordinator()
+    var hotKeyCoordinator = AppHotKeyCoordinator.shared
     var frontAppTracker = AppzFrontmostAppTracker()
     var actionCoordinator: AppActionCoordinator!
     var userDefaults: UserDefaults = .standard
@@ -47,13 +52,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let controller = TextFieldPillController(
             showClipboard: { [weak self] in self?.showClipboardHistoryPanel() },
             toggleDictation: { [weak self] in self?.dictationModule.toggle() },
-            pasteNewest: { [weak self] in self?.pasteNewestClipboardItem() }
+            pasteNewest: { [weak self] in self?.pasteNewestClipboardItem() },
+            blockedBundleIDs: { [weak self] in self?.appSettings.textFieldPillBlockedBundleIDs ?? [] }
         )
         textFieldPillControllerStorage = controller
         return controller
     }
 
     func applicationWillFinishLaunching(_: Notification) {
+        isAwaitingLaunchCompletion = true
         NSAppleEventManager.shared().setEventHandler(
             self,
             andSelector: #selector(handleGetURLEvent(event:withReplyEvent:)),
@@ -95,6 +102,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         // Hide the Dock icon because this is a background menu bar app.
         NSApp.setActivationPolicy(.accessory)
+        isAwaitingLaunchCompletion = false
+        if !pendingLaunchURLs.isEmpty {
+            let urls = pendingLaunchURLs
+            pendingLaunchURLs.removeAll()
+            application(NSApp, open: urls)
+        }
     }
 
     /// Starts the text-field pill when enabled; flipping the setting
@@ -114,6 +127,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
             }
             .store(in: &cancellables)
+        // Pill dictate button reflects recording state (.idle → normal tint).
+        dictationModule.sinkState { [weak self] state in
+            self?.textFieldPillControllerStorage?.setDictationActive(state != .idle)
+        }
+        .store(in: &cancellables)
     }
 
     func setupWorkspaceObservers() {
@@ -224,6 +242,59 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             .store(in: &cancellables)
     }
 
+    private func setupSettingsObservers() {
+        appSettings.objectWillChange
+            .debounce(for: .milliseconds(250), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.setupGlobalHotkey()
+                }
+            }
+            .store(in: &cancellables)
+
+        appSettings.$clipboardHistoryLimit
+            .removeDuplicates()
+            .dropFirst()
+            .debounce(for: .milliseconds(250), scheduler: RunLoop.main)
+            .sink { [weak self] limit in
+                self?.clipboardHistoryStore.updateLimit(Int(limit))
+            }
+            .store(in: &cancellables)
+
+        notificationCenter.publisher(for: NSApplication.didBecomeActiveNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.appSettings.refreshLaunchAtLogin()
+            }
+            .store(in: &cancellables)
+
+        ScreenRecordingSettings.shared.objectWillChange
+            .debounce(for: .milliseconds(250), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.setupGlobalHotkey()
+                }
+            }
+            .store(in: &cancellables)
+
+        Publishers.CombineLatest(dictationModule.preferences.$enabled, dictationModule.preferences.$hotkey)
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _, _ in
+                self?.setupGlobalHotkey()
+            }
+            .store(in: &cancellables)
+    }
+}
+
+extension AppDelegate {
+    private var dictationHotKeyConflicts: [(name: String, shortcut: AppzShortcut)] {
+        guard dictationModule.preferences.enabled, let hotkey = dictationModule.preferences.hotkey else {
+            return []
+        }
+        return [("Dictation", hotkey)]
+    }
+
     func setupGlobalHotkey() {
         #if DEBUG
             let actions = AppHotKeyActions(
@@ -253,33 +324,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         hotKeyCoordinator.registerAll(
             appSettings: appSettings,
             screenRecordingSettings: .shared,
-            actions: actions
+            actions: actions,
+            reservedShortcuts: dictationHotKeyConflicts
         )
     }
 
-    private func setupSettingsObservers() {
-        appSettings.objectWillChange
-            .debounce(for: .milliseconds(250), scheduler: RunLoop.main)
-            .sink { [weak self] _ in
-                DispatchQueue.main.async {
-                    self?.setupGlobalHotkey()
-                    self?.clipboardHistoryStore.updateLimit(Int(self?.appSettings.clipboardHistoryLimit ?? 100))
-                }
-            }
-            .store(in: &cancellables)
-
-        ScreenRecordingSettings.shared.objectWillChange
-            .debounce(for: .milliseconds(250), scheduler: RunLoop.main)
-            .sink { [weak self] _ in
-                DispatchQueue.main.async {
-                    self?.setupGlobalHotkey()
-                }
-            }
-            .store(in: &cancellables)
-    }
-}
-
-extension AppDelegate {
     func setupPanelNotifications() {
         notificationCenter.addObserver(
             self,
@@ -370,8 +419,12 @@ extension AppDelegate {
     }
 
     func application(_: NSApplication, open urls: [URL]) {
+        guard !isAwaitingLaunchCompletion else {
+            pendingLaunchURLs.append(contentsOf: urls)
+            return
+        }
         for url in urls {
-            guard url.scheme == "textz", let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+            guard url.scheme?.lowercased() == "textz", let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
                   let queryItems = components.queryItems,
                   let textItem = queryItems.first(where: { $0.name == "text" }),
                   let text = textItem.value,
@@ -409,13 +462,16 @@ extension AppDelegate {
             userDefaults.set(Double(clipboardPanel.frame.height), forKey: "clipboardPanelHeight")
         }
         windowManager.cancelAllAutoHideTasks()
+        clipboardLinkToastController.hide()
         dictationModule.shutdown()
-        DebugLog.flushSync()
         textFieldPillControllerStorage?.stop()
         hotKeyRegistrar.unregisterAll()
+        cancellables.removeAll()
         // Ngừng nhận yêu cầu dịch trong lúc app đang thoát.
         notificationCenter.removeObserver(self)
         frontAppTracker.stop()
+        // Flush log cuối cùng, sau khi mọi thành phần đã dừng để không mất dòng log lúc thoát.
+        DebugLog.flushSync()
     }
 
     func applicationSupportsSecureRestorableState(_: NSApplication) -> Bool {

@@ -9,6 +9,8 @@ public enum SystemSettingsURLs {
     public static let inputMonitoring = makeURL("x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")
     public static let screenCapture = makeURL("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
     public static let automation = makeURL("x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")
+    public static let microphone = makeURL("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+    public static let speechRecognition = makeURL("x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition")
     public static let keyboard = makeURL("x-apple.systempreferences:com.apple.Keyboard-Settings.extension")
 
     /// Đích dự phòng khi URL System Settings không tạo được. Không force unwrap.

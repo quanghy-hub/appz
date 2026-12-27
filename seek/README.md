@@ -32,7 +32,7 @@ settings window.
 
 ## Requirements
 
-- **macOS 14.4 or later**
+- **macOS 27.0 or later**
 - **Xcode 16 or later** (Swift 6 language mode)
 - **XcodeGen** (`brew install xcodegen`) — `Seek.xcodeproj` is generated from `project.yml`
 - **No `fd` install required** — a pinned, universal `fd` is vendored into `Seek.app` by

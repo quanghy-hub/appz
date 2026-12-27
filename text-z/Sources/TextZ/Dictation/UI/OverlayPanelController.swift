@@ -1,5 +1,6 @@
 import AppKit
 import AppzUI
+import QuartzCore
 import SwiftUI
 
 /// Panel nổi dưới đáy màn hình, không cướp focus. Nhận chuột khi đang nghe (sửa chữ), kết quả hoặc lỗi.
@@ -26,14 +27,28 @@ final class OverlayController {
     private var dragStartOrigin: NSPoint?
     /// Đã vượt ngưỡng 4pt để coi là kéo (không phải click lên control).
     private var dragMoved = false
-    /// Góc trái-dưới sau lần kéo gần nhất: panel hiện lại đúng chỗ đó trong cùng phiên app.
+    private enum OriginKey {
+        static let x = "dictationOverlayOriginX"
+        static let y = "dictationOverlayOriginY"
+    }
+
+    /// Góc trái-dưới sau lần kéo gần nhất: lưu trong UserDefaults để giữ nguyên qua các lần restart app.
     private var lastDraggedOrigin: NSPoint?
 
     init() {
-        // Đo chiều cao tự nhiên lúc đang nghe bằng view không buộc `panelHeight`,
-        // rồi suy ra chrome để từ chiều cao chữ suy ngược ra chiều cao panel.
-        model.show(state: .listening, title: L10n.string("dictation.overlay.accessibility.listening"), text: "", tint: .red)
+        if UserDefaults.standard.object(forKey: OriginKey.x) != nil,
+           UserDefaults.standard.object(forKey: OriginKey.y) != nil
+        {
+            lastDraggedOrigin = NSPoint(
+                x: UserDefaults.standard.double(forKey: OriginKey.x),
+                y: UserDefaults.standard.double(forKey: OriginKey.y)
+            )
+        }
+        // Đo chiều cao tự nhiên của thẻ `.listening` mở rộng (có text) bằng view không buộc `panelHeight`,
+        // rồi suy ra chrome để từ chiều cao chữ suy ngược ra chiều cao panel (tránh đo nhầm capsule rỗng 48pt).
+        model.show(state: .listening, title: L10n.string("dictation.overlay.accessibility.listening"), text: "x", tint: .red)
         let probeView = NSHostingView(rootView: OverlayView(model: model, bindsPanelHeight: false))
+        probeView.frame = NSRect(x: 0, y: 0, width: AppzPanelMetrics.overlayWidth, height: 0)
         probeView.layoutSubtreeIfNeeded()
         let capturedInitialHeight = max(AppzPanelMetrics.overlayMinimumHeight, probeView.fittingSize.height)
         initialPanelHeight = capturedInitialHeight
@@ -69,13 +84,15 @@ final class OverlayController {
         ) { [weak self] _ in
             Task { @MainActor in self?.refreshLayout() }
         }
-        // Monitor thụ động: chỉ quan sát để kéo panel, không bao giờ nuốt event (click control giữ nguyên).
+        // Monitor cục bộ: quan sát để kéo panel; chỉ nuốt mouseUp khi cú kéo bắt đầu trên control
+        // (đã dời panel quá 4pt) để control không bị kích hoạt ở vị trí chuột mới. Click thường
+        // không kéo thì event đi qua nguyên vẹn.
         if let dragMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
         ) { [weak self] event in
             guard Thread.isMainThread else { return event }
-            MainActor.assumeIsolated { [weak self] in self?.handlePanelMouse(event) }
-            return event
+            let consumed = MainActor.assumeIsolated { [weak self] in self?.handlePanelMouse(event) ?? false }
+            return consumed ? nil : event
         } {
             dragMonitors.append(dragMonitor)
         }
@@ -168,12 +185,21 @@ final class OverlayController {
     /// Text stream về theo từng mảnh: đo lại kích thước mỗi lần để panel không bị cắt hay tràn màn hình.
     func update(text: String) {
         guard model.state == .listening else { return }
-        model.updateText(text)
+        let wasCompact = model.isCompactCapsule
+        if wasCompact, !text.isEmpty {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                model.updateText(text)
+            }
+        } else {
+            model.updateText(text)
+        }
         refreshLayout()
-        // SwiftUI áp layout ở nhịp runloop kế tiếp nên đo lại thêm một lần sau khi nó cập nhật xong.
-        Task { [weak self] in
-            await Task.yield()
-            self?.refreshLayout()
+        if wasCompact == model.isCompactCapsule {
+            // SwiftUI áp layout ở nhịp runloop kế tiếp nên đo lại thêm một lần khi không đang morph.
+            Task { [weak self] in
+                await Task.yield()
+                self?.refreshLayout()
+            }
         }
     }
 
@@ -211,6 +237,9 @@ final class OverlayController {
 
     func showTruncatedNotice() {
         model.markTruncatedNotice()
+        if panel.isVisible {
+            refreshLayout()
+        }
     }
 
     /// Lỗi ở lại tới khi user đóng hoặc dictation tiếp theo: lỗi phải đọc được, không tự biến mất.
@@ -221,18 +250,18 @@ final class OverlayController {
 
     func hide() {
         model.hide()
+        panel.allowsKeyFocus = false
         panel.makeFirstResponder(nil)
-        if panel.isKeyWindow { panel.resignKey() }
         panel.orderOut(nil)
     }
 
-    /// Dán ⌘V: panel có thể đang giữ key window (sau khi user kéo/click nút/sửa chữ trên HUD)
-    /// nên phải xoá firstResponder, resign key + orderOut và trả activation cho app đích.
+    /// Dán ⌘V: hạ cờ key focus, xoá firstResponder, ẩn panel và trả activation cho app đích
+    /// (không gọi `resignKey()` trực tiếp vì trong AppKit đó chỉ là override hook).
     func suspendForPaste() {
         DebugLog.write("[dictation] suspend panel for paste")
         let hadKeyWindow = panel.isKeyWindow || NSApp.keyWindow != nil
+        panel.allowsKeyFocus = false
         panel.makeFirstResponder(nil)
-        if panel.isKeyWindow { panel.resignKey() }
         panel.orderOut(nil)
         if hadKeyWindow,
            let target = NSWorkspace.shared.frontmostApplication,
@@ -242,10 +271,10 @@ final class OverlayController {
         }
     }
 
-    /// Khôi phục panel sau khi dán ⌘V xong để nghe tiếp / paused resume như thường.
+    /// Khôi phục panel sau khi dán ⌘V xong để nghe tiếp mà không cướp lại key focus.
     func resumeAfterPaste() {
+        panel.allowsKeyFocus = false
         panel.orderFrontRegardless()
-        panel.makeKey()
         DebugLog.write("[dictation] tick: panel restored after paste")
     }
 
@@ -261,6 +290,8 @@ extension OverlayController {
     /// Text view báo chiều cao nội dung: panel cao theo chữ (kẹp [initial, 340],
     /// cho co lại khi chữ ngắn), giữ nguyên góc trên-trái của panel đang hiện.
     private func handleTranscriptHeightChange(_ textHeight: CGFloat) {
+        // Capsule rỗng 48pt không dùng chiều cao text view; đợi có chữ mới mở rộng.
+        if model.isCompactCapsule { return }
         let maxTextHeight = max(Self.initialTextAreaHeight, Self.maximumPanelHeight - chromeHeight)
         let cappedTextHeight = min(max(textHeight, Self.initialTextAreaHeight), maxTextHeight)
         if abs(model.transcriptHeight - cappedTextHeight) > 0.5 {
@@ -281,34 +312,50 @@ extension OverlayController {
             proposedSize: NSSize(width: panel.frame.width, height: desired),
             screen: panel.screen
         )
-        if frame != panel.frame {
-            panel.setFrame(frame, display: true)
-        }
+        applyPanelFrame(frame, animated: true)
     }
 
-    /// Kéo panel bằng chuột qua monitor thụ động: mouseDown trên nền (không trúng text/control) bắt đầu kéo,
-    /// di chuyển quá 4pt thì dời panel theo chuột, thả chuột thì nhớ vị trí cho lần hiện sau.
-    private func handlePanelMouse(_ event: NSEvent) {
-        guard panel.isVisible, event.window === panel else { return }
+    /// Kéo panel bằng chuột qua monitor cục bộ: mouseDown trên nền hoặc trên control bắt đầu theo dõi
+    /// kéo (chỉ click vào ô sửa chữ mới không kéo), di chuyển quá 4pt thì dời panel theo chuột và
+    /// nuốt mouseUp để control dưới chuột không vô tình kích hoạt; thả chuột khi đã kéo thì nhớ vị trí.
+    /// Trả `true` nghĩa là event bị nuốt, chỉ xảy ra ở mouseUp sau một cú kéo thật.
+    private func handlePanelMouse(_ event: NSEvent) -> Bool {
+        guard panel.isVisible, event.window === panel else { return false }
         switch event.type {
         case .leftMouseDown:
-            guard let contentView = panel.contentView else { return }
+            guard let contentView = panel.contentView else { return false }
             let point = contentView.convert(event.locationInWindow, from: nil)
-            guard let hit = contentView.hitTest(point) else { return }
+            guard let hit = contentView.hitTest(point) else { return false }
             var view: NSView? = hit
+            var hitControl = false
             while let current = view {
-                if current is NSTextView || current is NSControl { return }
+                if current is NSTextView {
+                    // Chỉ bật key focus khi user chủ động click vào ô sửa chữ.
+                    panel.allowsKeyFocus = true
+                    return false
+                }
+                if current is NSControl {
+                    hitControl = true
+                    break
+                }
                 view = current.superview
+            }
+            // Kéo panel không được cướp key focus khỏi app đích; trúng control thì giữ nguyên
+            // first responder như trước, chỉ theo dõi để dời panel khi kéo thật.
+            panel.allowsKeyFocus = false
+            if !hitControl {
+                panel.makeFirstResponder(nil)
             }
             dragStartMouse = NSEvent.mouseLocation
             dragStartOrigin = panel.frame.origin
             dragMoved = false
+            return false
         case .leftMouseDragged:
-            guard let dragStartMouse, let dragStartOrigin else { return }
+            guard let dragStartMouse, let dragStartOrigin else { return false }
             let mouse = NSEvent.mouseLocation
             let delta = NSPoint(x: mouse.x - dragStartMouse.x, y: mouse.y - dragStartMouse.y)
             if max(abs(delta.x), abs(delta.y)) >= 4 { dragMoved = true }
-            guard dragMoved else { return }
+            guard dragMoved else { return false }
             let proposed = NSPoint(x: dragStartOrigin.x + delta.x, y: dragStartOrigin.y + delta.y)
             let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? panel.screen
             let visible = PanelFrameClamping.visibleFrame(for: screen)
@@ -316,18 +363,32 @@ extension OverlayController {
                 x: min(max(proposed.x, visible.minX - panel.frame.width + 80), visible.maxX - 80),
                 y: min(max(proposed.y, visible.minY - panel.frame.height + 40), visible.maxY - 40)
             )
-            panel.setFrameOrigin(clamped)
+            // Lưu ngay vị trí kéo để `refreshLayout()` (khi partial chữ đầu về giữa lúc kéo)
+            // không bao giờ kéo panel ngược về đáy giữa; huỷ animation cũ bằng duration = 0.
+            lastDraggedOrigin = clamped
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                panel.animator().setFrameOrigin(clamped)
+            }
         case .leftMouseUp:
-            if dragMoved {
-                lastDraggedOrigin = panel.frame.origin
-                DebugLog.write("[dictation] hud dragged origin=\(panel.frame.origin.x),\(panel.frame.origin.y)")
+            let wasDragged = dragMoved
+            if wasDragged {
+                let origin = panel.frame.origin
+                lastDraggedOrigin = origin
+                UserDefaults.standard.set(origin.x, forKey: OriginKey.x)
+                UserDefaults.standard.set(origin.y, forKey: OriginKey.y)
+                DebugLog.write("[dictation] hud dragged origin=\(origin.x),\(origin.y) (saved)")
             }
             dragStartMouse = nil
             dragStartOrigin = nil
             dragMoved = false
+            // Đã kéo panel thật thì nuốt mouseUp: chuột đang nằm trên control ở vị trí mới,
+            // để event đi tiếp sẽ kích hoạt control đó ngoài ý muốn.
+            return wasDragged
         default:
             break
         }
+        return false
     }
 
     private func present() {
@@ -343,27 +404,34 @@ extension OverlayController {
         panel.enableOutsideClickDismiss = state == .result || state == .error
     }
 
-    /// Đo lại nội dung theo `fittingSize`, kẹp chiều rộng/cao vào `visibleFrame` rồi căn lại vị trí.
-    /// Panel đang hiện giữ góc trên-trái (kể cả vị trí user vừa kéo); panel chưa hiện mới căn đáy giữa.
+    /// Đo lại nội dung theo trạng thái (capsule gọn khi nghe rỗng/processing, thẻ mở rộng khi có chữ/kết quả/lỗi).
+    /// Bỏ `setContentSize` đồng bộ trước `setFrame` và animate khung cửa sổ bằng `NSAnimationContext`
+    /// để chuyển đổi capsule ↔ thẻ mượt, không bị nháy 1 frame.
     private func refreshLayout() {
         let visible = targetVisibleFrame()
-        let width = min(AppzPanelMetrics.overlayWidth, visible.width)
+        let width: CGFloat = if model.isCompactCapsule {
+            min(DictationMetrics.overlayCompactWidth, visible.width)
+        } else if model.state == .processing {
+            min(DictationMetrics.overlayProcessingWidth, visible.width)
+        } else {
+            min(AppzPanelMetrics.overlayWidth, visible.width)
+        }
         if abs(model.width - width) > 0.5 {
-            model.width = width
-            // SwiftUI chỉ áp chiều rộng mới ở nhịp runloop kế tiếp: đo lại sau đó cho khớp.
-            Task { [weak self] in
-                await Task.yield()
-                self?.refreshLayout()
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                model.width = width
             }
         }
         hostingView.layoutSubtreeIfNeeded()
         var fitting = hostingView.fittingSize
         let maxAllowedHeight = min(Self.maximumPanelHeight, maximumHeight(in: visible))
-        let height: CGFloat
+        let clampedHeight: CGFloat
         switch model.state {
+        case .listening where model.isCompactCapsule:
+            clampedHeight = DictationMetrics.overlayCompactHeight
         case .listening:
-            // Chiều cao do `panelHeight` (theo chiều cao chữ) quyết định; fitting chỉ để tham chiếu.
-            height = model.panelHeight
+            clampedHeight = min(max(model.panelHeight, AppzPanelMetrics.overlayMinimumHeight), maxAllowedHeight)
+        case .processing:
+            clampedHeight = DictationMetrics.overlayCompactHeight
         case .result:
             // Kết quả có thêm caption độ trễ, notice và hàng nút Copy/Paste/Close nên đo theo
             // `fittingSize`; nếu quá trần thì thu gọn `transcriptHeight` để nút đáy không bao giờ bị lẹm.
@@ -376,31 +444,48 @@ extension OverlayController {
                     fitting = hostingView.fittingSize
                 }
             }
-            height = fitting.height
-            model.panelHeight = min(max(fitting.height, AppzPanelMetrics.overlayMinimumHeight), maxAllowedHeight)
-        case .processing, .error, .hidden:
-            // Không có ô chữ: cao theo nội dung tự nhiên, đồng bộ ngược vào `panelHeight`
-            // để lần hiện ô chữ kế tiếp bắt đầu từ chiều cao vừa rồi.
-            height = fitting.height
-            model.panelHeight = min(max(fitting.height, AppzPanelMetrics.overlayMinimumHeight), Self.maximumPanelHeight)
+            clampedHeight = min(max(fitting.height, DictationMetrics.overlayCompactHeight), maxAllowedHeight)
+            model.panelHeight = clampedHeight
+        case .error, .hidden:
+            clampedHeight = min(max(fitting.height, DictationMetrics.overlayCompactHeight), maxAllowedHeight)
+            model.panelHeight = clampedHeight
         }
-        let clampedHeight = min(max(height, AppzPanelMetrics.overlayMinimumHeight), maxAllowedHeight)
         let size = NSSize(width: width, height: clampedHeight)
-        panel.setContentSize(size)
+        let targetFrame: NSRect
         if panel.isVisible {
-            let frame = PanelFrameClamping.clampedFrameForPanel(current: panel.frame, proposedSize: size, screen: panel.screen)
-            if frame != panel.frame {
-                panel.setFrame(frame, display: true)
+            if lastDraggedOrigin == nil {
+                let anchor = NSPoint(
+                    x: visible.midX,
+                    y: visible.minY + AppzPanelMetrics.overlayBottomInset + size.height / 2
+                )
+                targetFrame = PanelFrameClamping.clampedFrame(size: size, near: anchor)
+            } else {
+                targetFrame = PanelFrameClamping.clampedFrameForPanel(current: panel.frame, proposedSize: size, screen: panel.screen)
             }
         } else if let lastDraggedOrigin {
             // Hiện lại đúng chỗ user kéo lần cuối trong phiên này, vẫn kẹp trong `visibleFrame`.
             let candidate = NSRect(origin: lastDraggedOrigin, size: size)
-            let frame = PanelFrameClamping.clampedFrameForPanel(current: candidate, proposedSize: size, screen: targetScreen())
-            if frame != panel.frame {
-                panel.setFrame(frame, display: true)
+            targetFrame = PanelFrameClamping.clampedFrameForPanel(current: candidate, proposedSize: size, screen: targetScreen())
+        } else {
+            let anchor = NSPoint(
+                x: visible.midX,
+                y: visible.minY + AppzPanelMetrics.overlayBottomInset + size.height / 2
+            )
+            targetFrame = PanelFrameClamping.clampedFrame(size: size, near: anchor)
+        }
+        applyPanelFrame(targetFrame, animated: panel.isVisible)
+    }
+
+    private func applyPanelFrame(_ targetFrame: NSRect, animated: Bool) {
+        guard panel.frame != targetFrame else { return }
+        if animated, !dragMoved {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.22
+                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
+                panel.animator().setFrame(targetFrame, display: true)
             }
         } else {
-            position(in: visible, size: size)
+            panel.setFrame(targetFrame, display: true)
         }
     }
 
@@ -410,90 +495,5 @@ extension OverlayController {
             AppzPanelMetrics.overlayMinimumHeight,
             visible.height - AppzPanelMetrics.overlayBottomInset - AppzPanelMetrics.overlayTopInset
         )
-    }
-
-    /// Căn giữa theo chiều ngang, neo trên `bottomInset` rồi kẹp vào `visibleFrame` bằng clamping chung AppzUI.
-    private func position(in visible: NSRect, size: NSSize) {
-        let anchor = NSPoint(
-            x: visible.midX,
-            y: visible.minY + AppzPanelMetrics.overlayBottomInset + size.height / 2
-        )
-        let frame = PanelFrameClamping.clampedFrame(size: size, near: anchor)
-        if panel.frame != frame {
-            panel.setFrame(frame, display: true)
-        }
-    }
-}
-
-// MARK: - Màn hình đích
-
-/// Overlay phải hiện ở màn hình nơi user đang gõ, không phải màn hình của cửa sổ Settings (key window của app).
-extension OverlayController {
-    /// `visibleFrame` của màn hình đích, đã kẹp theo màn hình con trỏ khi không đọc được cửa sổ app khác.
-    func targetVisibleFrame() -> NSRect {
-        PanelFrameClamping.visibleFrame(for: targetScreen())
-    }
-
-    func targetScreen() -> NSScreen? {
-        Self.focusedWindowScreen() ?? Self.screenUnderMouse()
-    }
-
-    static func screenUnderMouse() -> NSScreen? {
-        let location = NSEvent.mouseLocation
-        return NSScreen.screens.first { NSMouseInRect(location, $0.frame, false) }
-    }
-
-    /// Màn hình của cửa sổ đang focus ở app frontmost.
-    /// `nil` khi app frontmost là chính Dictation (Settings đang mở) hoặc không đọc được danh sách cửa sổ.
-    static func focusedWindowScreen() -> NSScreen? {
-        guard let app = NSWorkspace.shared.frontmostApplication,
-              app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
-              let bounds = largestWindowBounds(pid: app.processIdentifier)
-        else { return nil }
-        return screen(overlappingCoreGraphics: bounds)
-    }
-
-    /// Cửa sổ lớp thường lớn nhất của app. Chỉ đọc hình học: không cần quyền Screen Recording.
-    static func largestWindowBounds(pid: pid_t) -> CGRect? {
-        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-        guard let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
-            return nil
-        }
-        var best: CGRect?
-        for window in windows {
-            guard (window[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
-                  (window[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
-                  let dictionary = window[kCGWindowBounds as String] as? [String: Any],
-                  let bounds = CGRect(dictionaryRepresentation: dictionary as CFDictionary),
-                  bounds.width > 1, bounds.height > 1
-            else { continue }
-            if bounds.width * bounds.height > (best.map { $0.width * $0.height } ?? 0) {
-                best = bounds
-            }
-        }
-        return best
-    }
-
-    /// Chọn màn hình chồng lấn nhiều nhất. `bounds` ở toạ độ CG (gốc trên-trái màn hình chính) nên phải đổi
-    /// `NSScreen.frame` sang cùng hệ toạ độ trước khi so.
-    static func screen(overlappingCoreGraphics bounds: CGRect) -> NSScreen? {
-        guard let top = mainDisplayTop() else { return nil }
-        var best: (screen: NSScreen, area: CGFloat)?
-        for screen in NSScreen.screens {
-            let frame = screen.frame
-            let cgFrame = CGRect(x: frame.minX, y: top - frame.maxY, width: frame.width, height: frame.height)
-            let overlap = cgFrame.intersection(bounds)
-            guard !overlap.isNull else { continue }
-            let area = overlap.width * overlap.height
-            if area > (best?.area ?? 0) {
-                best = (screen, area)
-            }
-        }
-        return best?.screen
-    }
-
-    /// Mép trên của màn hình chính trong toạ độ NS (màn hình có gốc 0,0).
-    static func mainDisplayTop() -> CGFloat? {
-        NSScreen.screens.first { $0.frame.origin == .zero }?.frame.maxY ?? NSScreen.main?.frame.maxY
     }
 }

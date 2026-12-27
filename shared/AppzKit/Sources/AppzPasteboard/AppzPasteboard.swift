@@ -218,7 +218,8 @@ public enum AppzPasteboard {
         after delay: Duration = .seconds(60)
     ) {
         let name = pasteboard.name.rawValue
-        Task.detached {
+        // NSPasteboard chỉ an toàn trên main actor; task detached chạm vào nó là race với AppKit.
+        Task { @MainActor in
             do {
                 try await Task.sleep(for: delay)
             } catch {
@@ -252,7 +253,7 @@ public enum AppzPasteboard {
     /// Phím tắt tổng hợp đôi khi để lại cờ modifier dù không còn ai giữ: gửi flagsChanged rỗng.
     public static func releaseStuckModifiers() {
         let source = CGEventSource(stateID: .combinedSessionState)
-        let modifierKeyCodes: [CGKeyCode] = [54, 55, 56, 58, 59, 60, 61, 62]
+        let modifierKeyCodes: [CGKeyCode] = [54, 55, 56, 58, 59, 60, 61, 62, 63]
         for keyCode in modifierKeyCodes {
             guard let event = CGEvent(source: source) else { continue }
             event.type = .flagsChanged

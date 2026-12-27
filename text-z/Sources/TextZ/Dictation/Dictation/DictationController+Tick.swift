@@ -11,7 +11,11 @@ extension DictationController {
         let cleaned = TranscriptPolisher.clean(
             snapshot,
             vocabulary: DictationAppContext.vocabulary(base: preferences.vocabulary, bundleID: currentTargetBundleID),
-            replacements: preferences.replacements,
+            replacements: ReplacementRules.merged(
+                base: preferences.replacements,
+                appReplacements: preferences.appReplacements,
+                bundleID: currentTargetBundleID
+            ),
             appendTerminalPeriod: DictationAppContext.shouldAppendTerminalPeriod(bundleID: currentTargetBundleID)
         )
         DebugLog.write("tick insert paused=\(wasPaused) len=\(cleaned.count)")
@@ -63,12 +67,20 @@ extension DictationController {
             // Mốc tick chỉ giữ sau outcome thuộc nhóm đã dán (.pasted) hoặc đã nằm trên clipboard
             // để dán tay (.unconfirmed: không khôi phục snapshot, không vô hiệu hoá mốc).
             // Outcome khác giữ nguyên đường khôi phục + vô hiệu hoá như trước.
-            if !supersededByNewerTick {
+            if current, state == .recording, session === tickSession, !supersededByNewerTick {
                 if outcome == .unconfirmed {
                     DebugLog.write("[dictation] tick unconfirmed -> clipboard kept")
                 } else if outcome != .pasted {
                     overlay.invalidateTickBaseline()
                     overlay.restoreTextIfEmpty(snapshot)
+                }
+            }
+            if current {
+                switch outcome {
+                case .blocked:
+                    break
+                default:
+                    preferences.recordRecentTranscript(cleaned)
                 }
             }
             if current, wasPaused, state == .recording, isPaused {

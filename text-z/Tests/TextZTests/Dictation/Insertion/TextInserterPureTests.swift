@@ -210,4 +210,16 @@ struct TextInserterPureTests {
             sliceText: nil
         )) == .stillInitial)
     }
+
+    // MARK: - AXMenuItemCmdModifiers
+
+    @Test("isCmdOnlyMenuModifier accepts only kAXMenuItemModifierNone (0) and rejects Shift/Opt/Ctrl/NoCmd/CGEventFlags")
+    func menuModifierValidation() {
+        #expect(TextInserter.isCmdOnlyMenuModifier(0))
+        #expect(!TextInserter.isCmdOnlyMenuModifier(UInt64(AXMenuItemModifiers.shift.rawValue)))
+        #expect(!TextInserter.isCmdOnlyMenuModifier(UInt64(AXMenuItemModifiers.option.rawValue)))
+        #expect(!TextInserter.isCmdOnlyMenuModifier(UInt64(AXMenuItemModifiers.control.rawValue)))
+        #expect(!TextInserter.isCmdOnlyMenuModifier(UInt64(AXMenuItemModifiers.noCommand.rawValue)))
+        #expect(!TextInserter.isCmdOnlyMenuModifier(CGEventFlags.maskCommand.rawValue))
+    }
 }

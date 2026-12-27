@@ -10,7 +10,7 @@ Per-app detail: `AGENTS.md` in each app directory.
 
 ## 1. Setup
 
-Requirements: macOS 14.4+, Xcode 16 or newer (Swift 6 language mode), Homebrew.
+Requirements: macOS 27.0+, Xcode 27 or newer (Swift 6 language mode), Homebrew.
 
 ```bash
 brew install xcodegen swiftlint swiftformat fd   # version pins: see docs/adr/ADR-0002-toolchain-pinning.md

@@ -10,19 +10,27 @@ import UniformTypeIdentifiers
 struct PasteboardRawContent: @unchecked Sendable {
     let pngData: Data?
     let tiffData: Data?
+    /// Ảnh ở các định dạng ngoài PNG/TIFF (JPEG/HEIC/WebP/GIF) mà một số app đưa lên
+    /// clipboard; chỉ lấy representation đầu tiên có dữ liệu, thứ tự ưu tiên theo mảng dưới.
+    let otherImageData: Data?
     let fileURLString: String?
     let string: String?
-    /// Always nil: kept for source compatibility with `PasteboardImageReader`, which
-    /// resolves images from `pngData`/`tiffData` instead of a main-thread `NSImage`.
-    let genericImage: NSImage? = nil
+
+    private static let otherImageTypes: [NSPasteboard.PasteboardType] = [
+        NSPasteboard.PasteboardType(UTType.jpeg.identifier),
+        NSPasteboard.PasteboardType(UTType.heic.identifier),
+        NSPasteboard.PasteboardType(UTType.webP.identifier),
+        NSPasteboard.PasteboardType(UTType.gif.identifier)
+    ]
 
     init?(pasteboard: NSPasteboard) {
         pngData = pasteboard.data(forType: .png)
         tiffData = pasteboard.data(forType: .tiff)
+        otherImageData = Self.otherImageTypes.lazy.compactMap { pasteboard.data(forType: $0) }.first
         fileURLString = pasteboard.string(forType: .fileURL)
         string = pasteboard.string(forType: .string)
 
-        guard pngData != nil || tiffData != nil || fileURLString != nil || string != nil else {
+        guard pngData != nil || tiffData != nil || otherImageData != nil || fileURLString != nil || string != nil else {
             return nil
         }
     }

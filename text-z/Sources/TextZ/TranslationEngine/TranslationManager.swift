@@ -26,6 +26,11 @@ public class TranslationManager: ObservableObject {
     /// updated with these, never with unsaved values.
     private var savedYoudaoAppId = ""
     private var savedYoudaoAppKey = ""
+    /// LRU cache kết quả dịch theo engine + cặp ngôn ngữ + nội dung; giới hạn để RAM không phình.
+    private static let translationCacheLimit = 200
+    private var translationCache: [String: TranslationResult] = [:]
+    private var translationCacheOrder: [String] = []
+    private var isRevertingCredentials = false
 
     @Published var activeEngineName: String {
         didSet {
@@ -52,8 +57,12 @@ public class TranslationManager: ObservableObject {
 
     @Published var youdaoAppId: String {
         didSet {
+            guard !isRevertingCredentials else { return }
             guard settingsStore.saveYoudaoAppId(youdaoAppId) else {
                 Self.logger.warning("Failed to save Youdao App ID to keychain; keeping previous engine credentials.")
+                isRevertingCredentials = true
+                youdaoAppId = savedYoudaoAppId
+                isRevertingCredentials = false
                 return
             }
             savedYoudaoAppId = youdaoAppId
@@ -63,8 +72,12 @@ public class TranslationManager: ObservableObject {
 
     @Published var youdaoAppKey: String {
         didSet {
+            guard !isRevertingCredentials else { return }
             guard settingsStore.saveYoudaoAppKey(youdaoAppKey) else {
                 Self.logger.warning("Failed to save Youdao App Key to keychain; keeping previous engine credentials.")
+                isRevertingCredentials = true
+                youdaoAppKey = savedYoudaoAppKey
+                isRevertingCredentials = false
                 return
             }
             savedYoudaoAppKey = youdaoAppKey
@@ -199,10 +212,16 @@ public class TranslationManager: ObservableObject {
         }
 
         let pair = try resolveTranslationLanguages(for: text)
+        let cacheKey = "\(activeEngineName)|\(pair.from.rawValue)|\(pair.to.rawValue)|\(text)"
+        if let cached = cachedTranslation(for: cacheKey) {
+            return cached
+        }
 
         if offlineTranslationEnabled, primaryEngine.identifier != .offline {
             do {
-                return try await offlineEngine.translate(text: text, from: pair.from, to: pair.to)
+                let offlineResult = try await offlineEngine.translate(text: text, from: pair.from, to: pair.to)
+                storeTranslation(offlineResult, for: cacheKey)
+                return offlineResult
             } catch OfflineTranslationError.notAvailable, OfflineTranslationError.pairNotSupported {
                 // Not in the phrasebook -> continue with the configured engines.
             }
@@ -227,11 +246,13 @@ public class TranslationManager: ObservableObject {
             }
             do {
                 let result = try await attempt(engine, text: text, from: pair.from, to: pair.to, deadline: deadline)
-                return result.withFallbackContext(
+                let annotated = result.withFallbackContext(
                     failedEngine: firstFailure?.engine,
                     reason: firstFailure?.message,
                     usedEngine: index > 0 ? engine.name : nil
                 )
+                storeTranslation(annotated, for: cacheKey)
+                return annotated
             } catch let error as TranslationEngineError {
                 if error.kind == .cancelled {
                     // Enriched like every other kind; still non-retryable.
@@ -245,7 +266,7 @@ public class TranslationManager: ObservableObject {
                 // as-is only at chain end.
                 let hasNextCandidate = index < candidates.count - 1
                 guard hasNextCandidate, fallbackPolicy.allowsFallback(after: error) else {
-                    throw error.enrichedForDisplay()
+                    throw (firstFailure ?? error).enrichedForDisplay()
                 }
             }
         }
@@ -271,6 +292,22 @@ public class TranslationManager: ObservableObject {
             return engine
         }
         return engineRegistry.engine(named: name)
+    }
+
+    private func cachedTranslation(for key: String) -> TranslationResult? {
+        guard let result = translationCache[key] else { return nil }
+        translationCacheOrder.removeAll { $0 == key }
+        translationCacheOrder.append(key)
+        return result
+    }
+
+    private func storeTranslation(_ result: TranslationResult, for key: String) {
+        translationCache[key] = result
+        translationCacheOrder.removeAll { $0 == key }
+        translationCacheOrder.append(key)
+        while translationCacheOrder.count > Self.translationCacheLimit {
+            translationCache[translationCacheOrder.removeFirst()] = nil
+        }
     }
 }
 
@@ -355,25 +392,25 @@ extension TranslationManager {
         }
     }
 
-    /// Splits `text` into chunks of at most `maxLength` characters at sentence boundaries
-    /// (falling back to word boundaries, then a hard cut only when a single word exceeds
-    /// the limit). The chunks partition `text` exactly.
+    /// Splits `text` into chunks of at most `maxLength` UTF-8 bytes at sentence boundaries
+    /// (falling back to word boundaries, then a character-safe hard cut). MyMemory enforces
+    /// a 500-byte query limit, so multi-byte Vietnamese text must be measured in UTF-8 bytes.
     static func chunked(text: String, maxLength: Int) -> [String] {
-        guard text.count > maxLength else { return [text] }
+        guard text.utf8.count > maxLength else { return [text] }
         var chunks: [String] = []
         var current = ""
         func flush() {
             if !current.isEmpty { chunks.append(current); current = "" }
         }
         for unit in sentenceUnits(of: text) {
-            if unit.count > maxLength {
+            if unit.utf8.count > maxLength {
                 flush()
                 for piece in splitLongUnit(unit, maxLength: maxLength) {
                     chunks.append(piece)
                 }
                 continue
             }
-            if current.count + unit.count > maxLength {
+            if current.utf8.count + unit.utf8.count > maxLength {
                 flush()
             }
             current += unit

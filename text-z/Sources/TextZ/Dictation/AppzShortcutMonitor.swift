@@ -186,6 +186,10 @@ public final class AppzShortcutMonitor {
     private func handleEscape() {
         guard !escapeDown else { return }
         escapeDown = true
+        // Đánh dấu chorded nếu tổ hợp phím tắt vẫn đang giữ để nhả Z không tự bật lại phiên mới.
+        if isDown {
+            chorded = true
+        }
         guard isBusy?() ?? false else { return }
         log("escape cancel")
         onCancel?()

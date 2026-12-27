@@ -41,6 +41,28 @@ final class ScreenRecordingServiceFlowTests: XCTestCase {
         XCTAssertEqual(first, .cancelled)
     }
 
+    // MARK: - permission preflight
+
+    @MainActor
+    func testPermissionDeniedReturnsDeniedAndDoesNotRunProcess() async {
+        let directory = temporaryDirectory()
+        let settings = makeSettings(directory: directory)
+        var callCount = 0
+        let service = ScreenRecordingService(
+            processRunner: { _ in
+                callCount += 1
+                return 0
+            },
+            permissionChecker: { false },
+            dateProvider: { Date(timeIntervalSince1970: 1_700_000_000) }
+        )
+
+        let result = await service.startRecording(settings: settings)
+
+        XCTAssertEqual(result, .permissionDenied)
+        XCTAssertEqual(callCount, 0)
+    }
+
     // MARK: - recordingInProgress resets after each outcome
 
     @MainActor
@@ -232,6 +254,53 @@ final class ScreenRecordingServiceFlowTests: XCTestCase {
         let outputURL = URL(fileURLWithPath: "/tmp/my-recording.mov")
         let args = ScreenRecordingService.screencaptureArguments(outputURL: outputURL)
         XCTAssertEqual(args.last, outputURL.path)
+    }
+
+    // MARK: - videoRecorder (ScreenCaptureKit)
+
+    @MainActor
+    func testVideoRecorderCancelledSkipsCommandLine() async {
+        let directory = temporaryDirectory()
+        let settings = makeSettings(directory: directory)
+        var runnerCalls = 0
+        let service = ScreenRecordingService(
+            processRunner: { _ in
+                runnerCalls += 1
+                return 0
+            },
+            videoRecorder: { _ in .cancelled },
+            dateProvider: { Date(timeIntervalSince1970: 1_700_000_008) }
+        )
+
+        let result = await service.startRecording(settings: settings)
+        XCTAssertEqual(result, .cancelled)
+        XCTAssertEqual(runnerCalls, 0)
+    }
+
+    @MainActor
+    func testVideoRecorderFailureFallsBackToCommandLine() async {
+        let directory = temporaryDirectory()
+        let settings = makeSettings(directory: directory)
+        var runnerCalls = 0
+        let service = ScreenRecordingService(
+            processRunner: { args in
+                runnerCalls += 1
+                if let p = args.last {
+                    try? Data([1]).write(to: URL(fileURLWithPath: p))
+                }
+                return 0
+            },
+            videoRecorder: { _ in .failed },
+            dateProvider: { Date(timeIntervalSince1970: 1_700_000_009) }
+        )
+
+        let result = await service.startRecording(settings: settings)
+        guard case let .saved(savedURL) = result else {
+            XCTFail("Expected saved via CLI fallback, got \(result)")
+            return
+        }
+        XCTAssertEqual(runnerCalls, 1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: savedURL.path))
     }
 
     // MARK: - Helpers

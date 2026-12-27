@@ -11,6 +11,8 @@ struct TranslationManagerSettings {
     var youdaoAppKey: String
     var enableClipboardHistory: Bool
     var enableTextFieldPill: Bool = true
+    /// Bundle IDs where the text-field pill never shows (one per line in Settings).
+    var textFieldPillBlockedBundleIDs: [String] = []
     var clipboardHistoryLimit: Double
     var clipzShortcutText: String
     var clipzCaptureShortcutText: String

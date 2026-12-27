@@ -54,5 +54,10 @@ struct DictationAppContextTests {
         let longTerms = (0 ..< 30).map { String(repeating: "a", count: 80) + "\($0)" }
         let capped = GroqEngine.buildPrompt(from: longTerms)
         #expect((capped?.count ?? 0) <= 900)
+
+        let merged = DictationAppContext.vocabulary(base: DictationPreferences.defaultVocabulary, bundleID: "com.google.antigravity")
+        let mergedPrompt = GroqEngine.buildPrompt(from: merged)
+        #expect(mergedPrompt?.contains("XcodeGen") == true)
+        #expect(mergedPrompt?.contains("AXValue") == true)
     }
 }

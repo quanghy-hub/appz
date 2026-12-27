@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "TextZ needs microphone access to transcribe your voice.";
+"NSSpeechRecognitionUsageDescription" = "TextZ uses speech recognition to turn your voice into text.";

@@ -30,8 +30,11 @@ struct LanguageControlsView: View {
                 Text(manager.autoDetectLanguage ? L10n.string("language.auto") : currentSourceLanguage.localizedName)
                     .font(.system(size: 10, weight: .bold))
                     .lineLimit(1)
+                    .frame(height: 24)
+                    .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton)
+            .accessibilityLabel(L10n.string("language.source"))
 
             Button {
                 manager.swapLanguages()
@@ -39,6 +42,8 @@ struct LanguageControlsView: View {
             } label: {
                 Image(systemName: "arrow.left.arrow.right")
                     .font(.system(size: 9, weight: .bold))
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(L10n.string("language.swapDirection"))
@@ -63,8 +68,11 @@ struct LanguageControlsView: View {
                 Text(currentTargetLanguage.localizedName)
                     .font(.system(size: 10, weight: .bold))
                     .lineLimit(1)
+                    .frame(height: 24)
+                    .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton)
+            .accessibilityLabel(L10n.string("language.target"))
         }
         .foregroundColor(.secondary)
         .frame(minWidth: 118)

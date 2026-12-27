@@ -34,8 +34,8 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>TextZ cần micro để nghe giọng nói của bạn.</string>
+	<string>TextZ needs microphone access to transcribe your voice.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>TextZ dùng nhận dạng giọng nói để chuyển lời nói thành văn bản.</string>
+	<string>TextZ uses speech recognition to turn your voice into text.</string>
 </dict>
 </plist>

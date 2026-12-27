@@ -2,8 +2,10 @@ import AVFoundation
 import Foundation
 import Speech
 
-/// Offline bằng Apple `SFSpeechRecognizer` ngôn ngữ đầu tiên của hệ thống (fallback `vi_VN`), bắt buộc on-device.
-/// Không trộn được tiếng Anh giữa câu — chỉ là lưới an toàn khi mất mạng.
+/// Offline bằng Apple `SpeechAnalyzer` + `SpeechTranscriber` (thay thế
+/// `SFSpeechRecognizer` cũ), mặc định locale tiếng Việt nếu máy ưu tiên vi.
+/// Chỉ là lưới an toàn on-device khi mất mạng; không dùng từ vựng tuỳ chỉnh
+/// (`SpeechTranscriber` không còn `contextualStrings` như bản cũ).
 @MainActor
 final class AppleSpeechEngine: TranscriptionEngine {
     let kind: EngineKind = .apple
@@ -15,9 +17,11 @@ final class AppleSpeechEngine: TranscriptionEngine {
         case real
     }
 
-    private var recognizer: SFSpeechRecognizer?
-    private var request: SFSpeechAudioBufferRecognitionRequest?
-    private var task: SFSpeechRecognitionTask?
+    private let locale: Locale
+    private var transcriber: SpeechTranscriber?
+    private var analyzer: SpeechAnalyzer?
+    private var inputContinuation: AsyncStream<AnalyzerInput>.Continuation?
+    private var resultsTask: Task<Void, Never>?
     private var latest = ""
     private var finished = false
     private var failure: RecognitionFailure?
@@ -38,8 +42,16 @@ final class AppleSpeechEngine: TranscriptionEngine {
         return preferredLanguages.first.map(Locale.init(identifier:)) ?? Locale(identifier: "vi_VN")
     }
 
+    /// Máy có nhận dạng on-device bằng SpeechAnalyzer không (hiển thị trạng thái
+    /// trong Settings). Khác bản cũ, tính khả dụng là toàn cục chứ không theo locale.
+    static func supportsOnDevice(locale: Locale) -> Bool {
+        // `locale` giữ để không đổi call site; SpeechTranscriber.isAvailable là toàn cục.
+        _ = locale
+        return SpeechTranscriber.isAvailable
+    }
+
     init(locale: Locale = AppleSpeechEngine.defaultLocale) {
-        recognizer = SFSpeechRecognizer(locale: locale)
+        self.locale = locale
     }
 
     func begin(vocabulary: [String]) async throws {
@@ -65,14 +77,18 @@ final class AppleSpeechEngine: TranscriptionEngine {
             throw DictationError.speechPermissionDenied
         }
 
-        // Chỉ đòi on-device: bản server phải có mạng và không đảm bảo riêng tư.
-        guard let recognizer, recognizer.supportsOnDeviceRecognition else {
-            DebugLog.write("apple begin no on-device recognizer")
+        guard SpeechTranscriber.isAvailable else {
+            DebugLog.write("apple begin SpeechTranscriber unavailable")
             throw DictationError.engineUnavailable(.apple)
         }
-        // `isAvailable` phản ánh mạng/server nên chỉ log để chẩn đoán, không dùng để chặn.
-        let locales = SFSpeechRecognizer.supportedLocales().map(\.identifier).sorted().joined(separator: ",")
-        DebugLog.write("apple begin isAvailable=\(recognizer.isAvailable) supportedLocales=\(locales)")
+        let supportedLocale = await SpeechTranscriber.supportedLocale(equivalentTo: locale)
+        guard supportedLocale != nil else {
+            DebugLog.write("apple begin unsupported locale \(locale.identifier)")
+            throw DictationError.engineUnavailable(.apple)
+        }
+        if !vocabulary.isEmpty {
+            DebugLog.write("apple begin ignoring \(vocabulary.count) vocab terms (SpeechAnalyzer has no contextual strings)")
+        }
 
         latest = ""
         finished = false
@@ -86,28 +102,52 @@ final class AppleSpeechEngine: TranscriptionEngine {
         ) else { throw DictationError.engineUnavailable(.apple) }
         format = audioFormat
 
-        let request = SFSpeechAudioBufferRecognitionRequest()
-        request.requiresOnDeviceRecognition = true
-        request.shouldReportPartialResults = true
-        request.contextualStrings = vocabulary
-        self.request = request
+        let transcriber = SpeechTranscriber(
+            locale: locale,
+            transcriptionOptions: [],
+            reportingOptions: [.volatileResults],
+            attributeOptions: []
+        )
+        self.transcriber = transcriber
+        let analyzer = SpeechAnalyzer(modules: [transcriber])
+        self.analyzer = analyzer
+
+        let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream(of: AnalyzerInput.self)
+        inputContinuation = continuation
 
         let token = generation
-        task = recognizer.recognitionTask(with: request) { [weak self] result, error in
-            let text = result?.bestTranscription.formattedString
-            let isFinal = result?.isFinal ?? false
-            let failure = error.map(Self.classify)
-            if let error {
-                DebugLog.write("apple recognition error: \(error.localizedDescription)")
+        resultsTask = Task.detached { [weak self] in
+            do {
+                for try await result in transcriber.results {
+                    let text = String(result.text.characters)
+                    let isFinal = result.isFinal
+                    await MainActor.run { [weak self] in
+                        self?.handle(text: text, isFinal: isFinal, failure: nil, generation: token)
+                    }
+                }
+                await MainActor.run { [weak self] in
+                    self?.handleStreamEnded(generation: token)
+                }
+            } catch {
+                let failure = Self.classify(error)
+                DebugLog.write("apple analyzer results error: \(error.localizedDescription)")
+                await MainActor.run { [weak self] in
+                    self?.handle(text: nil, isFinal: false, failure: failure, generation: token)
+                }
             }
-            Task { @MainActor [weak self] in
-                self?.handle(text: text, isFinal: isFinal, failure: failure, generation: token)
-            }
+        }
+
+        do {
+            try await analyzer.start(inputSequence: stream)
+        } catch {
+            DebugLog.write("apple analyzer start failed: \(error.localizedDescription)")
+            stopSession()
+            throw DictationError.engineUnavailable(.apple)
         }
     }
 
     func append(_ samples: [Float]) async {
-        guard let request, let format, !samples.isEmpty,
+        guard let inputContinuation, let format, !samples.isEmpty,
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))
         else { return }
         buffer.frameLength = AVAudioFrameCount(samples.count)
@@ -118,11 +158,19 @@ final class AppleSpeechEngine: TranscriptionEngine {
             return true
         }
         guard copied else { return }
-        request.append(buffer)
+        inputContinuation.yield(AnalyzerInput(buffer: buffer))
     }
 
     func end() async throws -> String {
-        request?.endAudio()
+        inputContinuation?.finish()
+        inputContinuation = nil
+        if let analyzer {
+            do {
+                try await analyzer.finalizeAndFinishThroughEndOfInput()
+            } catch {
+                DebugLog.write("apple analyzer finalize failed: \(error.localizedDescription)")
+            }
+        }
         if !finished {
             await waitForFinal()
         }
@@ -161,68 +209,30 @@ final class AppleSpeechEngine: TranscriptionEngine {
     }
 
     func cancel() async {
+        let analyzer = analyzer
         stopSession()
+        await analyzer?.cancelAndFinishNow()
         latest = ""
         finished = false
         failure = nil
     }
 
-    /// Dừng task/request hiện tại và vô hiệu hoá callback của phiên cũ.
+    /// Dừng phiên hiện tại và vô hiệu hoá callback của phiên cũ.
     private func stopSession() {
         generation += 1
-        task?.cancel()
-        task = nil
-        request = nil
+        inputContinuation?.finish()
+        inputContinuation = nil
+        resultsTask?.cancel()
+        resultsTask = nil
+        analyzer = nil
+        transcriber = nil
         // Không để waiter treo khi phiên đã dừng.
         resumeFinalWaiters()
     }
 
-    /// Chờ kết quả cuối bằng continuation; trần 3s như polling trước đây để không bao giờ treo.
-    private func waitForFinal() async {
-        if finished {
-            return
-        }
-
-        let timeoutTask = Task { [weak self] in
-            do {
-                try await Task.sleep(for: .seconds(3))
-            } catch {
-                // Bị huỷ: đã có tín hiệu khác đánh thức waiter.
-                return
-            }
-            guard let self, !finished else { return }
-            resumeFinalWaiters()
-        }
-        defer { timeoutTask.cancel() }
-
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                // Kết quả cuối có thể tới giữa lúc kiểm tra và lúc đăng ký waiter.
-                if finished {
-                    continuation.resume()
-                } else {
-                    finalWaiters.append(continuation)
-                }
-            }
-        } onCancel: {
-            // Handler không ở MainActor: hop sang MainActor để resume waiter.
-            Task { @MainActor [weak self] in self?.resumeFinalWaiters() }
-        }
-    }
-
-    /// Đánh thức mọi waiter đang chờ kết quả cuối (final, lỗi, timeout hoặc dừng phiên).
-    private func resumeFinalWaiters() {
-        guard !finalWaiters.isEmpty else { return }
-        let waiters = finalWaiters
-        finalWaiters.removeAll()
-        for waiter in waiters {
-            waiter.resume()
-        }
-    }
-
     private func handle(text: String?, isFinal: Bool, failure: RecognitionFailure?, generation: Int) {
-        // Callback của phiên đã bị huỷ/thay không được ghi vào state hiện tại.
-        guard generation == self.generation else {
+        // Callback của phiên đã bị huỷ/thay hoặc đã chốt cuối không được ghi đè state hiện tại.
+        guard generation == self.generation, !finished else {
             DebugLog.write("apple dropped stale callback")
             return
         }
@@ -257,5 +267,63 @@ final class AppleSpeechEngine: TranscriptionEngine {
             return .cancelledOrNoSpeech
         }
         return .real
+    }
+}
+
+// MARK: - Chờ kết quả cuối (extension để thân class dưới giới hạn lint)
+
+private extension AppleSpeechEngine {
+    /// Chờ kết quả cuối bằng continuation; trần 3s như polling trước đây để không bao giờ treo.
+    func waitForFinal() async {
+        if finished {
+            return
+        }
+        let token = generation
+        let timeoutTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(3))
+            } catch {
+                // Bị huỷ: đã có tín hiệu khác đánh thức waiter.
+                return
+            }
+            guard let self, token == generation, !finished else { return }
+            resumeFinalWaiters()
+        }
+        defer { timeoutTask.cancel() }
+
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                // Kết quả cuối có thể tới giữa lúc kiểm tra và lúc đăng ký waiter.
+                if finished {
+                    continuation.resume()
+                } else {
+                    finalWaiters.append(continuation)
+                }
+            }
+        } onCancel: {
+            // Handler không ở MainActor: hop sang MainActor để resume waiter.
+            Task { @MainActor [weak self] in self?.resumeFinalWaiters() }
+        }
+    }
+
+    /// Đánh thức mọi waiter đang chờ kết quả cuối (final, lỗi, timeout hoặc dừng phiên).
+    func resumeFinalWaiters() {
+        guard !finalWaiters.isEmpty else { return }
+        let waiters = finalWaiters
+        finalWaiters.removeAll()
+        for waiter in waiters {
+            waiter.resume()
+        }
+    }
+
+    /// Chuỗi kết quả kết thúc (finalize xong) mà chưa có isFinal: coi như đã chốt,
+    /// để `end()` không phải chờ tới hết trần 3s.
+    func handleStreamEnded(generation: Int) {
+        guard generation == self.generation, !finished else {
+            DebugLog.write("apple dropped stale stream-end")
+            return
+        }
+        finished = true
+        resumeFinalWaiters()
     }
 }

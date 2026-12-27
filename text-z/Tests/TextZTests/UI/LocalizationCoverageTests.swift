@@ -179,7 +179,8 @@ final class LocalizationCoverageTests: XCTestCase {
         let intentionallyIdentical: Set = [
             "menu.clipz", "settings.tab.textz", "settings.tab.clipz", "settings.tab.api",
             "settings.unit.points", "settings.api.appId",
-            "settings.api.appKey", "dictation.apiKey.keyFieldAccessibilityFormat"
+            "settings.api.appKey", "dictation.apiKey.keyFieldAccessibilityFormat",
+            "dictation.model.placeholder", "clipz.filter.url"
         ]
         let untranslated = english.filter { key, value in
             !intentionallyIdentical.contains(key) && vietnamese[key] == value

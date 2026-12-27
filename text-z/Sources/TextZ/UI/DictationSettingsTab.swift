@@ -43,10 +43,7 @@ private struct DictationSettingsTabContent: View {
             }
 
             if preferences.enabled {
-                let child = DictationSettingsView(preferences: preferences, permissions: permissions)
-                child
-                    .onAppear { child.loadInitialData() }
-                    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in child.loadKeys() }
+                DictationSettingsView(preferences: preferences, permissions: permissions)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

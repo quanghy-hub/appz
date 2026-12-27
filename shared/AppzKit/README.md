@@ -1,6 +1,6 @@
 # AppzKit
 
-Shared Swift package (macOS 14.4+, Swift 6 language mode, tools 6.4) for the Appz apps:
+Shared Swift package (macOS 27.0+, Swift 6 language mode, tools 6.4) for the Appz apps:
 **Monitor-Z**, **TapMouse**, **Translat-Z**, **Seek** and **Dictation-Z**.
 
 ## Module map

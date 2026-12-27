@@ -43,6 +43,7 @@ struct AppzPermissionView: View {
                     .font(.system(size: 12))
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 16)
             }
 
@@ -120,7 +121,7 @@ struct AppzPermissionView: View {
                 Text(item.description)
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer()

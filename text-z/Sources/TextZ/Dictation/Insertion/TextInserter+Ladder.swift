@@ -90,6 +90,10 @@ extension TextInserter {
         let deliveries: [PasteDelivery] = [.menu, .pidPost, .hid]
 
         deliveryLoop: for (index, delivery) in deliveries.enumerated() {
+            guard !Task.isCancelled else {
+                abortedReason = "cancelled"
+                break deliveryLoop
+            }
             if index > 0 {
                 switch rewriteTranscriptIfUnchanged(config: config, currentMarker: currentMarker) {
                 case let .written(newMarker):
@@ -111,6 +115,10 @@ extension TextInserter {
                 break deliveryLoop
             }
             baseline = await refreshBaselineIfChanged(baseline, config: config)
+            guard !Task.isCancelled else {
+                abortedReason = "cancelled"
+                break deliveryLoop
+            }
 
             let deliveryResult = await executeDelivery(delivery, config: config, baseline: &baseline)
             if let abort = deliveryResult.abortReason {
@@ -120,49 +128,37 @@ extension TextInserter {
             guard deliveryResult.delivered else { continue }
             deliveredCount += 1
 
-            let pollResult = await pollVerify(delivery: delivery, config: config, baseline: baseline)
-            verifyStatus = pollResult.classified
-            if pollResult.matched {
-                scheduleClipboardRestore(on: config.pasteboard, changeCount: currentMarker, saving: config.savedItems)
-                DebugLog.write("[insert] verify=\(pollResult.classified) attempts=\(deliveredCount) target=\(config.targetLabel)")
-                return .pasted
-            }
-            if pollResult.classified == "mismatch" {
-                break deliveryLoop
-            }
-            if index < deliveries.count - 1 {
-                let quiesce = await quiesceBeforeNextDelivery(
-                    delivery: delivery,
-                    config: config,
-                    baseline: baseline
+            let settleOutcome = await verifyAndSettle(
+                delivery: delivery,
+                config: config,
+                input: VerifySettleInput(
+                    isLastDelivery: index == deliveries.count - 1,
+                    baseline: baseline,
+                    currentMarker: currentMarker,
+                    deliveredCount: deliveredCount
                 )
-                switch quiesce {
-                case let .pasted(token):
-                    scheduleClipboardRestore(on: config.pasteboard, changeCount: currentMarker, saving: config.savedItems)
-                    DebugLog.write("[insert] verify=\(token) attempts=\(deliveredCount) target=\(config.targetLabel) quiesced=true")
-                    return .pasted
-                case let .abort(reason):
-                    abortedReason = reason
-                    break deliveryLoop
-                case .settledUnchanged:
-                    break
-                }
+            )
+            verifyStatus = settleOutcome.classified
+            switch settleOutcome.outcome {
+            case .pasted:
+                return .pasted
+            case let .stop(reason):
+                abortedReason = reason
+                break deliveryLoop
+            case .next:
+                break
             }
         }
-        if deliveredCount == 0 {
-            verifyStatus = "neverDelivered"
-        }
-        DebugLog.write("[insert] verify=\(verifyStatus) attempts=\(deliveredCount) target=\(config.targetLabel)")
-        if clipboardChangedExternally {
-            DebugLog.write("insert: clipboard changed externally, left untouched")
-            return .unconfirmed
-        }
-        _ = keepOnClipboard(
-            abortedReason.map { "aborted during ladder: \($0)" } ?? "unconfirmed paste",
-            on: config.pasteboard,
-            changeCount: currentMarker
+        return finalizeUnconfirmedLadder(
+            config: config,
+            summary: LadderSummary(
+                deliveredCount: deliveredCount,
+                verifyStatus: verifyStatus,
+                abortedReason: abortedReason,
+                clipboardChangedExternally: clipboardChangedExternally,
+                currentMarker: currentMarker
+            )
         )
-        return .unconfirmed
     }
 
     @MainActor
@@ -328,7 +324,7 @@ extension TextInserter {
     }
 
     @MainActor
-    private static func pollVerify(
+    static func pollVerify(
         delivery: PasteDelivery,
         config: LadderConfig,
         baseline: DeliveryBaseline
@@ -353,7 +349,10 @@ extension TextInserter {
             if status != nil { break }
         }
         let classified = status ?? lastKind.map { statusToken(for: $0, delivery: delivery) } ?? "unreadable"
-        if status == nil, classified == "mismatch", let snap = lastMismatchSnapshot {
+        if status == nil, classified == "stillInitial" {
+            let diag = await diagnoseFocusedElementAsync(targetPID: config.targetPID)
+            DebugLog.write("[insert] stillInitialDiag delivery=\(delivery) \(diag)")
+        } else if status == nil, classified == "mismatch", let snap = lastMismatchSnapshot {
             DebugLog.write(
                 "[insert] mismatchDiag stale=\(baseline.valueIsStale)/\(snap.valueIsStale) "
                     + "baseLen=\(baseline.value.length) actualLen=\(snap.value.length) "
@@ -368,14 +367,14 @@ extension TextInserter {
         return (status != nil, classified)
     }
 
-    private enum QuiesceOutcome {
+    enum QuiesceOutcome {
         case pasted(String)
         case abort(String)
         case settledUnchanged
     }
 
     @MainActor
-    private static func quiesceBeforeNextDelivery(
+    static func quiesceBeforeNextDelivery(
         delivery: PasteDelivery,
         config: LadderConfig,
         baseline: DeliveryBaseline
@@ -455,6 +454,10 @@ extension TextInserter {
         if let reason = pasteBlockReason(targetPID: targetPID) {
             _ = keepOnClipboard("aborted before repost: \(reason)", on: pasteboard, changeCount: marker)
             DebugLog.write("[insert] verify=stillMissing target=\(targetLabel) abort=\(reason)")
+            return .unconfirmed
+        }
+        guard !Task.isCancelled else {
+            _ = keepOnClipboard("cancelled before repost", on: pasteboard, changeCount: marker)
             return .unconfirmed
         }
         if !AppzPasteboard.postCommandV() {

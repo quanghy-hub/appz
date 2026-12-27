@@ -3,22 +3,19 @@ import AppzUI
 
 /// Small floating pill shown at the caret of a focused text field: three icon
 /// buttons (paste newest clipboard item, clipboard history, dictate). Follows `ClipboardPreviewPanel`'s
-/// `AppzPopupPanel` pattern — borderless, non-activating, floating — and hides
-/// itself when it resigns key.
+/// `AppzPopupPanel` pattern — borderless, non-activating, floating, and never takes key focus.
 @MainActor
 final class TextFieldPillPanel: AppzPopupPanel {
     static let buttonSize: CGFloat = 28
     static let pillSize = CGSize(width: 108, height: 36)
 
     private var stackView: PillStackView!
+    private weak var dictateButton: PillButton?
 
     /// Injected by the controller; invoked after the pill hides itself.
     var onClipboardHistory: (() -> Void)?
     var onPasteNewest: (() -> Void)?
     var onDictate: (() -> Void)?
-    /// Notified when the panel resigns key (and therefore hides), so the
-    /// controller can tear down its Escape monitors.
-    var onResignKey: (() -> Void)?
     /// Invoked when a mouse drag ends at a new position, so the controller can pin the pill there.
     var onDragEnded: ((CGPoint) -> Void)?
 
@@ -75,6 +72,7 @@ final class TextFieldPillPanel: AppzPopupPanel {
         stackView.addArrangedSubview(clipboardButton)
         stackView.addArrangedSubview(dictateButton)
         self.stackView = stackView
+        self.dictateButton = dictateButton
 
         NSLayoutConstraint.activate([
             stackView.leadingAnchor.constraint(equalTo: effectView.leadingAnchor),
@@ -90,6 +88,12 @@ final class TextFieldPillPanel: AppzPopupPanel {
         ])
     }
 
+    /// Tints the dictate button red while dictation is recording/processing.
+    func setDictationActive(_ active: Bool) {
+        dictateButton?.contentTintColor = active ? .systemRed : nil
+        dictateButton?.toolTip = active ? "Stop dictation" : "Dictate"
+    }
+
     /// Positions the pill (already clamped by `CaretPlacement`) and shows it.
     func show(at origin: CGPoint) {
         stackView?.isHidden = false
@@ -97,13 +101,12 @@ final class TextFieldPillPanel: AppzPopupPanel {
         orderFrontRegardless()
     }
 
-    func hide() {
-        orderOut(nil)
-    }
+    /// Pill chỉ gồm 3 nút icon (không có ô nhập): không bao giờ được cướp key focus
+    /// khỏi app đích (từng làm AX trỏ về `TextFieldPillPanel` / `PillButton` khi dán dictation).
+    override var canBecomeKey: Bool { false }
 
-    override func resignKey() {
-        super.resignKey()
-        onResignKey?()
+    func hide() {
+        makeFirstResponder(nil)
         orderOut(nil)
     }
 

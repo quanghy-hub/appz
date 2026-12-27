@@ -98,7 +98,9 @@ final class SystemEventTapHandle: AppzEventTapHandle {
     }
 
     func invalidate() {
-        guard let runLoopSource else { return }
-        CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+        if let runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+        }
+        CFMachPortInvalidate(port)
     }
 }

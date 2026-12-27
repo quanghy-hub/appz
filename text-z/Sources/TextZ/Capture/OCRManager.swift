@@ -8,6 +8,7 @@ public enum OCRManager {
     private final class ContinuationBox<Success: Sendable>: @unchecked Sendable {
         private let lock = NSLock()
         private var continuation: CheckedContinuation<Success, Error>?
+        private var request: VNRequest?
         private var didCancel = false
 
         func attach(_ continuation: CheckedContinuation<Success, Error>) {
@@ -20,17 +21,31 @@ public enum OCRManager {
             }
         }
 
+        func attachRequest(_ request: VNRequest) {
+            lock.lock()
+            let cancelImmediately = didCancel
+            self.request = request
+            lock.unlock()
+            if cancelImmediately {
+                request.cancel()
+            }
+        }
+
         func cancel() {
             lock.lock()
             didCancel = true
+            let request = request
+            self.request = nil
             let continuation = continuation
             self.continuation = nil
             lock.unlock()
+            request?.cancel()
             continuation?.resume(throwing: CancellationError())
         }
 
         func resume(with result: Result<Success, Error>) {
             lock.lock()
+            request = nil
             let continuation = continuation
             self.continuation = nil
             lock.unlock()
@@ -73,24 +88,11 @@ public enum OCRManager {
                     }
 
                     let observations = request.results as? [VNRecognizedTextObservation] ?? []
-                    // Vision bounding boxes have origin at bottom-left: y=0 at bottom, y=1 at top.
-                    // Sort top-to-bottom (descending boundingBox.origin.y), then left-to-right (ascending boundingBox.origin.x).
-                    let sortedObservations = observations.sorted { lhs, rhs in
-                        // If observations are roughly on the same line, compare x
-                        let lhsY = lhs.boundingBox.origin.y
-                        let rhsY = rhs.boundingBox.origin.y
-                        let yThreshold: CGFloat = 0.02
-                        if abs(lhsY - rhsY) > yThreshold {
-                            return lhsY > rhsY
-                        }
-                        return lhs.boundingBox.origin.x < rhs.boundingBox.origin.x
+                    let items = observations.compactMap { observation -> (text: String, origin: CGPoint)? in
+                        guard let text = observation.topCandidates(1).first?.string else { return nil }
+                        return (text: text, origin: observation.boundingBox.origin)
                     }
-
-                    let text = sortedObservations
-                        .compactMap { $0.topCandidates(1).first?.string }
-                        .joined(separator: "\n")
-
-                    box.resume(with: .success(text))
+                    box.resume(with: .success(Self.formatLines(items)))
                 }
 
                 request.recognitionLevel = recognitionLevel
@@ -99,6 +101,7 @@ public enum OCRManager {
                 if let languages {
                     request.recognitionLanguages = languages
                 }
+                box.attachRequest(request)
 
                 DispatchQueue.global(qos: .userInitiated).async {
                     do {
@@ -115,7 +118,7 @@ public enum OCRManager {
     }
 
     public static func recognizeQRCode(in image: NSImage) async throws -> String? {
-        guard let cgImage = preparedCGImage(from: image, maxPixelDimension: 1600) else {
+        guard let cgImage = preparedCGImage(from: image, maxPixelDimension: 2400) else {
             throw NSError(domain: "OCRManager", code: 400, userInfo: [NSLocalizedDescriptionKey: L10n.string("capture.ocr.imageUnreadable")])
         }
 
@@ -134,6 +137,7 @@ public enum OCRManager {
                 }
 
                 request.symbologies = [.qr]
+                box.attachRequest(request)
 
                 DispatchQueue.global(qos: .userInitiated).async {
                     do {
@@ -147,6 +151,31 @@ public enum OCRManager {
         } onCancel: {
             box.cancel()
         }
+    }
+
+    /// Sorts Vision text observations (bottom-left origin) top-to-bottom using row anchor y
+    /// (strict weak ordering), sorts each row left-to-right, joins words with " " and rows with "\n".
+    static func formatLines(_ items: [(text: String, origin: CGPoint)], yThreshold: CGFloat = 0.02) -> String {
+        let byY = items.sorted {
+            if $0.origin.y != $1.origin.y { return $0.origin.y > $1.origin.y }
+            return $0.origin.x < $1.origin.x
+        }
+        var rows: [[(text: String, origin: CGPoint)]] = []
+        for item in byY {
+            if let lastRow = rows.last,
+               let anchorY = lastRow.first?.origin.y,
+               abs(anchorY - item.origin.y) <= yThreshold
+            {
+                rows[rows.count - 1].append(item)
+            } else {
+                rows.append([item])
+            }
+        }
+        return rows.map { row in
+            row.sorted { $0.origin.x < $1.origin.x }
+                .map(\.text)
+                .joined(separator: " ")
+        }.joined(separator: "\n")
     }
 
     static func preparedCGImage(from image: NSImage, maxPixelDimension: Int) -> CGImage? {

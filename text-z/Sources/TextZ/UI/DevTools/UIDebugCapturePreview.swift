@@ -30,10 +30,13 @@
             to nsView: UIDebugCapturePreviewNSView,
             coordinator: Coordinator
         ) {
-            if coordinator.selectedIssueID.wrappedValue != selectedIssueID {
+            // So với giá trị lần update trước (không phải Binding của coordinator — nó cùng nguồn
+            // với `$selectedIssueID` nên luôn bằng nhau và pending corner không bao giờ reset).
+            if coordinator.lastSelectedIssueID != selectedIssueID {
                 coordinator.pendingCorner = nil
                 nsView.resetPendingCorner()
             }
+            coordinator.lastSelectedIssueID = selectedIssueID
             coordinator.issues = $issues
             coordinator.selectedIssueID = $selectedIssueID
             nsView.image = image
@@ -46,6 +49,8 @@
         final class Coordinator {
             var issues: Binding<[UIDebugIssue]>
             var selectedIssueID: Binding<UUID?>
+            /// Giá trị selectedIssueID của lần update trước; là mốc thật để phát hiện đổi lựa chọn.
+            var lastSelectedIssueID: UUID?
             var pendingCorner: CGPoint?
 
             init(issues: Binding<[UIDebugIssue]>, selectedIssueID: Binding<UUID?>) {

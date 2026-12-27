@@ -13,9 +13,16 @@ struct PasteboardSnapshot {
 
     init(pasteboard: NSPasteboard = .appGeneral) {
         self.pasteboard = pasteboard
+        let initialChangeCount = pasteboard.changeCount
         var complete = true
         var copies: [NSPasteboardItem] = []
-        for item in pasteboard.pasteboardItems ?? [] {
+        guard let rawItems = pasteboard.pasteboardItems else {
+            items = []
+            // Legacy non-pasteboardItems content cannot be faithfully snapshotted.
+            isComplete = (pasteboard.types?.isEmpty ?? true) && pasteboard.changeCount == initialChangeCount
+            return
+        }
+        for item in rawItems {
             if item.types.isEmpty {
                 complete = false
             }
@@ -35,13 +42,23 @@ struct PasteboardSnapshot {
             copies.append(copy)
         }
         items = copies
-        isComplete = complete
+        // Abort if another app mutated the pasteboard mid-snapshot.
+        isComplete = complete && pasteboard.changeCount == initialChangeCount
     }
 
-    func restore() {
+    @discardableResult
+    func restoreIfUnchanged(expectedChangeCount: Int) -> Bool {
+        guard pasteboard.changeCount == expectedChangeCount else {
+            return false
+        }
+        return restore()
+    }
+
+    @discardableResult
+    func restore() -> Bool {
         pasteboard.clearContents()
-        guard !items.isEmpty else { return }
-        pasteboard.writeObjects(items)
+        guard !items.isEmpty else { return true }
+        return pasteboard.writeObjects(items)
     }
 
     private static func isPromiseType(_ type: NSPasteboard.PasteboardType) -> Bool {

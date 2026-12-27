@@ -227,4 +227,33 @@ final class AppHotKeyCoordinatorTests: XCTestCase {
         XCTAssertEqual(triggered["uiDebugWindowCapture"], true)
         XCTAssertEqual(triggered["screenRecord"], true)
     }
+
+    func testRegisterAllSkipsDuplicateShortcutSoEarlierWins() {
+        let fake = FakeHotKeyRegistrar()
+        let coordinator = AppHotKeyCoordinator(registrar: fake)
+
+        appSettings.enableSelectionTranslateHotkey = true
+        appSettings.enableHoverTranslateHotkey = true
+        appSettings.enableClipboardHistory = false
+        appSettings.hoverTranslateShortcutText = appSettings.selectionTranslateShortcutText
+
+        var triggered: [String] = []
+        let actions = makeActions(
+            onSelection: { triggered.append("selection") },
+            onHover: { triggered.append("hover") }
+        )
+
+        coordinator.registerAll(
+            appSettings: appSettings,
+            screenRecordingSettings: recordingSettings,
+            actions: actions
+        )
+
+        // search, selection (wins), screenRecord; hover is skipped as duplicate
+        XCTAssertEqual(fake.registrations.count, 3)
+        for reg in fake.registrations {
+            reg.action()
+        }
+        XCTAssertEqual(triggered, ["selection"])
+    }
 }

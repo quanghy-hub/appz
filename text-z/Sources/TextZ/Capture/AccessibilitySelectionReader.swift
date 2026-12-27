@@ -210,7 +210,7 @@ enum AccessibilitySelectionReader {
            let fullText = focusedElement.copyValue()
         {
             let nsString = fullText as NSString
-            if range.location + range.length <= nsString.length {
+            if range.location <= nsString.length, range.length <= nsString.length - range.location {
                 selectedText = nsString.substring(with: NSRange(location: range.location, length: range.length))
             }
         }

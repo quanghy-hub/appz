@@ -50,8 +50,11 @@ final class DictationController {
     var finishTask: Task<Void, Never>?
     /// Chuỗi append tuần tự: audio đã bắt phải tới engine đúng thứ tự, kể cả khi end() vừa chạy.
     var appendTask: Task<Void, Never>?
-    /// Lỗi khởi động engine của lượt tương ứng: báo đúng lỗi thật thay vì emptyAudio giả.
-    var startupError: (token: Int, error: Error)?
+    /// Lỗi khởi động engine gắn với định danh `session`: báo đúng lỗi thật dù `end()` đã tăng `generation`.
+    var startupError: (sessionID: ObjectIdentifier, error: Error)?
+    /// Task dán lại của nút Paste trên popup kết quả (huỷ khi bắt đầu phiên mới hoặc bấm đúp).
+    var retryPasteTask: Task<Void, Never>?
+    var retryPasteToken = 0
     var pendingSamples: [Float] = []
     var ready = false
     /// Đo từ lúc end() dừng thu tới lúc chèn xong, để overlay báo độ trễ thật.
@@ -99,33 +102,6 @@ final class DictationController {
         overlay.setPasteAction { [weak self] in self?.retryPaste() }
     }
 
-    /// Nút Paste trên popup kết quả: ẩn popup để trả focus cho app đích rồi dán lại buffer hiện tại.
-    func retryPaste() {
-        guard state == .idle else { return }
-        let text = overlay.currentText
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        let engineName = lastResultEngine
-        overlay.suspendForPaste()
-        Task { @MainActor [weak self] in
-            // Chờ nhịp ngắn để app đích kịp nhận lại key focus sau cú click nút Paste.
-            try? await Task.sleep(for: .milliseconds(80))
-            guard let self, state == .idle else { return }
-            let outcome = await textInserter.insert(text)
-            guard state == .idle else { return }
-            DebugLog.write("retry paste outcome=\(outcome)")
-            switch outcome {
-            case .pasted:
-                overlay.hide()
-            case .copiedOnly, .unconfirmed:
-                overlay.showResult(text, engine: engineName, pasted: false, latencyMilliseconds: nil, needsAccessibility: false)
-            case .copiedOnlyNeedsAccessibility:
-                overlay.showResult(text, engine: engineName, pasted: false, latencyMilliseconds: nil, needsAccessibility: true)
-            case let .blocked(reason):
-                overlay.showError(reason)
-            }
-        }
-    }
-
     func toggle() {
         DebugLog.write("toggle state=\(state)")
         switch state {
@@ -155,6 +131,9 @@ final class DictationController {
         generation &+= 1
         let token = generation
         invalidateTickTask()
+        retryPasteToken &+= 1
+        retryPasteTask?.cancel()
+        retryPasteTask = nil
         pausedEngineKind = nil
         pausedDuration = nil
         finishTask?.cancel()
@@ -268,7 +247,7 @@ final class DictationController {
             // Lưu lỗi theo token: end() có thể đã huỷ task này và finish() cần báo đúng nguyên nhân.
             let isCancellation = error is CancellationError || (error as? DictationError) == .cancelled
             if !isCancellation {
-                startupError = (token, error)
+                startupError = (ObjectIdentifier(session), error)
             }
             guard isCurrent(token, session: session) else { return }
             recorder.stop()
@@ -289,7 +268,14 @@ final class DictationController {
         generation &+= 1
         let token = generation
         invalidateTickTask()
-        recorder.stop()
+        let tail = recorder.stopAndDrain()
+        if !tail.isEmpty {
+            if ready {
+                enqueue(tail, into: session)
+            } else {
+                buffer(tail)
+            }
+        }
         ready = false
         state = .processing
         finishStart = .now
@@ -306,6 +292,39 @@ final class DictationController {
             // chờ có trần để await nào không đáp ứng huỷ cũng không treo lượt chốt.
             await awaitStartup(startup)
             await finish(session: session, token: token)
+        }
+    }
+}
+
+extension DictationController {
+    /// Nút Paste trên popup kết quả: ẩn popup để trả focus cho app đích rồi dán lại buffer hiện tại.
+    func retryPaste() {
+        guard state == .idle else { return }
+        let text = overlay.currentText
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let engineName = lastResultEngine
+        retryPasteToken &+= 1
+        let token = retryPasteToken
+        retryPasteTask?.cancel()
+        overlay.suspendForPaste()
+        retryPasteTask = Task { @MainActor [weak self] in
+            // Chờ nhịp ngắn để app đích kịp nhận lại key focus sau cú click nút Paste.
+            try? await Task.sleep(for: .milliseconds(80))
+            guard let self, token == retryPasteToken, !Task.isCancelled, state == .idle else { return }
+            let outcome = await textInserter.insert(text)
+            guard token == retryPasteToken, !Task.isCancelled, state == .idle else { return }
+            retryPasteTask = nil
+            DebugLog.write("retry paste outcome=\(outcome)")
+            switch outcome {
+            case .pasted:
+                overlay.hide()
+            case .copiedOnly, .unconfirmed:
+                overlay.showResult(text, engine: engineName, pasted: false, latencyMilliseconds: nil, needsAccessibility: false)
+            case .copiedOnlyNeedsAccessibility:
+                overlay.showResult(text, engine: engineName, pasted: false, latencyMilliseconds: nil, needsAccessibility: true)
+            case let .blocked(reason):
+                overlay.showError(reason)
+            }
         }
     }
 }

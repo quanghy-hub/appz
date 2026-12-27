@@ -97,7 +97,11 @@ enum TextInserter {
         let snapshotChangeCount = snapshot.changeCount
 
         let firstSnapshot = await resolveInitialSnapshot(targetApp: targetApp, targetPID: targetPID)
-        let (adjustedText, prevLabel) = adjustForContext(text, snapshot: firstSnapshot)
+        guard !Task.isCancelled else {
+            DebugLog.write("insert: cancelled before writing clipboard")
+            return .unconfirmed
+        }
+        let (adjustedText, prevLabel) = await adjustForContext(text, snapshot: firstSnapshot)
         DebugLog.write("[insert] contextJoin prev=\(prevLabel) adjusted=\(adjustedText != text)")
 
         let marker: Int
@@ -152,11 +156,7 @@ enum TextInserter {
             ))
         }
 
-        if let reason = pasteBlockReason(targetPID: targetPID) {
-            return keepOnClipboard("aborted before unverifiable paste: \(reason)", on: pasteboard, changeCount: marker)
-        }
-        postUnverifiableCommandV(targetPID: targetPID)
-        return await runUnverifiablePaste(UnverifiablePasteConfig(
+        return await performUnverifiableInsert(UnverifiablePasteConfig(
             targetPID: targetPID,
             targetLabel: targetLabel,
             adjustedText: adjustedText,
@@ -164,6 +164,44 @@ enum TextInserter {
             marker: marker,
             pasteboard: pasteboard
         ))
+    }
+}
+
+extension TextInserter {
+    struct LadderSummary {
+        let deliveredCount: Int
+        let verifyStatus: String
+        let abortedReason: String?
+        let clipboardChangedExternally: Bool
+        let currentMarker: Int
+    }
+
+    @MainActor
+    static func finalizeUnconfirmedLadder(config: LadderConfig, summary: LadderSummary) -> Outcome {
+        let finalStatus = summary.deliveredCount == 0 ? "neverDelivered" : summary.verifyStatus
+        DebugLog.write("[insert] verify=\(finalStatus) attempts=\(summary.deliveredCount) target=\(config.targetLabel)")
+        if summary.clipboardChangedExternally {
+            DebugLog.write("insert: clipboard changed externally, left untouched")
+            return .unconfirmed
+        }
+        _ = keepOnClipboard(
+            summary.abortedReason.map { "aborted during ladder: \($0)" } ?? "unconfirmed paste",
+            on: config.pasteboard,
+            changeCount: summary.currentMarker
+        )
+        return .unconfirmed
+    }
+
+    @MainActor
+    private static func performUnverifiableInsert(_ config: UnverifiablePasteConfig) async -> Outcome {
+        if let reason = pasteBlockReason(targetPID: config.targetPID) {
+            return keepOnClipboard("aborted before unverifiable paste: \(reason)", on: config.pasteboard, changeCount: config.marker)
+        }
+        guard !Task.isCancelled else {
+            return keepOnClipboard("cancelled before unverifiable paste", on: config.pasteboard, changeCount: config.marker)
+        }
+        postUnverifiableCommandV(targetPID: config.targetPID)
+        return await runUnverifiablePaste(config)
     }
 
     @MainActor
@@ -182,7 +220,8 @@ enum TextInserter {
     private static func yieldFocusToTargetIfSelfFocused(_ targetApp: NSRunningApplication?) async {
         guard let targetApp else { return }
         let ownPID = ProcessInfo.processInfo.processIdentifier
-        guard targetApp.processIdentifier != ownPID else { return }
+        let targetPID = targetApp.processIdentifier
+        guard targetPID != ownPID else { return }
         let selfFocused = await Task.detached(priority: .userInitiated) {
             let systemWide = AXUIElementCreateSystemWide()
             guard let focused = focusedElement(from: systemWide) else { return false }
@@ -190,8 +229,30 @@ enum TextInserter {
             return AXUIElementGetPid(focused, &focusedPID) == .success && focusedPID == ownPID
         }.value
         guard selfFocused else { return }
+        var released: [String] = []
+        for window in NSApp.windows where window is NSPanel && (window.isKeyWindow || window.isVisible) {
+            let responder = window.firstResponder.map { String(describing: type(of: $0)) } ?? "nil"
+            released.append("\(type(of: window))(key:\(window.isKeyWindow),vis:\(window.isVisible),resp:\(responder))")
+            window.makeFirstResponder(nil)
+            if window.isKeyWindow {
+                window.orderOut(nil)
+            }
+        }
         targetApp.activate()
-        DebugLog.write("[insert] yielded focus from self to target pid=\(targetApp.processIdentifier)")
+        await Task.detached(priority: .userInitiated) {
+            let appEl = AXUIElementCreateApplication(targetPID)
+            _ = AXUIElementSetMessagingTimeout(appEl, 0.25)
+            _ = AXUIElementSetAttributeValue(appEl, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+            var winRef: CFTypeRef?
+            if AXUIElementCopyAttributeValue(appEl, kAXFocusedWindowAttribute as CFString, &winRef) == .success,
+               let win = AccessibilityAttributeCasting.element(from: winRef)
+            {
+                _ = AXUIElementSetMessagingTimeout(win, 0.25)
+                _ = AXUIElementPerformAction(win, kAXRaiseAction as CFString)
+            }
+        }.value
+        let panels = released.isEmpty ? "none" : released.joined(separator: ",")
+        DebugLog.write("[insert] yielded focus from self to target pid=\(targetPID) panels=[\(panels)]")
         _ = await sleepUnlessCancelled(.milliseconds(80))
     }
 
@@ -232,18 +293,22 @@ enum TextInserter {
         return nil
     }
 
-    private static func adjustForContext(_ text: String, snapshot: FocusSnapshot?) -> (String, String) {
+    private static func adjustForContext(_ text: String, snapshot: FocusSnapshot?) async -> (String, String) {
         guard let snapshot else { return (text, "none") }
         if snapshot.valueIsStale {
             if snapshot.range.location == 0 {
                 return (contextJoinAdjusted(text, value: "" as NSString, range: CFRange(location: 0, length: 0)), "START")
             }
-            if snapshot.range.location > 0,
-               let prevSlice = stringForRange(CFRange(location: snapshot.range.location - 1, length: 1), in: snapshot.element),
-               let prev = prevSlice.last
-            {
-                let adjusted = contextJoinAdjusted(text, value: String(prev) as NSString, range: CFRange(location: 1, length: 0))
-                return (adjusted, escapedPrevLabel(prev))
+            if snapshot.range.location > 0 {
+                let loc = snapshot.range.location - 1
+                let element = SendableAXElement(element: snapshot.element)
+                let prevSlice = await Task.detached(priority: .userInitiated) {
+                    stringForRange(CFRange(location: loc, length: 1), in: element.element)
+                }.value
+                if let prev = prevSlice?.last {
+                    let adjusted = contextJoinAdjusted(text, value: String(prev) as NSString, range: CFRange(location: 1, length: 0))
+                    return (adjusted, escapedPrevLabel(prev))
+                }
             }
             return (text, "stale")
         }
@@ -259,13 +324,13 @@ enum TextInserter {
     }
 
     private static func ensureModifiersReleased(on pasteboard: NSPasteboard, marker: Int) async -> Outcome? {
-        if await AppzPasteboard.waitForModifiersReleased(pollCount: 5, interval: .milliseconds(10)) {
+        if await AppzPasteboard.waitForModifiersReleased(pollCount: 10, interval: .milliseconds(10)) {
             return nil
         }
         let flags = CGEventSource.flagsState(.combinedSessionState).rawValue
         DebugLog.write("insert: modifiers still held flags=0x\(String(flags, radix: 16)), clearing")
         AppzPasteboard.releaseStuckModifiers()
-        let released = await AppzPasteboard.waitForModifiersReleased(pollCount: 5, interval: .milliseconds(10))
+        let released = await AppzPasteboard.waitForModifiersReleased(pollCount: 10, interval: .milliseconds(10))
         let after = CGEventSource.flagsState(.combinedSessionState).rawValue
         DebugLog.write("insert: flags after clearing=0x\(String(after, radix: 16)) released=\(released)")
         return released ? nil : keepOnClipboard("modifiers still held after clearing", on: pasteboard, changeCount: marker)

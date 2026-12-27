@@ -21,7 +21,7 @@ TapMouse is a macOS menu bar utility for customizable mouse buttons, scroll beha
 
 ## Requirements
 
-- **macOS:** 14.4 or later
+- **macOS:** 27.0 or later
 - **Xcode:** 16.0 or later
 - **Permissions:** Accessibility (event tap) and Input Monitoring (trackpad gestures)
 

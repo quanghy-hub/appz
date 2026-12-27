@@ -37,7 +37,7 @@ struct HotkeyToggleSettingRow: View {
     var body: some View {
         AppzSettingsRow(title: title, subtitle: subtitle, icon: icon) {
             HStack(spacing: 8) {
-                ShortcutCaptureField(shortcutText: $text)
+                ShortcutCaptureField(shortcutText: $text, label: title)
                     .frame(width: 140, height: 24)
                     .disabled(!isOn)
                     .opacity(isOn ? 1.0 : 0.55)
@@ -45,6 +45,7 @@ struct HotkeyToggleSettingRow: View {
                 Toggle("", isOn: $isOn)
                     .labelsHidden()
                     .toggleStyle(.switch)
+                    .accessibilityLabel(title)
                     .controlSize(.small)
             }
         }
@@ -60,7 +61,7 @@ struct ShortcutSettingRow: View {
 
     var body: some View {
         AppzSettingsRow(title: title, subtitle: subtitle, icon: icon) {
-            ShortcutCaptureField(shortcutText: $text, allowsClearing: allowsClearing)
+            ShortcutCaptureField(shortcutText: $text, allowsClearing: allowsClearing, label: title)
                 .frame(width: 140, height: 24)
         }
     }
@@ -78,7 +79,8 @@ struct SecondsSliderSettingRow: View {
         AppzSettingsRow(title: title, subtitle: subtitle, icon: icon) {
             HStack(spacing: 8) {
                 CapsuleSlider(value: $value, range: range, step: step)
-                    .frame(width: 140, height: 16)
+                    .frame(width: 140, height: 24)
+                    .accessibilityLabel(title)
 
                 Text(formattedSeconds)
                     .font(.system(.body, design: .monospaced))
@@ -106,7 +108,8 @@ struct NumberSliderSettingRow: View {
         AppzSettingsRow(title: title, subtitle: subtitle, icon: icon) {
             HStack(spacing: 8) {
                 CapsuleSlider(value: $value, range: range, step: step)
-                    .frame(width: 140, height: 16)
+                    .frame(width: 140, height: 24)
+                    .accessibilityLabel(title)
 
                 Text("\(Int(value)) \(suffix)")
                     .font(.system(.body, design: .monospaced))

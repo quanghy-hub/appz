@@ -157,4 +157,48 @@ final class ClipboardPanelFilterTests: XCTestCase {
 
         XCTAssertEqual(receivedViaClosure, "confidential text")
     }
+
+    func testTextSubtypeFilterMapping() {
+        XCTAssertEqual(ClipboardItemFilter(filter: .url).textSubtype, .url)
+        XCTAssertEqual(ClipboardItemFilter(filter: .url).kind, .text)
+        XCTAssertEqual(ClipboardItemFilter(filter: .code).textSubtype, .code)
+        XCTAssertEqual(ClipboardItemFilter(filter: .code).kind, .text)
+        XCTAssertEqual(ClipboardItemFilter(filter: .hex).textSubtype, .hexColor)
+        XCTAssertEqual(ClipboardItemFilter(filter: .hex).kind, .text)
+        XCTAssertNil(ClipboardItemFilter(filter: .text).textSubtype)
+        XCTAssertNil(ClipboardItemFilter(filter: nil).textSubtype)
+    }
+
+    func testURLSubtypeMatchesOnlyURLs() {
+        let urlItem = makeItem(preview: "https://example.com/page", text: "https://example.com/page")
+        let wwwItem = makeItem(preview: "www.example.com", text: "www.example.com")
+        let proseItem = makeItem(preview: "hello world", text: "see https://example.com today")
+        let imageItem = makeItem(kind: .image, preview: "photo")
+
+        let items = [urlItem, wwwItem, proseItem, imageItem]
+        let urlFilter = ClipboardItemFilter(filter: .url)
+        XCTAssertEqual(urlFilter.filter(items), [urlItem, wwwItem])
+    }
+
+    func testHexSubtypeMatchesOnlyHexColors() {
+        let shortItem = makeItem(preview: "#FFF", text: "#FFF")
+        let longItem = makeItem(preview: "#FF00AA80", text: "#FF00AA80")
+        let zeroXItem = makeItem(preview: "0xFF00AA", text: "0xFF00AA")
+        let invalidItem = makeItem(preview: "#GGG", text: "#GGG")
+        let shortInvalidItem = makeItem(preview: "#FF", text: "#FF")
+
+        let items = [shortItem, longItem, zeroXItem, invalidItem, shortInvalidItem]
+        let hexFilter = ClipboardItemFilter(filter: .hex)
+        XCTAssertEqual(hexFilter.filter(items), [shortItem, longItem, zeroXItem])
+    }
+
+    func testCodeSubtypeMatchesSnippetsNotProse() {
+        let swiftItem = makeItem(preview: "func greet() {", text: "func greet() {\n    print(\"hi\")\n}")
+        let proseItem = makeItem(preview: "please return later", text: "please return later today")
+        let plainItem = makeItem(preview: "just a note", text: "just a note")
+
+        let items = [swiftItem, proseItem, plainItem]
+        let codeFilter = ClipboardItemFilter(filter: .code)
+        XCTAssertEqual(codeFilter.filter(items), [swiftItem])
+    }
 }

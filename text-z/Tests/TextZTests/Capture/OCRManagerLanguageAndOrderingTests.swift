@@ -27,6 +27,18 @@ final class OCRManagerLanguageAndOrderingTests: XCTestCase {
         XCTAssertTrue(lines[1].contains("Second"), "Expected second line to contain 'Second', got: \(lines[1])")
     }
 
+    func testFormatLinesGroupsRowsWithStrictWeakOrdering() {
+        // Non-transitive chain if compared pairwise (0.50 ~ 0.485 ~ 0.468 ~ 0.451),
+        // but anchored to row 1's y=0.50 puts only 0.485 on row 1 and starts row 2 at 0.468.
+        let formatted = OCRManager.formatLines([
+            (text: "world", origin: CGPoint(x: 0.4, y: 0.485)),
+            (text: "Hello", origin: CGPoint(x: 0.1, y: 0.50)),
+            (text: "two", origin: CGPoint(x: 0.3, y: 0.451)),
+            (text: "Line", origin: CGPoint(x: 0.1, y: 0.468))
+        ])
+        XCTAssertEqual(formatted, "Hello world\nLine two")
+    }
+
     private func renderTextImage(_: String, lines: [String]) -> NSImage {
         let width: CGFloat = 400
         let height: CGFloat = 200

@@ -5,6 +5,9 @@ import SwiftUI
 enum ClipboardPanelKeyCommand: Equatable {
     case moveFocus(by: Int)
     case pasteFocused
+    case pasteFocusedPlain
+    case copyFocused
+    case previewFocused
     case toggleSelection(at: Int)
     case focusSearch
     case close
@@ -15,7 +18,8 @@ enum ClipboardPanelKeyboard {
     static func command(
         keyCode: UInt16,
         modifiers: NSEvent.ModifierFlags,
-        isEditingSearch: Bool
+        isEditingSearch: Bool,
+        hasMarkedText: Bool = false
     ) -> ClipboardPanelKeyCommand? {
         let flags = modifiers.intersection(.deviceIndependentFlagsMask)
         let hasCommand = flags.contains(.command)
@@ -23,9 +27,12 @@ enum ClipboardPanelKeyboard {
         switch keyCode {
         case 126: return .moveFocus(by: -1) // up arrow
         case 125: return .moveFocus(by: 1) // down arrow
-        case 36, 76: return .pasteFocused // return / keypad enter
+        case 36, 76: // return / keypad enter (⌘ = dán plain text)
+            return hasMarkedText ? nil : (hasCommand ? .pasteFocusedPlain : .pasteFocused)
         case 53: return .close // escape
         case 3 where hasCommand: return .focusSearch // cmd+f
+        case 8 where hasCommand && !isEditingSearch: return .copyFocused // cmd+c: copy, giữ panel
+        case 49 where !isEditingSearch && !hasCommand && !hasMarkedText: return .previewFocused // space
         default: break
         }
 

@@ -370,6 +370,48 @@ extension TranslationManagerFallbackTests {
         XCTAssertFalse(names.contains("Google Translate"))
         XCTAssertEqual(names, ["MyMemory Translate", "Youdao Translate"], "Offline only ships en↔vi")
     }
+
+    func testChunkedRespectsUTF8ByteLimitForVietnamese() {
+        let text = String(repeating: "Tiếng Việt có dấu rất dài. ", count: 25)
+        let chunks = TranslationManager.chunked(text: text, maxLength: 100)
+        XCTAssertGreaterThan(chunks.count, 1)
+        for chunk in chunks {
+            XCTAssertLessThanOrEqual(chunk.utf8.count, 100)
+        }
+        XCTAssertEqual(chunks.joined(), text)
+    }
+
+    func testExhaustedFallbackSurfacesPrimaryFailureInsteadOfLastCandidate() async {
+        let primary = ScriptedTranslationEngine(name: "Google Translate", identifier: .google)
+        primary.persistentError = .make(kind: .network, engine: "Google Translate", domain: "GoogleTranslator", code: 503, detail: "Primary down")
+        let secondary = ScriptedTranslationEngine(name: "MyMemory Translate", identifier: .myMemory)
+        secondary.persistentError = .makeUnsupportedLanguage(engine: "MyMemory Translate", domain: "MyMemoryTranslator", detail: "missing")
+
+        let manager = makeManager(engines: [primary, secondary], active: "Google Translate")
+        do {
+            _ = try await manager.translate(text: "Hello")
+            XCTFail("Expected primary error")
+        } catch let error as TranslationEngineError {
+            XCTAssertEqual(error.engine, "Google Translate")
+            XCTAssertEqual(error.kind, .network)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+
+    // MARK: Translation cache
+
+    func testRepeatedTranslationIsServedFromCache() async throws {
+        let google = ScriptedTranslationEngine(name: "Google Translate", identifier: .google)
+        let manager = makeManager(engines: [google], active: "Google Translate")
+
+        _ = try await manager.translate(text: "Hello")
+        _ = try await manager.translate(text: "Hello")
+        XCTAssertEqual(google.translateCallCount, 1, "Identical repeat must hit the cache, not the engine")
+
+        _ = try await manager.translate(text: "Goodbye")
+        XCTAssertEqual(google.translateCallCount, 2, "Different text must miss the cache")
+    }
 }
 
 /// Thread-safe recorder for the injected retry sleeper.

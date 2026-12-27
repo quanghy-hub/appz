@@ -17,9 +17,16 @@ final class AudioRecorder: @unchecked Sendable {
     /// Tap chạy trên audio thread nên mọi truy cập đều phải đi qua `lock`.
     private var converter: AVAudioConverter?
     private var converterSource: AVAudioFormat?
+    private var configObserver: NSObjectProtocol?
 
     /// Gọi trên main thread với từng buffer ~100 ms.
     var onSamples: (@Sendable ([Float]) -> Void)?
+
+    deinit {
+        if let configObserver {
+            NotificationCenter.default.removeObserver(configObserver)
+        }
+    }
 
     static func microphoneAuthorization() -> MicrophoneAuthorization {
         switch AVAudioApplication.shared.recordPermission {
@@ -35,7 +42,7 @@ final class AudioRecorder: @unchecked Sendable {
     }
 
     /// Không chờ vô hạn: macOS đôi khi không hiện prompt (app menu bar, chưa active).
-    /// Sau 2 giây vẫn chưa trả lời thì coi như chưa cấp và để UI mở System Settings.
+    /// Sau 8 giây vẫn chưa trả lời thì coi như chưa cấp và để UI mở System Settings.
     static func requestMicrophonePermission() async -> Bool {
         switch microphoneAuthorization() {
         case .granted:
@@ -50,7 +57,7 @@ final class AudioRecorder: @unchecked Sendable {
                 AVAudioApplication.requestRecordPermission { granted in
                     wait.resume(with: granted)
                 }
-                DispatchQueue.global().asyncAfter(deadline: .now() + 2) {
+                DispatchQueue.global().asyncAfter(deadline: .now() + 8) {
                     wait.resume(with: false)
                 }
             }
@@ -93,21 +100,42 @@ final class AudioRecorder: @unchecked Sendable {
         lock.lock()
         running = true
         lock.unlock()
+        if configObserver == nil {
+            configObserver = NotificationCenter.default.addObserver(
+                forName: .AVAudioEngineConfigurationChange,
+                object: engine,
+                queue: nil
+            ) { [weak self] _ in
+                guard let self else { return }
+                DebugLog.write("recorder audio configuration changed; stopping tap cleanly")
+                _ = stopAndDrain()
+            }
+        }
     }
 
     func stop() {
+        let tail = stopAndDrain()
+        if !tail.isEmpty {
+            onSamples?(tail)
+        }
+    }
+
+    /// Dừng engine, gỡ tap và trả về đuôi SRC trực tiếp để `end()` đẩy vào session
+    /// đồng bộ trước khi đổi sang `.processing` (tránh rơi tail qua async `Task`).
+    func stopAndDrain() -> [Float] {
         lock.lock()
         let wasRunning = running
         running = false
         lock.unlock()
-        guard wasRunning else { return }
+        if let configObserver {
+            NotificationCenter.default.removeObserver(configObserver)
+            self.configObserver = nil
+        }
+        guard wasRunning else { return [] }
         // Gỡ tap và dừng engine trước khi drain để audio thread không tạo lại converter hay phát mẫu sau tail.
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
-        let tail = drainConverter()
-        if !tail.isEmpty {
-            onSamples?(tail)
-        }
+        return drainConverter()
     }
 
     private func convert(_ buffer: AVAudioPCMBuffer) -> [Float]? {
@@ -118,6 +146,8 @@ final class AudioRecorder: @unchecked Sendable {
         let needsConverter = converter == nil
             || converterSource?.sampleRate != source.sampleRate
             || converterSource?.channelCount != source.channelCount
+            || converterSource?.commonFormat != source.commonFormat
+            || converterSource?.isInterleaved != source.isInterleaved
         if needsConverter {
             converter = AVAudioConverter(from: source, to: target)
             converterSource = source
@@ -161,7 +191,9 @@ final class AudioRecorder: @unchecked Sendable {
         with converter: AVAudioConverter,
         to target: AVAudioFormat
     ) -> [Float]? {
-        let ratio = target.sampleRate / buffer.format.sampleRate
+        let sourceRate = buffer.format.sampleRate
+        guard sourceRate > 0, buffer.frameLength > 0 else { return nil }
+        let ratio = target.sampleRate / sourceRate
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 16
         guard let output = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { return nil }
 

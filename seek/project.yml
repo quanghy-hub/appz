@@ -9,6 +9,7 @@ targets:
       - AppzApp
     type: application
     platform: macOS
+    deploymentTarget: "27.0"
     sources:
       - path: Sources/Seek
         name: Seek
@@ -113,6 +114,7 @@ targets:
   SeekCore:
     type: library.static
     platform: macOS
+    deploymentTarget: "27.0"
     sources:
       - path: Sources/SeekCore
         name: SeekCore
@@ -123,6 +125,7 @@ targets:
   SeekTests:
     type: bundle.unit-test
     platform: macOS
+    deploymentTarget: "27.0"
     # Unhosted: the app sources are compiled into the bundle, so tests never launch (or touch the data of) the real app.
     sources:
       - path: Tests/SeekTests

@@ -1,6 +1,8 @@
 import ApplicationServices
+import AVFoundation
 import CoreGraphics
 import Foundation
+import Speech
 #if canImport(IOKit)
     import IOKit
 #endif
@@ -27,6 +29,10 @@ public struct SystemPermissionChecker: PermissionChecking {
                 }
             #endif
             return AXIsProcessTrusted()
+        case .microphone:
+            return AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        case .speechRecognition:
+            return SFSpeechRecognizer.authorizationStatus() == .authorized
         case let .automation(bundleIdentifier):
             let targetBundleID = bundleIdentifier ?? "com.apple.systemevents"
             var desc = AEAddressDesc()
@@ -59,6 +65,10 @@ public struct SystemPermissionChecker: PermissionChecking {
                     _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
                 }
             #endif
+        case .microphone:
+            AVCaptureDevice.requestAccess(for: .audio) { _ in }
+        case .speechRecognition:
+            SFSpeechRecognizer.requestAuthorization { _ in }
         case let .automation(bundleIdentifier):
             let targetBundleID = bundleIdentifier ?? "com.apple.systemevents"
             var desc = AEAddressDesc()

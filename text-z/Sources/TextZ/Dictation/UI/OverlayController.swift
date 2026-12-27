@@ -94,6 +94,20 @@ final class OverlayModel: ObservableObject {
     var onCommit: (() -> Void)?
     var onCancel: (() -> Void)?
 
+    /// Toàn bộ chữ đang hiển thị. `isCompactCapsule` bật khi đang nghe nhưng chưa có chữ.
+    var isCompactCapsule: Bool {
+        state == .listening && text.isEmpty
+    }
+
+    /// Tên engine ngắn gọn cho badge trên HUD (vd "Gemini Live" → "Gemini").
+    var shortEngineName: String {
+        guard !engineName.isEmpty else { return "" }
+        if engineName.hasPrefix("Gemini") { return "Gemini" }
+        if engineName.hasPrefix("Groq") { return "Groq" }
+        if engineName.hasPrefix("Apple") { return "Apple" }
+        return engineName
+    }
+
     /// Vùng chữ partial chưa commit ở cuối chuỗi hiển thị (để tô mờ); nil khi không còn phần nào.
     var partialRange: Range<String.Index>? {
         guard !text.isEmpty else { return nil }
@@ -119,12 +133,12 @@ final class OverlayModel: ObservableObject {
         return committedText + " " + segment
     }
 
-    /// Cắt tiền tố chung dài nhất (theo Character) của baseline khỏi text:
-    /// engine có thể sửa vài chữ đầu so với partial cuối nên hasPrefix chính xác sẽ trượt,
-    /// để lại toàn bộ cumulative đã dán theo tick gây trùng lặp.
+    /// Cắt tiền tố chung dài nhất (theo Character, không phân biệt hoa/thường) của baseline khỏi text:
+    /// engine có thể sửa vài chữ đầu hoặc viết hoa lại đầu câu so với partial cuối nên hasPrefix
+    /// chính xác sẽ trượt, để lại toàn bộ cumulative đã dán theo tick gây trùng lặp.
     static func strippingBaseline(_ baseline: String, from text: String) -> (segment: String, stripped: Bool) {
         guard !baseline.isEmpty else { return (text, false) }
-        let commonCount = zip(baseline, text).prefix(while: { $0 == $1 }).count
+        let commonCount = zip(baseline, text).prefix(while: { $0.lowercased() == $1.lowercased() }).count
         return (String(text.dropFirst(commonCount)), commonCount > 0)
     }
 
@@ -160,6 +174,7 @@ final class OverlayModel: ObservableObject {
         lastSegmentPartial = segment
         if !isEdited {
             text = Self.joined(committedText: committedText, segment: segment, sameStream: sameStream && !segmentIsFresh)
+            lastPartialText = newText
         } else if newText.hasPrefix(lastPartialText) {
             let suffix = String(newText.dropFirst(lastPartialText.count))
             // Sau pause+resume, buffer đã sửa nhận segment mới: nối bằng dấu cách như nhánh thường.
@@ -168,9 +183,9 @@ final class OverlayModel: ObservableObject {
             } else {
                 text += suffix
             }
+            lastPartialText = newText
         }
         if !segment.isEmpty { segmentIsFresh = false }
-        lastPartialText = newText
     }
 
     /// Chốt toàn bộ chữ đang hiển thị làm prefix: từ đây partial chỉ được nối thêm phía sau.
@@ -282,8 +297,11 @@ final class OverlayModel: ObservableObject {
         onTranscriptHeightChange?(height)
     }
 
+    /// Làm mượt mức micro theo đường cong attack nhanh / decay êm để thanh sóng âm không giật.
     func setMicLevel(_ level: Float) {
-        micLevel = min(1, max(0, level))
+        let clamped = min(1, max(0, level))
+        let gain: Float = clamped > micLevel ? 0.65 : 0.28
+        micLevel += (clamped - micLevel) * gain
     }
 
     /// Thời gian nghe đã trôi (không tính lúc paused) tại một mốc cho trước.
@@ -302,6 +320,8 @@ final class OverlayModel: ObservableObject {
         text = ""
         caption = ""
         isTruncatedNotice = false
+        isEdited = false
+        tickBaselineActive = false
         copied = false
         committedText = ""
         commitBaseline = ""

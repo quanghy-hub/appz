@@ -16,7 +16,7 @@ public final class ScreenCaptureService {
     private let onPermissionDenied: ScreenCapturePermissionDeniedHandler?
 
     public init(
-        contentRunner: @escaping ScreenCaptureContentRunner = { await ScreenCaptureService.runScreencapture(arguments: $0, temporaryURL: $1) },
+        contentRunner: @escaping ScreenCaptureContentRunner = { await ScreenCaptureService.runCapture(arguments: $0, temporaryURL: $1) },
         permissionChecker: @escaping ScreenCapturePermissionChecker = { ScreenCapturePermission.checkAccess() },
         onPermissionDenied: ScreenCapturePermissionDeniedHandler? = { PermissionWindowController.shared.show() }
     ) {
@@ -73,6 +73,20 @@ public final class ScreenCaptureService {
         return (image, data)
     }
 
+    /// Capture via ScreenCaptureKit (custom selection overlay); on any
+    /// ScreenCaptureKit failure fall back to the `screencapture` CLI. A user
+    /// cancel (Esc/right-click) returns nil without falling back.
+    public static func runCapture(arguments: [String], temporaryURL: URL) async -> Data? {
+        switch await ScreenCaptureKitCapture.capture(windowMode: arguments.contains("-w")) {
+        case let .image(image):
+            ScreenCaptureKitCapture.pngData(from: image)
+        case .cancelled:
+            nil
+        case .failed:
+            await runScreencapture(arguments: arguments, temporaryURL: temporaryURL)
+        }
+    }
+
     /// Run screencapture using the production defaults (public entry point for the content-runner closure).
     public static func runScreencapture(arguments: [String], temporaryURL: URL) async -> Data? {
         await runScreencapture(arguments: arguments, temporaryURL: temporaryURL, launcher: ScreencaptureProcessLauncher.live)
@@ -92,6 +106,7 @@ public final class ScreenCaptureService {
         monitorFactory: ScreenCaptureMonitorFactory = { handler in ScreenCaptureRightClickCancelMonitor(cancelCapture: handler) }
     ) async -> Data? {
         var handle = launcher.makeProcess(arguments: arguments)
+        let cancelGate = ScreencaptureCancelGate()
         let cancellationMonitor = monitorFactory {
             if handle.isRunning {
                 handle.terminate()
@@ -111,6 +126,15 @@ public final class ScreenCaptureService {
                     }
                 }
 
+                guard cancelGate.beginLaunch() else {
+                    try? FileManager.default.removeItem(at: temporaryURL)
+                    Task { @MainActor in
+                        cancellationMonitor.stop()
+                    }
+                    continuation.resume(returning: nil)
+                    return
+                }
+
                 do {
                     try handle.run()
                 } catch {
@@ -122,7 +146,7 @@ public final class ScreenCaptureService {
                 }
             }
         } onCancel: {
-            if handle.isRunning {
+            if cancelGate.cancel(), handle.isRunning {
                 handle.terminate()
             }
             Task { @MainActor in

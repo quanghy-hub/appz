@@ -103,6 +103,7 @@ public class SelectionManager {
 
         pasteboard.clearContents()
         let copyStartChangeCount = pasteboard.changeCount
+        var expectedChangeCount = copyStartChangeCount
 
         // 2. Simulate Command + C.
         let doCopy = copySimulator ?? Self.copySimulator
@@ -111,9 +112,10 @@ public class SelectionManager {
         // 3. Wait for the pasteboard to change (up to 600ms).
         let now = clock ?? { Date() }
         let startTime = now()
-        // Every exit past clearContents restores the snapshot first.
+        // Every exit past clearContents restores the snapshot only if nothing else
+        // overwrote the clipboard after our borrowed copy.
         func finish(_ selection: CapturedSelection?) -> CapturedSelection? {
-            snapshot.restore()
+            snapshot.restoreIfUnchanged(expectedChangeCount: expectedChangeCount)
             return selection
         }
 
@@ -122,7 +124,9 @@ public class SelectionManager {
             if Task.isCancelled {
                 return finish(nil)
             }
-            if pasteboard.changeCount != copyStartChangeCount {
+            let currentCount = pasteboard.changeCount
+            if currentCount != copyStartChangeCount {
+                expectedChangeCount = currentCount
                 hasChanged = true
                 break
             }
@@ -142,7 +146,8 @@ public class SelectionManager {
         }
 
         let selectedText = hasChanged ? pasteboard.string(forType: .string) : nil
-        let selectedImage = hasChanged ? PasteboardImageReader.image(from: pasteboard) : nil
+        let hasText = selectedText.map { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? false
+        let selectedImage = (hasChanged && !hasText) ? PasteboardImageReader.image(from: pasteboard) : nil
 
         // Wait briefly before restoring to avoid racing the source app's pasteboard read.
         do {
@@ -153,9 +158,7 @@ public class SelectionManager {
 
         guard !Task.isCancelled else { return finish(nil) }
 
-        if let selectedText,
-           !selectedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
+        if hasText, let selectedText {
             return finish(CapturedSelection(kind: .text(selectedText), sourceProcessIdentifier: sourcePID))
         }
 

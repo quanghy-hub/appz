@@ -38,103 +38,213 @@ extension DictationSettingsView {
     }
 
     func saveVocabulary() {
-        preferences.vocabulary = vocabularyText
+        let items = vocabularyText
             .split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
-        vocabularyNotice = SettingsNotice(L10n.format("dictation.vocabulary.savedFormat", preferences.vocabulary.count))
+        preferences.vocabulary = items
+        if items.count > DictationAppContext.maxVocabularyCount {
+            vocabularyNotice = SettingsNotice(
+                "Đã lưu \(items.count) từ (Gemini lấy tối đa \(DictationAppContext.maxVocabularyCount) từ, Groq lấy trong ~900 ký tự).",
+                style: .failure
+            )
+        } else {
+            vocabularyNotice = SettingsNotice(L10n.format("dictation.vocabulary.savedFormat", items.count))
+        }
+    }
+
+    // MARK: Sửa phiên âm & câu gần nhất
+
+    var replacementsSection: some View {
+        AppzSettingsCard(title: L10n.string("dictation.replacements.title"), icon: "arrow.left.arrow.right") {
+            VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
+                Text(L10n.string("dictation.replacements.help"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextEditor(text: $replacementsText)
+                    .font(.system(.callout, design: .monospaced))
+                    .frame(height: DictationMetrics.vocabularyEditorHeight)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: DictationMetrics.vocabularyBorderCornerRadius)
+                            .strokeBorder(.quaternary)
+                    )
+                    .accessibilityLabel(L10n.string("dictation.replacements.editorAccessibilityLabel"))
+                Text(L10n.string("dictation.replacements.appHelp"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextEditor(text: $appReplacementsText)
+                    .font(.system(.callout, design: .monospaced))
+                    .frame(height: DictationMetrics.vocabularyEditorHeight)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: DictationMetrics.vocabularyBorderCornerRadius)
+                            .strokeBorder(.quaternary)
+                    )
+                    .accessibilityLabel(L10n.string("dictation.replacements.appEditorAccessibilityLabel"))
+                HStack {
+                    SettingsNoticeArea(notice: $replacementsNotice)
+                    Spacer()
+                    Button(L10n.string("dictation.replacements.saveButton")) { saveReplacements() }
+                        .controlSize(.small)
+                        .accessibilityLabel(L10n.string("dictation.replacements.saveAccessibilityLabel"))
+                }
+            }
+        }
+    }
+
+    func saveReplacements() {
+        let global = ReplacementRules.parseGlobal(replacementsText)
+        let perApp = ReplacementRules.parsePerApp(appReplacementsText)
+        preferences.replacements = global
+        preferences.appReplacements = perApp
+        replacementsText = ReplacementRules.serializeGlobal(global)
+        appReplacementsText = ReplacementRules.serializePerApp(perApp)
+        let total = global.count + perApp.values.reduce(0) { $0 + $1.count }
+        replacementsNotice = SettingsNotice(L10n.format("dictation.replacements.savedFormat", total))
+    }
+
+    var recentSection: some View {
+        AppzSettingsCard(title: L10n.string("dictation.recent.title"), icon: "clock.arrow.circlepath") {
+            VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
+                if preferences.recentTranscripts.isEmpty {
+                    Text(L10n.string("dictation.recent.empty"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(preferences.recentTranscripts.enumerated()), id: \.offset) { _, text in
+                        HStack(alignment: .firstTextBaseline, spacing: AppzSettingsMetrics.rowSpacing) {
+                            Text(text)
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Button(L10n.string("dictation.recent.copyButton")) { copyRecent(text) }
+                                .controlSize(.small)
+                                .frame(minHeight: 24)
+                                .accessibilityLabel(L10n.format("dictation.recent.copyAccessibilityFormat", text))
+                        }
+                    }
+                    HStack {
+                        Spacer()
+                        Button(L10n.string("action.clear")) { preferences.clearRecentTranscripts() }
+                            .controlSize(.small)
+                            .frame(minHeight: 24)
+                            .accessibilityLabel(L10n.string("dictation.recent.clearAccessibilityLabel"))
+                    }
+                }
+            }
+        }
+    }
+
+    func copyRecent(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    // MARK: Xung đột phím tắt
+
+    var conflictsSection: some View {
+        AppzSettingsCard(title: L10n.string("dictation.conflicts.title"), icon: "exclamationmark.triangle") {
+            VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
+                if hotKeyCoordinator.conflicts.isEmpty {
+                    Text(L10n.string("dictation.conflicts.empty"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(hotKeyCoordinator.conflicts) { conflict in
+                        Label(
+                            L10n.format(
+                                "dictation.conflicts.rowFormat",
+                                Self.hotkeyDisplayName(conflict.candidateName),
+                                conflict.shortcutDisplay,
+                                Self.hotkeyDisplayName(conflict.conflictingName)
+                            ),
+                            systemImage: "exclamationmark.triangle.fill"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                HStack(alignment: .firstTextBaseline, spacing: AppzSettingsMetrics.rowSpacing) {
+                    Text(L10n.string("dictation.conflicts.resetHelp"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L10n.string("dictation.conflicts.resetButton")) { resetDictationDefaults() }
+                        .controlSize(.small)
+                        .frame(minHeight: 24)
+                        .accessibilityLabel(L10n.string("dictation.conflicts.resetAccessibilityLabel"))
+                }
+            }
+        }
+    }
+
+    /// Tên candidate nội bộ ("translate", "Clipz capture"...) chỉ cần viết hoa chữ đầu cho dễ đọc.
+    static func hotkeyDisplayName(_ name: String) -> String {
+        name.prefix(1).uppercased() + name.dropFirst()
     }
 
     // MARK: Quyền
 
-    /// Mỗi quyền một hành động duy nhất (chỉ mở System Settings khi đã bị từ chối) và một nút
-    /// "Kiểm tra lại" dùng chung ở cuối, thay vì lặp lại lệnh mở từng pane ở hai nơi.
+    /// Mọi quyền nằm duy nhất ở cửa sổ quyền thống nhất (`PermissionManager` gồm cả
+    /// Microphone + Speech Recognition) — card này chỉ là lối vào, không lặp lại trạng thái.
     var permissionSection: some View {
         AppzSettingsCard(title: L10n.string("dictation.permission.title"), icon: "lock.shield") {
-            VStack(alignment: .leading, spacing: AppzSettingsMetrics.rowSpacing) {
-                permissionRow(title: "Accessibility", state: accessibilityState, action: permissions.openAccessibilitySettings)
-                Text(L10n.string("dictation.permission.accessibilityHelp"))
+            HStack {
+                Text(L10n.string("dictation.permission.unifiedNote"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                permissionRow(title: "Microphone", state: microphoneState, action: permissions.openMicrophoneSettings)
-                permissionRow(title: "Speech Recognition", state: speechState, action: permissions.openSpeechSettings)
-                if speechState == .denied {
-                    Text(L10n.string("dictation.permission.speechDeniedHelp"))
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .fixedSize(horizontal: false, vertical: true)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button(L10n.string("dictation.permission.unifiedButton")) {
+                    PermissionWindowController.shared.show()
                 }
-                HStack {
-                    Text(L10n.string("dictation.permission.notGrantedNote"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button(L10n.string("dictation.permission.recheckButton")) { refreshPermissions() }
-                        .controlSize(.small)
-                }
+                .controlSize(.small)
+                .accessibilityLabel(L10n.string("dictation.permission.unifiedAccessibilityLabel"))
             }
         }
-    }
-
-    private func permissionRow(
-        title: String,
-        state: SettingsPermissionState,
-        action: @escaping () -> Void
-    ) -> some View {
-        AppzSettingsRow(title: title) {
-            HStack(spacing: AppzSettingsMetrics.rowSpacing - 2) {
-                Image(systemName: state.icon)
-                    .foregroundStyle(state.color)
-                    .accessibilityHidden(true)
-                Text(state.label)
-                    .font(.caption)
-                    .foregroundStyle(state.color)
-                    .accessibilityLabel(L10n.format("dictation.permission.statusFormat", title, state.label))
-                // Chỉ quyền đã bị từ chối mới cần mở System Settings; chưa cấp thì macOS còn hỏi được.
-                if state == .denied {
-                    Button(L10n.string("dictation.permission.openSettingsButton"), action: action)
-                        .controlSize(.small)
-                        .accessibilityLabel(L10n.format("dictation.permission.openSettingsAccessibilityFormat", title))
-                }
-            }
-        }
-    }
-
-    /// Accessibility là quyền nhị phân: chưa cấp thì coi như bị chặn.
-    var accessibilityState: SettingsPermissionState {
-        DictationPermissionMapping.accessibilityState(granted: accessibilityGranted)
-    }
-
-    var microphoneState: SettingsPermissionState {
-        DictationPermissionMapping.microphoneState(microphoneAccess)
-    }
-
-    var speechState: SettingsPermissionState {
-        DictationPermissionMapping.speechState(speechAccess)
     }
 
     func refreshPermissions() {
         permissions.refresh()
-        accessibilityGranted = permissions.accessibilityGranted
-        microphoneAccess = AudioRecorder.microphoneAuthorization()
-        speechAccess = DictationPermissionMapping.speechAccess()
     }
-}
 
-/// Thuộc tính SwiftUI của trạng thái quyền; enum và `label` thuần nằm ở DictationCore.
-extension SettingsPermissionState {
-    var icon: String {
-        switch self {
-        case .granted: "checkmark.circle.fill"
-        case .notDetermined, .denied: "exclamationmark.triangle.fill"
+    // MARK: Model & trạng thái Apple
+
+    /// Model Gemini Live cho dictation: lưu khi bấm Lưu hoặc nhấn Enter, field rỗng bị bỏ qua.
+    func geminiModelRow() -> some View {
+        let trimmed = geminiModelDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        return AppzSettingsRow(title: L10n.string("dictation.model.title")) {
+            HStack(spacing: AppzSettingsMetrics.rowSpacing) {
+                TextField(L10n.string("dictation.model.placeholder"), text: $geminiModelDraft)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(.callout, design: .monospaced))
+                    .accessibilityLabel(L10n.string("dictation.model.title"))
+                    .onSubmit { saveGeminiModel() }
+                Button(L10n.string("dictation.apiKey.saveButton")) { saveGeminiModel() }
+                    .controlSize(.small)
+                    .disabled(trimmed.isEmpty || trimmed == preferences.geminiModel)
+                    .accessibilityLabel(L10n.string("dictation.model.saveAccessibilityLabel"))
+            }
         }
     }
 
-    var color: Color {
-        switch self {
-        case .granted: .green
-        case .notDetermined: .orange
-        case .denied: .red
-        }
+    func saveGeminiModel() {
+        let trimmed = geminiModelDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        preferences.geminiModel = trimmed
+        geminiModelDraft = trimmed
+    }
+
+    /// Trạng thái on-device của Apple theo ngôn ngữ đang chọn; gọi lại khi đổi ngôn ngữ.
+    func refreshAppleStatus() {
+        let locale = preferences.dictationLanguage.appleLocale ?? AppleSpeechEngine.defaultLocale
+        appleOnDeviceSupported = AppleSpeechEngine.supportsOnDevice(locale: locale)
+    }
+
+    /// Đặt lại tuỳ chọn dictation về mặc định và đồng bộ các editor đang mở.
+    func resetDictationDefaults() {
+        preferences.resetToDefaults()
+        shortcutDraft = preferences.hotkey
+        geminiModelDraft = preferences.geminiModel
+        refreshAppleStatus()
     }
 }
