@@ -85,17 +85,6 @@ final class TranslationSettingsStore {
         return true
     }
 
-    /// Deletes credentials from BOTH the keychain and legacy plaintext defaults, so a
-    /// stale plaintext copy can never resurrect a cleared credential on next load.
-    @discardableResult
-    func clearCredentials() -> Bool {
-        let idOK = credentialStore.delete(.youdaoAppId)
-        let keyOK = credentialStore.delete(.youdaoAppKey)
-        defaults.removeObject(forKey: Key.youdaoAppId)
-        defaults.removeObject(forKey: Key.youdaoAppKey)
-        return idOK && keyOK
-    }
-
     func save(_ value: String, for key: String) {
         defaults.set(value, forKey: key)
     }

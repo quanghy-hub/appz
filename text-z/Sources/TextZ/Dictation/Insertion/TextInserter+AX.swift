@@ -370,40 +370,6 @@ extension TextInserter {
         return CGPoint(x: mouse.x, y: primaryHeight - mouse.y)
     }
 
-    /// Tâm của frame element theo toạ độ AX (`AXBounds`).
-    private static func axCenterPoint(of element: AXUIElement) -> CGPoint? {
-        _ = AXUIElementSetMessagingTimeout(element, 0.25)
-        var boundsRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, "AXBounds" as CFString, &boundsRef) == .success,
-              let axValue = AccessibilityAttributeCasting.value(from: boundsRef),
-              AXValueGetType(axValue) == .cgRect else { return nil }
-        var bounds = CGRect.zero
-        guard AXValueGetValue(axValue, .cgRect, &bounds), bounds != .zero else { return nil }
-        return CGPoint(x: bounds.midX, y: bounds.midY)
-    }
-
-    /// Staging `AXEnhancedUserInterface=true` trên application element để Chromium/Electron
-    /// dựng cây accessibility bất đồng bộ (~150-400ms) khi đã từ chối `AXManualAccessibility`.
-    /// Chỉ đánh dấu (pid, startTime) khi đặt thành công: thất bại thì lần insert
-    /// sau thử lại thay vì mất cơ hội staging cho cả vòng đời app.
-    /// Trả `true` khi vừa đặt thành công ở lượt này.
-    @MainActor
-    @discardableResult
-    static func stageEnhancedUI(pid: pid_t) async -> Bool {
-        let key = stagingKey(for: pid)
-        guard !enhancedUIKeys.contains(key) else { return false }
-        let app = AXUIElementCreateApplication(pid)
-        _ = AXUIElementSetMessagingTimeout(app, 0.25)
-        let err = AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
-        DebugLog.write("[insert] AXEnhancedUserInterface pid=\(pid) err=\(err.rawValue)")
-        if err == .success {
-            enhancedUIKeys.insert(key)
-            _ = await sleepUnlessCancelled(.milliseconds(400))
-            return true
-        }
-        return false
-    }
-
     /// Element đang focus đọc từ một container (system-wide, app element, hay
     /// `AXWebArea`), kèm timeout ngắn cho cả container lẫn element trả về.
     static func focusedElement(from container: AXUIElement) -> AXUIElement? {

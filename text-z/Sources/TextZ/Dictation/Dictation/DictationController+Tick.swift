@@ -10,8 +10,9 @@ extension DictationController {
         let snapshot = overlay.currentText
         let cleaned = TranscriptPolisher.clean(
             snapshot,
-            vocabulary: preferences.vocabulary,
-            replacements: preferences.replacements
+            vocabulary: DictationAppContext.vocabulary(base: preferences.vocabulary, bundleID: currentTargetBundleID),
+            replacements: preferences.replacements,
+            appendTerminalPeriod: DictationAppContext.shouldAppendTerminalPeriod(bundleID: currentTargetBundleID)
         )
         DebugLog.write("tick insert paused=\(wasPaused) len=\(cleaned.count)")
         overlay.resetAfterTickInsert()

@@ -254,13 +254,13 @@ final class GeminiLiveEngine: TranscriptionEngine {
               let object = try? JSONSerialization.jsonObject(with: data)
         else { return }
 
-        if Self.findValue(forKey: "setupComplete", in: object) != nil {
+        if GeminiFrameParsing.findValue(forKey: "setupComplete", in: object) != nil {
             setupComplete = true
             DebugLog.write("gemini setupComplete")
             resumeSetupWaiters()
         }
 
-        let errorObject = Self.findValue(forKey: "error", in: object) as? [String: Any]
+        let errorObject = GeminiFrameParsing.findValue(forKey: "error", in: object) as? [String: Any]
         if let message = errorObject?["message"] as? String {
             DebugLog.write("gemini error: \(message)")
             // Frame lỗi KHÔNG được set setupComplete/turnComplete: nếu set thì wait loop
@@ -273,7 +273,7 @@ final class GeminiLiveEngine: TranscriptionEngine {
             return
         }
 
-        if let final = Self.findTranscriptionText(named: "inputTranscription", in: object) {
+        if let final = GeminiFrameParsing.findTranscriptionText(named: "inputTranscription", in: object) {
             // SMART mode trả toàn bộ transcript luỹ kế → thay, không cộng dồn.
             transcript = final
             interim = ""
@@ -281,24 +281,15 @@ final class GeminiLiveEngine: TranscriptionEngine {
             onPartial?(final)
             resumeTurnWaiters()
         }
-        if let partial = Self.findTranscriptionText(named: "interimInputTranscription", in: object) {
+        if let partial = GeminiFrameParsing.findTranscriptionText(named: "interimInputTranscription", in: object) {
             interim = partial
             onPartial?(transcript.isEmpty ? partial : transcript)
         }
-        let didCompleteTurn = Self.findValue(forKey: "turnComplete", in: object) as? Bool == true
+        let didCompleteTurn = GeminiFrameParsing.findValue(forKey: "turnComplete", in: object) as? Bool == true
         if didCompleteTurn {
             turnComplete = true
             resumeTurnWaiters()
         }
-    }
-
-    /// Frame parsing thuần nằm ở `GeminiFrameParsing` (DictationCore); giữ forwarder cho caller cũ.
-    nonisolated static func findTranscriptionText(named name: String, in object: Any) -> String? {
-        GeminiFrameParsing.findTranscriptionText(named: name, in: object)
-    }
-
-    nonisolated static func findValue(forKey key: String, in object: Any) -> Any? {
-        GeminiFrameParsing.findValue(forKey: key, in: object)
     }
 }
 

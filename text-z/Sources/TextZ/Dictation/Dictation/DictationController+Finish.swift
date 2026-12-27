@@ -97,8 +97,9 @@ extension DictationController {
         }
         let cleaned = TranscriptPolisher.clean(
             sourceText,
-            vocabulary: preferences.vocabulary,
-            replacements: preferences.replacements
+            vocabulary: DictationAppContext.vocabulary(base: preferences.vocabulary, bundleID: currentTargetBundleID),
+            replacements: preferences.replacements,
+            appendTerminalPeriod: DictationAppContext.shouldAppendTerminalPeriod(bundleID: currentTargetBundleID)
         )
         guard isProcessing(token, session: session) else { return }
         guard !cleaned.isEmpty else {

@@ -327,39 +327,6 @@ extension TextInserter {
         }
     }
 
-    private static func evaluateVerify(
-        snapshot: FocusSnapshot,
-        baseline: DeliveryBaseline,
-        insertedText: String
-    ) -> VerifyKind {
-        // Khi `AXValue` của app đích bị cũ/cắt ngắn (Chromium/Electron Lexical),
-        // xác minh qua `AXStringForRange` hoặc đồng thời `range + AXNumberOfCharacters`.
-        if baseline.valueIsStale || snapshot.valueIsStale {
-            let insertedLen = (insertedText as NSString).length
-            let slice = stringForRange(
-                CFRange(location: baseline.range.location, length: insertedLen),
-                in: snapshot.element
-            )
-            return verifyRangeAdvance(
-                baselineRange: baseline.range,
-                baselineCharCount: baseline.charCount,
-                afterRange: snapshot.range,
-                afterCharCount: snapshot.charCount,
-                insertedText: insertedText,
-                sliceText: slice
-            )
-        }
-        return classifyVerify(VerifyContext(
-            snapshotValue: snapshot.value,
-            snapshotRange: snapshot.range,
-            baselineValue: baseline.value,
-            baselineRange: baseline.range,
-            expectedValue: baseline.expectedValue,
-            expectedRange: baseline.expectedRange,
-            insertedText: insertedText
-        ))
-    }
-
     @MainActor
     private static func pollVerify(
         delivery: PasteDelivery,

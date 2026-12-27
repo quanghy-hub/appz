@@ -8,7 +8,12 @@ public enum TranscriptPolisher {
     /// Cụm đệm nhiều tiếng: phải so theo cụm, token hoá rồi so từng từ thì không bao giờ khớp.
     private static let fillerPhrases: [String] = ["à ừ", "ờ thì"]
 
-    public static func clean(_ raw: String, vocabulary: [String] = [], replacements: [String: String] = [:]) -> String {
+    public static func clean(
+        _ raw: String,
+        vocabulary: [String] = [],
+        replacements: [String: String] = [:],
+        appendTerminalPeriod: Bool = true
+    ) -> String {
         var text = normalize(raw)
         guard !text.isEmpty else { return "" }
 
@@ -24,7 +29,9 @@ public enum TranscriptPolisher {
 
         text = applyVocabularyCase(vocabulary, to: text)
         text = capitalizeFirstLetter(in: text, vocabulary: vocabulary, replacements: replacements)
-        text = ensureTerminalPunctuation(in: text)
+        if appendTerminalPeriod {
+            text = ensureTerminalPunctuation(in: text)
+        }
         return text
     }
 

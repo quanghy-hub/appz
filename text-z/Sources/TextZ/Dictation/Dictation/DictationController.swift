@@ -61,6 +61,8 @@ final class DictationController {
     var activeEngineKind: EngineKind?
     /// Tên engine của kết quả gần nhất (để nút Paste dán lại vẫn giữ đúng tiêu đề nếu thất bại).
     var lastResultEngine = ""
+    /// Bundle ID của app đích lúc mở phiên thu (để chọn từ vựng và quy tắc dấu câu theo app).
+    var currentTargetBundleID: String?
     /// Đang tạm dừng giữa lượt: session đã huỷ, chờ resume mở session mới (segment-restart).
     @Published var isPaused = false
     @Published var state: State = .idle
@@ -163,6 +165,12 @@ final class DictationController {
         isPaused = false
         state = .recording
         activeEngineKind = candidates.first
+        let frontmost = NSWorkspace.shared.frontmostApplication
+        if let frontmost, frontmost.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            currentTargetBundleID = frontmost.bundleIdentifier
+        } else if resetOverlay {
+            currentTargetBundleID = nil
+        }
         overlay.setEngineName(candidates.first?.displayName ?? "")
 
         let session = DictationSession(
@@ -234,7 +242,11 @@ final class DictationController {
     }
 
     private func startEngine(for session: DictationSession, token: Int) async {
-        let task = Task { try await session.start(vocabulary: preferences.vocabulary) }
+        let contextualVocabulary = DictationAppContext.vocabulary(
+            base: preferences.vocabulary,
+            bundleID: currentTargetBundleID
+        )
+        let task = Task { try await session.start(vocabulary: contextualVocabulary) }
         engineTask = task
         do {
             let kind = try await task.value

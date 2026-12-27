@@ -160,10 +160,6 @@ final class TextFieldFocusObserver {
         )
     }
 
-    var focusedToken: FocusToken? {
-        focusedElement.map { token(for: $0) }
-    }
-
     func elementsEqual(_ lhs: AXUIElement?, _ rhs: AXUIElement?) -> Bool {
         switch (lhs, rhs) {
         case (nil, nil): true

@@ -69,7 +69,6 @@ struct OverlayView: View {
                 }
                 EditableTranscriptField(
                     text: model.text,
-                    placeholder: model.state.placeholder,
                     partialRange: model.state == .listening ? model.partialRange : nil,
                     onEdit: { model.markEdited($0) },
                     onHeightChange: { model.reportTranscriptHeight($0) }
@@ -192,7 +191,6 @@ struct OverlayView: View {
 /// mọi lần gõ đều báo về model qua `onEdit` để model đánh dấu buffer đã sửa.
 private struct EditableTranscriptField: NSViewRepresentable {
     var text: String
-    var placeholder: String
     /// Vùng partial chưa commit (chỉ khi đang nghe) để tô `secondaryLabelColor`.
     var partialRange: Range<String.Index>?
     var onEdit: (String) -> Void

@@ -94,9 +94,6 @@ final class OverlayModel: ObservableObject {
     var onCommit: (() -> Void)?
     var onCancel: (() -> Void)?
 
-    /// Toàn bộ chữ đang hiển thị. `text` giữ nguyên vai trò cũ để các test hiện có đọc/gán như trước.
-    var displayText: String { text }
-
     /// Vùng chữ partial chưa commit ở cuối chuỗi hiển thị (để tô mờ); nil khi không còn phần nào.
     var partialRange: Range<String.Index>? {
         guard !text.isEmpty else { return nil }

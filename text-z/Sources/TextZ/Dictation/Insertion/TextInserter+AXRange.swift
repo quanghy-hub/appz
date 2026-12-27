@@ -45,19 +45,27 @@ extension TextInserter {
         return nsFull
     }
 
+    struct RangeAdvanceContext {
+        let baselineRange: CFRange
+        let baselineCharCount: Int?
+        let afterRange: CFRange
+        let afterCharCount: Int?
+        let insertedText: String
+        let sliceText: String?
+    }
+
     /// Xác minh chặt chẽ khi `AXValue` của app đích bị đóng băng (Chromium/Electron):
     /// 1) Ưu tiên so khớp chính xác chuỗi vừa chèn đọc qua `AXStringForRange`.
     /// 2) Nếu `AXStringForRange` không khả dụng, chỉ xác nhận khi CẢ `range` (caret)
     ///    LẪN `AXNumberOfCharacters` đều tăng đúng bằng độ dài UTF-16 của đoạn chèn.
     /// (Di chuyển phím mũi tên không đổi `charCount`; dán lỗi không đổi cả hai.)
-    static func verifyRangeAdvance(
-        baselineRange: CFRange,
-        baselineCharCount: Int?,
-        afterRange: CFRange,
-        afterCharCount: Int?,
-        insertedText: String,
-        sliceText: String?
-    ) -> VerifyKind {
+    static func verifyRangeAdvance(_ context: RangeAdvanceContext) -> VerifyKind {
+        let baselineRange = context.baselineRange
+        let baselineCharCount = context.baselineCharCount
+        let afterRange = context.afterRange
+        let afterCharCount = context.afterCharCount
+        let insertedText = context.insertedText
+        let sliceText = context.sliceText
         let insertedLength = (insertedText as NSString).length
         let meaningful = !insertedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         guard meaningful else {
@@ -90,6 +98,73 @@ extension TextInserter {
             return .confirmed
         }
         return .mismatch
+    }
+
+    static func evaluateVerify(
+        snapshot: FocusSnapshot,
+        baseline: DeliveryBaseline,
+        insertedText: String
+    ) -> VerifyKind {
+        // Khi `AXValue` của app đích bị cũ/cắt ngắn (Chromium/Electron Lexical),
+        // xác minh qua `AXStringForRange` hoặc đồng thời `range + AXNumberOfCharacters`.
+        if baseline.valueIsStale || snapshot.valueIsStale {
+            let insertedLen = (insertedText as NSString).length
+            let slice = stringForRange(
+                CFRange(location: baseline.range.location, length: insertedLen),
+                in: snapshot.element
+            )
+            return verifyRangeAdvance(RangeAdvanceContext(
+                baselineRange: baseline.range,
+                baselineCharCount: baseline.charCount,
+                afterRange: snapshot.range,
+                afterCharCount: snapshot.charCount,
+                insertedText: insertedText,
+                sliceText: slice
+            ))
+        }
+        return classifyVerify(VerifyContext(
+            snapshotValue: snapshot.value,
+            snapshotRange: snapshot.range,
+            baselineValue: baseline.value,
+            baselineRange: baseline.range,
+            expectedValue: baseline.expectedValue,
+            expectedRange: baseline.expectedRange,
+            insertedText: insertedText
+        ))
+    }
+
+    /// Tâm của frame element theo toạ độ AX (`AXBounds`).
+    static func axCenterPoint(of element: AXUIElement) -> CGPoint? {
+        _ = AXUIElementSetMessagingTimeout(element, 0.25)
+        var boundsRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, "AXBounds" as CFString, &boundsRef) == .success,
+              let axValue = AccessibilityAttributeCasting.value(from: boundsRef),
+              AXValueGetType(axValue) == .cgRect else { return nil }
+        var bounds = CGRect.zero
+        guard AXValueGetValue(axValue, .cgRect, &bounds), bounds != .zero else { return nil }
+        return CGPoint(x: bounds.midX, y: bounds.midY)
+    }
+
+    /// Staging `AXEnhancedUserInterface=true` trên application element để Chromium/Electron
+    /// dựng cây accessibility bất đồng bộ (~150-400ms) khi đã từ chối `AXManualAccessibility`.
+    /// Chỉ đánh dấu (pid, startTime) khi đặt thành công: thất bại thì lần insert
+    /// sau thử lại thay vì mất cơ hội staging cho cả vòng đời app.
+    /// Trả `true` khi vừa đặt thành công ở lượt này.
+    @MainActor
+    @discardableResult
+    static func stageEnhancedUI(pid: pid_t) async -> Bool {
+        let key = stagingKey(for: pid)
+        guard !enhancedUIKeys.contains(key) else { return false }
+        let app = AXUIElementCreateApplication(pid)
+        _ = AXUIElementSetMessagingTimeout(app, 0.25)
+        let err = AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        DebugLog.write("[insert] AXEnhancedUserInterface pid=\(pid) err=\(err.rawValue)")
+        if err == .success {
+            enhancedUIKeys.insert(key)
+            _ = await sleepUnlessCancelled(.milliseconds(400))
+            return true
+        }
+        return false
     }
 
     static func diagnoseFocusedElementAsync(targetPID: pid_t) async -> String {

@@ -100,12 +100,14 @@ final class GroqEngine: TranscriptionEngine {
 
     private nonisolated static let endpoint = "https://api.groq.com/openai/v1/audio/transcriptions"
 
-    /// Prompt gợi ý từ chuyên ngành: tối đa 20 từ, cắt còn 900 ký tự tại biên từ (dấu phẩy ngăn thuật ngữ).
-    private func prompt() -> String? {
-        var joined = vocabulary.prefix(Self.maxPromptTerms).joined(separator: ", ")
-        guard !joined.isEmpty else { return nil }
-        if joined.count > Self.maxPromptLength {
-            joined = String(joined.prefix(Self.maxPromptLength))
+    /// Câu mẫu song ngữ Việt–Anh kèm từ vựng chuyên ngành giúp Whisper giữ dấu câu và thuật ngữ tự nhiên hơn.
+    static func buildPrompt(from vocabulary: [String]) -> String? {
+        let prefix = "Ghi chú tiếng Việt trộn thuật ngữ tiếng Anh tự nhiên, đúng dấu câu."
+        let terms = vocabulary.prefix(maxPromptTerms).joined(separator: ", ")
+        guard !terms.isEmpty else { return prefix }
+        var joined = "\(prefix) Từ vựng: \(terms)."
+        if joined.count > maxPromptLength {
+            joined = String(joined.prefix(maxPromptLength))
             // Cắt ngược về dấu ngăn thuật ngữ gần nhất để không cụt giữa từ; không có thì giữ cắt cứng.
             if let cut = joined.lastIndex(where: { $0 == "," || $0 == " " }) {
                 joined = String(joined[..<cut])
@@ -113,6 +115,10 @@ final class GroqEngine: TranscriptionEngine {
             joined = joined.trimmingCharacters(in: CharacterSet(charactersIn: ", "))
         }
         return joined.isEmpty ? nil : joined
+    }
+
+    private func prompt() -> String? {
+        Self.buildPrompt(from: vocabulary)
     }
 
     private nonisolated static func buildRequest(

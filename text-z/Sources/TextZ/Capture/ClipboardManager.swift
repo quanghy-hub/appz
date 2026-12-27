@@ -66,8 +66,6 @@ public class ClipboardManager: ObservableObject {
     /// Current pasteboard changeCount (for capture/restore bookkeeping by callers).
     public var currentChangeCount: Int { pasteboard.changeCount }
 
-    public var isPausedForCapture: Bool { pauseCount > 0 }
-
     public init(pasteboard: NSPasteboard = .appGeneral) {
         self.pasteboard = pasteboard
         lastChangeCount = pasteboard.changeCount

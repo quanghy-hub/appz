@@ -98,6 +98,8 @@ final class DictationPreferences: ObservableObject {
     }
 
     static let defaultVocabulary = [
+        "TextZ", "Muse", "Antigravity", "Helium", "Gemini", "Groq", "Telegram",
+        "Swift", "SwiftUI", "Xcode", "API", "PR",
         "commit", "push", "merge", "branch", "pull request", "repo", "deploy",
         "staging", "production", "release", "review", "build", "debug", "refactor",
         "config", "setup", "update", "database", "query", "endpoint", "server",
